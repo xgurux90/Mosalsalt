@@ -88,7 +88,7 @@ data class Episode(
     /** YouTube video id. */
     val v: String,
     /** Episode number. */
-    val n: Int,
+    val n: Int = 0,
     /** Duration in seconds (0 = unknown). */
     val d: Int = 0,
     /** Publish time, epoch seconds. */

@@ -229,7 +229,12 @@ def _order_episodes(rows: list[dict]) -> list[dict]:
             elif r["n"] not in seen:
                 seen[r["n"]] = r
         ordered = [seen[k] for k in sorted(seen)]
-        # unnumbered items are appended in playlist order
+        # unnumbered items (bonus / special episodes) follow in playlist order,
+        # numbered after the last real episode
+        nxt = max((r["n"] for r in ordered), default=0)
+        for r in rest:
+            nxt += 1
+            r["n"] = nxt
         return ordered + rest
     ordered = sorted(rows, key=lambda r: r["pos"])
     for idx, r in enumerate(ordered, 1):
@@ -460,8 +465,9 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             "seasons": [{
                 "n": s["season"],
                 "playlistId": s["playlistId"],
-                "episodes": [{"v": e["v"], "n": e["n"], "d": e["d"], "p": e["p"], **({"x": 1} if not e["e"] else {})}
-                             for e in s["episodes"]],
+                "episodes": [{"v": e["v"], "n": e["n"] if isinstance(e["n"], int) and e["n"] > 0 else i,
+                              "d": e["d"] or 0, "p": e["p"] or 0, **({"x": 1} if not e["e"] else {})}
+                             for i, e in enumerate(s["episodes"], 1)],
             } for s in seasons],
         })
         if tmdb and not meta:
