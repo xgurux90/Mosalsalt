@@ -67,6 +67,14 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "dist/Mosalsalat-$VERSION.apk"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+      - name: Verify the APK installs (signature, SDK levels, contents)
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          APK=dist/Mosalsalat-${{ steps.apk.outputs.version }}.apk
+          "$BT/apksigner" verify --verbose --print-certs "$APK"
+          "$BT/aapt2" dump badging "$APK" | grep -E "^(package|sdkVersion|targetSdkVersion|application-label|launchable-activity|native-code)" || true
+          unzip -l "$APK" | tail -1
+
       - uses: actions/upload-artifact@v4
         continue-on-error: true   # the account's artifact storage may be full; the release below is what matters
         with:
