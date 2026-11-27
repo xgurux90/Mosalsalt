@@ -68,7 +68,9 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
+        continue-on-error: true   # the account's artifact storage may be full; the release below is what matters
         with:
+          retention-days: 7
           name: Mosalsalat-${{ steps.apk.outputs.version }}
           path: dist/*.apk
 
