@@ -42,13 +42,18 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,6 +87,7 @@ import app.mosalsalat.ui.components.SeriesRow
 import app.mosalsalat.ui.components.flagOf
 import app.mosalsalat.ui.components.sharedPoster
 import app.mosalsalat.ui.components.shimmer
+import app.mosalsalat.ui.countryLabel
 import app.mosalsalat.ui.genreLabel
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
@@ -95,9 +101,12 @@ fun HomeScreen(nav: Nav) {
     val user by container.userData.data.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val index = state.index
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val kind = Labels.kinds[tab]
 
     Scaffold(
         topBar = {
+            Column {
             TopAppBar(
                 title = {
                     Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -106,7 +115,7 @@ fun HomeScreen(nav: Nav) {
                     IconButton(
                         onClick = {
                             index?.let { idx ->
-                                Discover.surprise(idx.catalog.series)?.let {
+                                Discover.surprise(idx.ofKind(kind).ifEmpty { idx.catalog.series })?.let {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     nav.openSeries(it.id)
                                 }
@@ -118,6 +127,16 @@ fun HomeScreen(nav: Nav) {
                     IconButton(onClick = nav::settings) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
                 },
             )
+            TabRow(selectedTabIndex = tab) {
+                Labels.kinds.forEachIndexed { i, k ->
+                    Tab(
+                        selected = tab == i,
+                        onClick = { tab = i },
+                        text = { Text(stringResource(Labels.kindRes(k)), fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal) },
+                    )
+                }
+            }
+            }
         },
     ) { padding ->
         PullToRefreshBox(
@@ -139,45 +158,65 @@ fun HomeScreen(nav: Nav) {
                         }
                     }
                 }
+            } else if (index.ofKind(kind).isEmpty()) {
+                EmptyState(stringResource(R.string.kind_empty))
             } else {
-                HomeContent(nav, index, user)
+                HomeContent(nav, index, user, kind)
             }
         }
     }
 }
 
 @Composable
-private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData) {
-    val all = index.catalog.series
+private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: String) {
+    val all = remember(index, kind) { index.ofKind(kind) }
+    val isSeries = kind == Series.KIND_SERIES
     val now = remember(index) { System.currentTimeMillis() / 1000 }
-    val featured = remember(index) { Discover.featured(all, now) }
-    val continueItems = remember(index, user.lastWatched, user.watched) { user.continueWatching(index) }
-    val myListNew = remember(index, user.myList, user.seenCounts) {
-        user.myList.keys.mapNotNull { index.byId[it] }.filter { user.newEpisodes(it) > 0 }
+    val featured = remember(index, kind) { Discover.featured(all, now) }
+    val continueItems = remember(index, kind, user.lastWatched, user.watched) {
+        user.continueWatching(index).filter { it.series.kind == kind }
     }
-    val because = remember(index, user.lastWatched) {
+    val myListNew = remember(index, kind, user.myList, user.seenCounts) {
+        user.myList.keys.mapNotNull { index.byId[it] }.filter { it.kind == kind && user.newEpisodes(it) > 0 }
+    }
+    val because = remember(index, kind, user.lastWatched) {
         val recent = user.lastWatched.entries.sortedByDescending { it.value.at }.map { it.key }
+            .filter { index.byId[it]?.kind == kind }
         Discover.becauseYouWatched(recent, index, exclude = user.lastWatched.keys)
+            ?.let { (seed, list) -> seed to list.filter { it.kind == kind } }?.takeIf { it.second.size >= 3 }
     }
-    val newThisWeek = remember(index) { index.newSince(now, 7).take(ROW_SIZE) }
-    val latestRamadan = index.ramadanSeasons.firstOrNull()?.value
-    val ramadan = remember(index) { latestRamadan?.let { index.browse(Filter(ramadan = it)).take(ROW_SIZE) }.orEmpty() }
-    val byCountry = remember(index) {
-        Labels.favouriteCountries.associateWith { c ->
-            index.sort(index.browse(Filter(countries = setOf(c))), SortOrder.RECENT)
+    val newThisWeek = remember(index, kind) { index.newSince(now, 7).filter { it.kind == kind }.take(ROW_SIZE) }
+    val latestRamadan = remember(index, kind) { all.mapNotNull { it.ramadan }.maxOrNull() }
+    val ramadan = remember(index, kind) {
+        latestRamadan?.let { index.browse(Filter(ramadan = it, kind = kind)).take(ROW_SIZE) }.orEmpty()
+    }
+    val byCountry = remember(index, kind) {
+        if (kind == Series.KIND_CARTOON) emptyMap() else Labels.favouriteCountries.associateWith { c ->
+            index.sort(index.browse(Filter(countries = setOf(c), kind = kind)), SortOrder.RECENT)
                 .sortedByDescending { it.poster != null }.take(ROW_SIZE)
         }
     }
-    val topRated = remember(index) { Discover.topRated(all) }
-    val ongoing = remember(index) { index.browse(Filter(status = Series.STATUS_ONGOING)).take(ROW_SIZE) }
-    val genreRows = remember(index) {
-        listOf("bedouin", "shami", "comedy", "history", "crime", "saidi")
-            .map { g -> g to index.browse(Filter(genres = setOf(g))).sortedByDescending { it.poster != null }.take(ROW_SIZE) }
-            .filter { it.second.size >= 4 }
+    val topRated = remember(index, kind) { Discover.topRated(all) }
+    val ongoing = remember(index, kind) {
+        if (isSeries) index.browse(Filter(status = Series.STATUS_ONGOING, kind = kind)).take(ROW_SIZE) else emptyList()
     }
-    val short = remember(index) { Discover.shortSeries(all) }
-    val decades = remember(index) {
-        listOf(2010, 2000, 1990, 1980).map { it to Discover.decade(all, it) }.filter { it.second.size >= 4 }
+    val genreRows = remember(index, kind) {
+        when (kind) {
+            Series.KIND_SHOW -> listOf("talk", "religious", "fawazir", "cooking", "competition", "kidsshow", "sports", "documentary")
+            Series.KIND_CARTOON -> listOf("action", "comedy", "fantasy", "kids", "family", "mystery", "romance")
+            else -> listOf("bedouin", "shami", "comedy", "history", "crime", "saidi")
+        }.map { g ->
+            g to index.browse(Filter(genres = setOf(g), kind = kind)).sortedByDescending { it.poster != null }.take(ROW_SIZE)
+        }.filter { it.second.size >= if (isSeries) 4 else 2 }
+    }
+    val short = remember(index, kind) { if (isSeries) Discover.shortSeries(all) else emptyList() }
+    val classics = remember(index, kind) {
+        if (kind == Series.KIND_CARTOON) all.sortedWith(compareByDescending<Series> { it.poster != null }.thenByDescending { it.episodeCount })
+            .take(ROW_SIZE) else emptyList()
+    }
+    val decades = remember(index, kind) {
+        if (kind == Series.KIND_SHOW) emptyList()
+        else listOf(2010, 2000, 1990, 1980).map { it to Discover.decade(all, it) }.filter { it.second.size >= 4 }
     }
     val open: (Series, String) -> Unit = { s, key -> nav.openSeries(s.id, key) }
 
@@ -216,55 +255,62 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData) {
         }
         item(key = "new-week") {
             SeriesRow(stringResource(R.string.row_new_week), newThisWeek, "new", open,
-                onSeeAll = { nav.browse(Filter(sort = SortOrder.RECENT)) })
+                onSeeAll = { nav.browse(Filter(sort = SortOrder.RECENT, kind = kind)) })
         }
         if (latestRamadan != null) {
             item(key = "ramadan") {
                 SeriesRow(stringResource(R.string.row_ramadan, latestRamadan), ramadan, "ramadan", open,
-                    onSeeAll = { nav.browse(Filter(ramadan = latestRamadan)) })
+                    onSeeAll = { nav.browse(Filter(ramadan = latestRamadan, kind = kind)) })
             }
         }
-        Labels.favouriteCountries.forEach { code ->
+        if (classics.isNotEmpty()) {
+            item(key = "classics") {
+                SeriesRow(stringResource(R.string.row_cartoon_classics), classics, "classics", open,
+                    onSeeAll = { nav.browse(Filter(sort = SortOrder.EPISODES, kind = kind)) })
+            }
+        }
+        byCountry.keys.forEach { code ->
             item(key = "country-$code") {
                 val title = when (code) {
                     "SY" -> stringResource(R.string.row_country_SY)
                     "EG" -> stringResource(R.string.row_country_EG)
                     else -> stringResource(R.string.row_country_JO)
                 }
-                SeriesRow("${flagOf(code)}  $title", byCountry[code].orEmpty(), "c$code", open,
-                    onSeeAll = { nav.browse(Filter(countries = setOf(code))) })
+                val rowTitle = if (isSeries) title else "${stringResource(Labels.kindRes(kind))} ${countryLabel(code)}"
+                SeriesRow("${flagOf(code)}  $rowTitle", byCountry[code].orEmpty(), "c$code", open,
+                    onSeeAll = { nav.browse(Filter(countries = setOf(code), kind = kind)) })
             }
         }
         item(key = "top") {
             SeriesRow(stringResource(R.string.row_top_rated), topRated, "top", open,
-                onSeeAll = { nav.browse(Filter(sort = SortOrder.RATING)) })
+                onSeeAll = { nav.browse(Filter(sort = SortOrder.RATING, kind = kind)) })
         }
         item(key = "ongoing") {
             SeriesRow(stringResource(R.string.row_ongoing), ongoing, "ongoing", open,
-                onSeeAll = { nav.browse(Filter(status = Series.STATUS_ONGOING)) })
+                onSeeAll = { nav.browse(Filter(status = Series.STATUS_ONGOING, kind = kind)) })
         }
         item(key = "genres") {
             SectionHeader(stringResource(R.string.row_genres))
             FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                index.genres.forEach { g ->
-                    SuggestionChip(onClick = { nav.browse(Filter(genres = setOf(g.value))) },
+                index.genresFor(kind).forEach { g ->
+                    SuggestionChip(onClick = { nav.browse(Filter(genres = setOf(g.value), kind = kind)) },
                         label = { Text(genreLabel(g.value)) })
                 }
             }
         }
         genreRows.forEach { (g, list) ->
             item(key = "genre-$g") {
-                SeriesRow(genreLabel(g), list, "g$g", open, onSeeAll = { nav.browse(Filter(genres = setOf(g))) })
+                SeriesRow(genreLabel(g), list, "g$g", open, onSeeAll = { nav.browse(Filter(genres = setOf(g), kind = kind)) })
             }
         }
         item(key = "short") {
             SeriesRow(stringResource(R.string.row_short), short, "short", open,
-                onSeeAll = { nav.browse(Filter(sort = SortOrder.EPISODES)) })
+                onSeeAll = { nav.browse(Filter(sort = SortOrder.EPISODES, kind = kind)) })
         }
         decades.forEach { (d, list) ->
             item(key = "decade-$d") {
                 SeriesRow(stringResource(R.string.row_decade, d, d + 9), list, "d$d", open,
-                    onSeeAll = { nav.browse(Filter(decade = d)) })
+                    onSeeAll = { nav.browse(Filter(decade = d, kind = kind)) })
             }
         }
         item(key = "end") { Spacer(Modifier.height(8.dp)) }

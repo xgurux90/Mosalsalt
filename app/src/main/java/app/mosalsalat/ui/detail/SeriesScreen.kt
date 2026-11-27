@@ -101,6 +101,7 @@ import app.mosalsalat.ui.components.flagOf
 import app.mosalsalat.ui.components.rememberImageColor
 import app.mosalsalat.ui.components.shimmer
 import app.mosalsalat.ui.countryLabel
+import app.mosalsalat.ui.currentLocale
 import app.mosalsalat.ui.genreLabel
 import app.mosalsalat.ui.player.TvHintDialog
 import app.mosalsalat.ui.seriesMeta
@@ -152,7 +153,8 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
         mutableIntStateOf(resume?.let { r -> series.seasons.indexOf(r.ref.season).coerceAtLeast(0) } ?: 0)
     }
     val season = series.seasons.getOrNull(seasonIdx) ?: series.seasons.firstOrNull()
-    var descending by rememberSaveable { mutableStateOf(false) }
+    // Programmes: newest episode first.
+    var descending by rememberSaveable(series.id) { mutableStateOf(series.isShow) }
     var overviewExpanded by remember { mutableStateOf(false) }
     var tvHintFor by remember { mutableStateOf<(() -> Unit)?>(null) }
     val inMyList = series.id in user.myList
@@ -355,6 +357,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                     item(key = "ep-${ep.v}") {
                         EpisodeRow(
                             episode = ep,
+                            dated = series.isShow,
                             watched = ep.v in user.watched,
                             fraction = user.progress[ep.v]?.fraction ?: 0f,
                             isCurrent = resume?.ref?.episode?.v == ep.v,
@@ -376,6 +379,15 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                 }
             }
         }
+    }
+}
+
+/** "١٢ مايو ٢٠٢٤" in the app language. */
+@Composable
+private fun airDate(epochSeconds: Long): String {
+    val locale = currentLocale()
+    return remember(epochSeconds, locale) {
+        java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, locale).format(java.util.Date(epochSeconds * 1000))
     }
 }
 
@@ -420,6 +432,7 @@ private fun Badge(text: String, highlight: Boolean) {
 @Composable
 private fun EpisodeRow(
     episode: Episode,
+    dated: Boolean,
     watched: Boolean,
     fraction: Float,
     isCurrent: Boolean,
@@ -462,12 +475,17 @@ private fun EpisodeRow(
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
+            val date = if (dated && episode.p > 0) airDate(episode.p) else null
             Text(
-                stringResource(R.string.episode_n, episode.n),
+                date ?: stringResource(R.string.episode_n, episode.n),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                 color = if (watched) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             )
+            if (date != null) {
+                Text(stringResource(R.string.episode_n, episode.n), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (episode.d > 0) {
                 Text(
                     stringResource(R.string.minutes, (episode.d + 30) / 60),

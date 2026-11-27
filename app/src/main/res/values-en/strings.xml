@@ -182,4 +182,15 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="widget_title">Continue watching</string>
     <string name="widget_desc">The next episode of the series you\'re watching</string>
     <string name="widget_empty">Start watching a series and it will show up here.</string>
+    <string name="tab_series">Series</string>
+    <string name="tab_shows">Shows</string>
+    <string name="tab_cartoons">Cartoons</string>
+    <string name="kind_empty">Nothing here yet. More arrives with the daily catalog update.</string>
+    <string name="row_cartoon_classics">Classic dubbed cartoons</string>
+    <string name="genre_talk">Talk shows</string>
+    <string name="genre_cooking">Cooking</string>
+    <string name="genre_fawazir">Fawazir</string>
+    <string name="genre_competition">Games &amp; pranks</string>
+    <string name="genre_sports">Sports</string>
+    <string name="genre_kidsshow">Kids\' programmes</string>
 </resources>

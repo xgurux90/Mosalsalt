@@ -24,7 +24,20 @@ object Labels {
         "mystery" to R.string.genre_mystery, "war" to R.string.genre_war, "fantasy" to R.string.genre_fantasy,
         "animation" to R.string.genre_animation, "documentary" to R.string.genre_documentary,
         "reality" to R.string.genre_reality, "soap" to R.string.genre_drama,
+        "talk" to R.string.genre_talk, "cooking" to R.string.genre_cooking, "fawazir" to R.string.genre_fawazir,
+        "competition" to R.string.genre_competition, "sports" to R.string.genre_sports,
+        "kidsshow" to R.string.genre_kidsshow,
     )
+
+    /** Section tabs, in order. */
+    val kinds = listOf(Series.KIND_SERIES, Series.KIND_SHOW, Series.KIND_CARTOON)
+
+    @StringRes
+    fun kindRes(kind: String): Int = when (kind) {
+        Series.KIND_SHOW -> R.string.tab_shows
+        Series.KIND_CARTOON -> R.string.tab_cartoons
+        else -> R.string.tab_series
+    }
 
     @StringRes
     fun genreRes(key: String): Int? = genres[key]
@@ -67,6 +80,7 @@ fun relativeTime(epochMillis: Long): String =
 @Composable
 fun seriesMeta(series: Series): String {
     val parts = mutableListOf<String>()
+    if (series.kind != Series.KIND_SERIES) parts += stringResource(Labels.kindRes(series.kind))
     series.year?.let { parts += it.toString() }
     series.countries.take(2).forEach { parts += countryLabel(it) }
     parts += stringResource(R.string.episodes_count, series.episodeCount)

@@ -55,3 +55,18 @@ class DiscoverTest {
         assertEquals("جلطة", e.didYouMean("جلطا"))
     }
 }
+
+class KindTest {
+    @Test fun filterAndParseKinds() {
+        val json = """{"series":[
+            {"id":"a","title":"باب الحارة","seasons":[]},
+            {"id":"b","title":"خواطر الشعراوي","kind":"show","genres":["religious"],"seasons":[]},
+            {"id":"c","title":"كابتن ماجد","kind":"cartoon","genres":["animation","sports"],"seasons":[]}]}"""
+        val idx = CatalogIndex(Catalog.parse(json))
+        assertEquals("series", idx.byId["a"]!!.kind)                       // default for old catalogs
+        assertEquals(listOf("b"), idx.browse(Filter(kind = Series.KIND_SHOW)).map { it.id })
+        assertEquals(listOf("c"), idx.ofKind(Series.KIND_CARTOON).map { it.id })
+        assertEquals(setOf("animation", "sports"), idx.genresFor(Series.KIND_CARTOON).map { it.value }.toSet())
+        assertEquals(3, idx.browse(Filter()).size)
+    }
+}

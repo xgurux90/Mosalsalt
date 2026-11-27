@@ -54,7 +54,10 @@ data class Series(
     val tmdbId: Int? = null,
     val updatedAt: Long = 0,
     val seasons: List<Season> = emptyList(),
+    /** [KIND_SERIES], [KIND_SHOW] (TV programme) or [KIND_CARTOON]. */
+    val kind: String = KIND_SERIES,
 ) {
+    val isShow: Boolean get() = kind == KIND_SHOW
     val episodeCount: Int get() = seasons.sumOf { it.episodes.size }
     val isOngoing: Boolean get() = status == STATUS_ONGOING
     val image: String? get() = poster ?: thumb
@@ -75,6 +78,9 @@ data class Series(
     companion object {
         const val STATUS_COMPLETE = "complete"
         const val STATUS_ONGOING = "ongoing"
+        const val KIND_SERIES = "series"
+        const val KIND_SHOW = "show"
+        const val KIND_CARTOON = "cartoon"
     }
 }
 
