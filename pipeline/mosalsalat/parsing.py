@@ -190,10 +190,51 @@ def _pick_segment(segments: list[str]) -> str:
     if not segs:
         return ""
     arabic = [s for s in segs if has_arabic(s)]
-    if arabic:
-        # Prefer the segment that originally followed "مسلسل" if any.
-        return arabic[-1] if len(arabic) == 1 else max(arabic, key=len)
-    return segs[0]
+    # The title comes first; later segments are usually the cast or the channel.
+    real = [s for s in arabic if not _is_descriptor_only(s)]
+    return (real or arabic or segs)[0]
+
+
+def _is_descriptor_only(text: str) -> bool:
+    """"البدوي", "السوري النادر": words that describe a series but are not its name."""
+    t = text.strip() + " "
+    while True:
+        new = _DESCRIPTOR.sub("", t, count=1)
+        if new == t:
+            return not t.strip()
+        t = new
+
+
+# Odd characters some channels use as quotes / separators (Hebrew punctuation, etc.)
+_ODD_CHARS = str.maketrans({"״": '"', "“": '"', "”": '"', "„": '"', "׀": "|", "¦": "|", "׃": ":", "ـ": ""})
+_QUOTED = re.compile(r'["«]\s*([^"«»|]{2,60}?)\s*["»]')
+_DESCRIPTOR = re.compile(
+    rf"^(?:{_A}?ل)?(?:بدوي|سوري|مصري|{_A}ردني|كويتي|سعودي|خليجي|لبن{_A}ني|عر{_A}قي|كوميدي|ت{_A}ريخي|ديني|"
+    rf"توعوي|{_A}جتم{_A}عي|ن{_A}در|قديم|رمض{_A}ني|ش{_A}مي|صعيدي|تر{_A}ثي|در{_A}مي|{_A}طف{_A}ل|{_A}لجديد|جديد|"
+    rf"ر{_A}ئع|جميل|شهير|مميز|عظيم|ممتع|خليجي|مغربي|جز{_A}ئري|تونسي|فلسطيني|يمني|سود{_A}ني)"
+    rf"(?:{_H})?\s+"
+)
+_CHANNEL_SUFFIX = re.compile(
+    rf"\s+على\s+(?:قن{_A}{_H}\s+)?(?:{_A}لنه{_A}ر|{_A}لحي{_A}{_H}|سي\s*بي\s*سي|cbc|on|dmc|م{_A}سبيرو|رؤي{_A}|"
+    rf"{_A}لتلفزيون|{_A}لتليفزيون|{_A}لقن{_A}{_H}|يوتيوب|youtube)\b.*$",
+    re.IGNORECASE,
+)
+_GLUED_SEASON = re.compile(r"(?<=[\u0621-\u064A])ج\s*\d{1,2}\b")
+_TRAILING_JUNK = re.compile(rf"(?:\s+(?:من|في|على|و|مع|بعنو{_A}ن|مجمع{_H}?|ك{_A}مل{_H}?))+$")
+
+
+def _finalize(title: str) -> str:
+    t = _GLUED_SEASON.sub("", title)
+    t = _CHANNEL_SUFFIX.sub("", t)
+    for _ in range(3):
+        if len(t.split()) < 2:
+            break
+        new = _DESCRIPTOR.sub("", t, count=1)
+        if new == t:
+            break
+        t = new
+    t = _TRAILING_JUNK.sub("", t)
+    return _SPACES.sub(" ", t).strip(" -|.:\"")
 
 
 _MOSALSAL_AFTER = re.compile(rf"مسلسل\s+(.+)")
@@ -201,10 +242,30 @@ _MOSALSAL_AFTER = re.compile(rf"مسلسل\s+(.+)")
 
 def extract_series_title(title: str) -> str:
     """Best-effort series name from an episode or playlist title."""
+    return _finalize(_extract_raw(title))
+
+
+def _extract_raw(title: str) -> str:
     if not title:
         return ""
-    t = _TASHKEEL.sub("", to_western_digits(title))
+    t = _TASHKEEL.sub("", to_western_digits(title)).translate(_ODD_CHARS)
     t = _ALL_EPISODES.sub(" ", t)
+    # A quoted title only counts when nothing but "مسلسل" comes before it
+    # (quotes later in the line usually hold the star's name).
+    q = _QUOTED.search(t)
+    if q and has_arabic(q.group(1)) and _clean_fragment(q.group(1)) and not _clean_fragment(t[: q.start()]):
+        return _clean_fragment(q.group(1))
+    # "مسلسل X …": X up to the episode marker, cut at the first separator.
+    mm = _MOSALSAL_AFTER.search(t)
+    if mm:
+        seg = mm.group(1)
+        em = _EP_MARKER_ORIG.search(seg)
+        if em:
+            seg = seg[: em.start()]
+        for part in _STRONG_SPLIT.split(seg):
+            cand = _clean_fragment(part)
+            if cand and has_arabic(cand) and not _is_descriptor_only(cand):
+                return cand
     m = _EP_MARKER_ORIG.search(t)
     if m:
         before = t[: m.start()]
@@ -261,3 +322,52 @@ def parse_episode_title(title: str) -> ParsedEpisode:
         season=parse_season_number(title),
         series_title=extract_series_title(title),
     )
+
+
+_NON_SERIES = re.compile(
+    rf"^(?:مع\s|برن{_A}مج|سهر{_A}?{_H}\s|حلق{_H}\s+خ{_A}ص{_H}|لق{_A}ء|حو{_A}ر|{_A}لحي{_A}{_H}\s+{_A}ليوم)"
+    rf"|برن{_A}مج|توك\s*شو|talk\s*show|news|{_A}خب{_A}ر|{_A}لإعلامي|{_A}لاعلامي|{_A}علامي{_H}?\s|مطبخ|"
+    rf"كور{_H}\s|{_A}لشيف|فضيل{_H}|^{_A}لشيخ\s|ستوديو|{_A}لس{_A}ع{_H}\s+\d|ملخص|مب{_A}ر{_A}{_H}",
+    re.IGNORECASE,
+)
+_GENERIC = {"مسلسلات", "مسلسل", "دراما", "drama", "series", "مسلسلات عربيه", "مسلسلات مصريه", "مسلسلات سوريه"}
+
+
+def is_non_series(title: str) -> bool:
+    """Talk shows, programmes, clip compilations and placeholder names."""
+    t = (title or "").strip()
+    if not t or not has_arabic(t):
+        return True
+    if normalize(t) in _GENERIC or looks_like_clip(t) or _NON_SERIES.search(t):
+        return True
+    return len(t.split()) > 8
+
+
+_TRAILING_SEASON = re.compile(r"^(.*\S)\s+(\d{1,2})$")
+
+
+def split_trailing_season(title: str) -> tuple[str, int | None]:
+    """"بقعة ضوء 3" -> ("بقعة ضوء", 3)."""
+    m = _TRAILING_SEASON.match(title or "")
+    if m and 1 <= int(m.group(2)) <= 30 and has_arabic(m.group(1)):
+        return m.group(1), int(m.group(2))
+    return title, None
+
+
+_VARIANT_JUNK = re.compile(rf"بجود|بدق|ع{_A}لي{_H}|حصري|رمض{_A}ن|جميع|{_A}لحلق|مترجم|نسخ{_H}|^\d+$")
+
+
+def title_variant(raw_title: str, display: str) -> str:
+    """The part of a playlist title that tells productions with the same name apart,
+    usually the lead cast: "ألف ليلة وليلة ׀ بوسي ماجد المصري ׀" -> "بوسي ماجد المصري"."""
+    t = _TASHKEEL.sub("", to_western_digits(raw_title or "")).translate(_ODD_CHARS)
+    want = normalize(display)
+    for part in _STRONG_SPLIT.split(t):
+        cand = _finalize(_clean_fragment(part))
+        n = normalize(cand)
+        if not cand or not has_arabic(cand) or n == want or want in n or n in want:
+            continue
+        if _EP_MARKER_ORIG.search(part) or len(cand.split()) > 6 or _VARIANT_JUNK.search(cand):
+            continue
+        return cand
+    return ""

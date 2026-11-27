@@ -115,3 +115,46 @@ def detect_status(tmdb_status: str | None, numbers: list[int], tmdb_episode_coun
     if last_upload and (today - last_upload).days <= 21:
         return "ongoing"
     return "complete"
+
+
+_COUNTRY_WORDS = {
+    "سوري": "SY", "سوريه": "SY", "شامي": "SY", "شاميه": "SY", "مصري": "EG", "مصريه": "EG", "صعيدي": "EG",
+    "اردني": "JO", "اردنيه": "JO", "لبناني": "LB", "لبنانيه": "LB", "كويتي": "KW", "كويتيه": "KW",
+    "سعودي": "SA", "سعوديه": "SA", "عراقي": "IQ", "عراقيه": "IQ",
+}
+
+
+def country_hints(*texts: str) -> list[str]:
+    """Countries named in titles such as "المسلسل السوري ..." or "مسلسل بدوي أردني"."""
+    found: list[str] = []
+    for t in texts:
+        for w in normalize(t or "").split():
+            w = w[2:] if w.startswith("ال") else w
+            c = _COUNTRY_WORDS.get(w)
+            if c and c not in found:
+                found.append(c)
+    return found
+
+
+_URL = re.compile(r"https?://\S+|www\.\S+|\S+\.(?:com|net|org|tv)\S*", re.IGNORECASE)
+_SOCIAL = re.compile(r"اشترك|اشتراك|subscribe|تابعونا|تابعنا|follow|facebook|instagram|twitter|tiktok|"
+                     r"فيسبوك|انستغرام|انستجرام|تويتر|تيك\s*توك|القناة الرسمية|official channel|حقوق|copyright|"
+                     r"جرس|التنبيهات|لايك|like", re.IGNORECASE)
+_HASHTAG = re.compile(r"#\S+")
+
+
+def clean_description(text: str, limit: int = 420) -> str | None:
+    """A readable story line from a YouTube playlist description, if there is one."""
+    lines = []
+    for line in (text or "").splitlines():
+        line = _HASHTAG.sub(" ", _URL.sub(" ", line)).strip(" -–—|•*:")
+        if len(line) < 25 or _SOCIAL.search(line) or not re.search(r"[\u0600-\u06FF]", line):
+            continue
+        lines.append(re.sub(r"\s+", " ", line))
+    out = " ".join(lines).strip()
+    if len(out) < 40:
+        return None
+    if len(out) > limit:
+        cut = out[:limit]
+        out = cut[: cut.rfind(" ")] + "…" if " " in cut else cut
+    return out
