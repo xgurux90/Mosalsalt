@@ -1,0 +1,74 @@
+package app.mosalsalat.ui
+
+import android.text.format.DateUtils
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.core.os.ConfigurationCompat
+import app.mosalsalat.R
+import app.mosalsalat.core.Series
+import app.mosalsalat.core.SortOrder
+import java.util.Locale
+
+object Labels {
+    /** Countries shown first, in this order. */
+    val favouriteCountries = listOf("SY", "EG", "JO")
+
+    private val genres = mapOf(
+        "drama" to R.string.genre_drama, "comedy" to R.string.genre_comedy, "history" to R.string.genre_history,
+        "bedouin" to R.string.genre_bedouin, "shami" to R.string.genre_shami, "romance" to R.string.genre_romance,
+        "crime" to R.string.genre_crime, "action" to R.string.genre_action, "horror" to R.string.genre_horror,
+        "religious" to R.string.genre_religious, "kids" to R.string.genre_kids, "social" to R.string.genre_social,
+        "saidi" to R.string.genre_saidi, "political" to R.string.genre_political, "family" to R.string.genre_family,
+        "mystery" to R.string.genre_mystery, "war" to R.string.genre_war, "fantasy" to R.string.genre_fantasy,
+        "animation" to R.string.genre_animation, "documentary" to R.string.genre_documentary,
+        "reality" to R.string.genre_reality, "soap" to R.string.genre_drama,
+    )
+
+    @StringRes
+    fun genreRes(key: String): Int? = genres[key]
+
+    @StringRes
+    fun sortRes(order: SortOrder): Int = when (order) {
+        SortOrder.RECENT -> R.string.sort_recent
+        SortOrder.NEWEST_YEAR -> R.string.sort_newest
+        SortOrder.OLDEST_YEAR -> R.string.sort_oldest
+        SortOrder.RATING -> R.string.sort_rating
+        SortOrder.TITLE -> R.string.sort_title
+        SortOrder.EPISODES -> R.string.sort_episodes
+    }
+}
+
+@Composable
+fun currentLocale(): Locale =
+    ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.getDefault()
+
+@Composable
+fun genreLabel(key: String): String = Labels.genreRes(key)?.let { stringResource(it) } ?: key
+
+@Composable
+fun countryLabel(code: String): String {
+    val name = Locale("", code).getDisplayCountry(currentLocale())
+    return name.ifBlank { code }
+}
+
+@Composable
+fun statusLabel(status: String): String =
+    stringResource(if (status == Series.STATUS_ONGOING) R.string.status_ongoing else R.string.status_complete)
+
+@Composable
+fun decadeLabel(decade: Int): String = stringResource(R.string.decade_label, decade, decade + 9)
+
+fun relativeTime(epochMillis: Long): String =
+    DateUtils.getRelativeTimeSpanString(epochMillis, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+
+/** "2017 • سوريا • 30 حلقة" */
+@Composable
+fun seriesMeta(series: Series): String {
+    val parts = mutableListOf<String>()
+    series.year?.let { parts += it.toString() }
+    series.countries.take(2).forEach { parts += countryLabel(it) }
+    parts += stringResource(R.string.episodes_count, series.episodeCount)
+    return parts.joinToString(" • ")
+}

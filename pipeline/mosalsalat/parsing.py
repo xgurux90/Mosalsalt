@@ -1,0 +1,263 @@
+"""Parsing of YouTube titles: episode numbers, seasons and series names."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from .arabic import _TASHKEEL, normalize, to_western_digits, has_arabic
+
+# ---------------------------------------------------------------------------
+# Arabic ordinal words (in *normalized* form: ة→ه, ى→ي, أإآ→ا, no "ال")
+# ---------------------------------------------------------------------------
+_UNITS = {
+    "اولي": 1, "اول": 1, "حاديه": 1, "حادي": 1, "واحده": 1, "واحد": 1,
+    "ثانيه": 2, "ثاني": 2, "ثالثه": 3, "ثالث": 3, "رابعه": 4, "رابع": 4,
+    "خامسه": 5, "خامس": 5, "سادسه": 6, "سادس": 6, "سابعه": 7, "سابع": 7,
+    "ثامنه": 8, "ثامن": 8, "تاسعه": 9, "تاسع": 9,
+}
+_TEN = {"عاشره": 10, "عاشر": 10}
+_TENS = {
+    "عشرون": 20, "عشرين": 20, "ثلاثون": 30, "ثلاثين": 30, "اربعون": 40, "اربعين": 40,
+    "خمسون": 50, "خمسين": 50, "ستون": 60, "ستين": 60, "سبعون": 70, "سبعين": 70,
+    "ثمانون": 80, "ثمانين": 80, "تسعون": 90, "تسعين": 90,
+}
+_TEEN_SUFFIX = {"عشر", "عشره"}
+_LAST_WORDS = {"اخيره", "الاخيره", "ختام", "الختاميه", "ختاميه"}
+
+
+def _strip_al(word: str) -> str:
+    if word.startswith("وال"):
+        word = word[3:]
+    elif word.startswith("ال"):
+        word = word[2:]
+    elif word.startswith("و") and word[1:] in _TENS:
+        word = word[1:]
+    return word
+
+
+def parse_ordinal(words: list[str]) -> int | None:
+    """Parse an Arabic ordinal from a list of normalized words."""
+    if not words:
+        return None
+    w0 = _strip_al(words[0])
+    if w0 in _TEN:
+        return 10
+    if w0 in _TENS:
+        return _TENS[w0]
+    if w0 in _UNITS:
+        unit = _UNITS[w0]
+        if len(words) > 1:
+            w1 = _strip_al(words[1])
+            if w1 in _TEEN_SUFFIX:
+                return 10 + unit
+            if w1 in _TENS:
+                return _TENS[w1] + unit
+            # "الحادية و العشرون" (separate و)
+            if w1 == "و" and len(words) > 2 and _strip_al(words[2]) in _TENS:
+                return _TENS[_strip_al(words[2])] + unit
+        return unit
+    return None
+
+
+_NUM = r"(\d{1,4})"
+_EP_MARKERS_AR = r"(?:الحلقه|حلقه|الحلقات)"
+_RE_EP_AR_NUM = re.compile(_EP_MARKERS_AR + r"\s*(?:رقم\s*)?[#:.\-]?\s*" + _NUM)
+_RE_EP_AR_WORDS = re.compile(_EP_MARKERS_AR + r"\s+((?:\S+\s*){1,3})")
+_RE_EP_HA = re.compile(r"(?:^|\s)ح\s*[.:\-]?\s*" + _NUM + r"(?!\d)")
+_RE_EP_LATIN = re.compile(r"\b(?:episode|ep|eps|epi)\s*[.#:\-]?\s*" + _NUM + r"(?!\d)")
+_RE_SXXEXX = re.compile(r"\bs\s*(\d{1,2})\s*e\s*(\d{1,4})\b")
+_RE_NUM_FIRST_AR = re.compile(_NUM + r"\s*" + _EP_MARKERS_AR)
+_RE_LAST_AR = re.compile(_EP_MARKERS_AR + r"\s+(?:ال)?(?:اخيره|ختاميه)")
+_RE_TRAILING_NUM = re.compile(r"(?:^|\s)" + _NUM + r"\s*$")
+
+
+def parse_episode_number(title: str) -> int | None:
+    """Return the episode number found in ``title`` or ``None``.
+
+    The special value ``-1`` means "the last episode" (الحلقة الأخيرة).
+    """
+    t = normalize(title)
+    if not t:
+        return None
+    m = _RE_SXXEXX.search(t)
+    if m:
+        return int(m.group(2))
+    m = _RE_EP_AR_NUM.search(t)
+    if m:
+        return int(m.group(1))
+    if _RE_LAST_AR.search(t):
+        return -1
+    m = _RE_EP_AR_WORDS.search(t)
+    if m:
+        n = parse_ordinal(m.group(1).split())
+        if n:
+            return n
+    m = _RE_EP_LATIN.search(t)
+    if m:
+        return int(m.group(1))
+    m = _RE_EP_HA.search(t)
+    if m:
+        return int(m.group(1))
+    m = _RE_NUM_FIRST_AR.search(t)
+    if m:
+        return int(m.group(1))
+    return None
+
+
+def parse_trailing_number(title: str) -> int | None:
+    """Fallback for titles like "باب الحارة 12"."""
+    m = _RE_TRAILING_NUM.search(normalize(title))
+    return int(m.group(1)) if m else None
+
+
+_SEASON_AR = r"(?:الجزء|جزء|الموسم|موسم)"
+_RE_SEASON_AR_NUM = re.compile(_SEASON_AR + r"\s*(?:رقم\s*)?" + _NUM)
+_RE_SEASON_AR_WORDS = re.compile(_SEASON_AR + r"\s+((?:\S+\s*){1,2})")
+_RE_SEASON_JIM = re.compile(r"(?:^|\s)ج\s*" + _NUM + r"(?!\d)")
+_RE_SEASON_LATIN = re.compile(r"\b(?:season|part|s)\s*[.\-]?\s*(\d{1,2})(?!\d)")
+
+
+def parse_season_number(title: str) -> int | None:
+    t = normalize(title)
+    m = _RE_SXXEXX.search(t)
+    if m:
+        return int(m.group(1))
+    m = _RE_SEASON_AR_NUM.search(t)
+    if m:
+        return int(m.group(1))
+    m = _RE_SEASON_AR_WORDS.search(t)
+    if m:
+        n = parse_ordinal(m.group(1).split())
+        if n:
+            return n
+    m = _RE_SEASON_JIM.search(t)
+    if m:
+        return int(m.group(1))
+    m = _RE_SEASON_LATIN.search(t)
+    if m:
+        return int(m.group(1))
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Series title extraction (keeps the original Arabic spelling)
+# ---------------------------------------------------------------------------
+_A = "[اأإآٱ]"
+_H = "[ةه]"
+_Y = "[يى]"
+_ORDINAL_WORD = r"(?:ال)?\S+"
+_SEPARATORS = re.compile(r"\s*[|｜•·–—:«»\"“”()\[\]{}\-_/\\#،,]+\s*")
+_EP_MARKER_ORIG = re.compile(
+    rf"(?:{_A}لحلق{_H}|حلق{_H}|{_A}لحلقات|\bح\s*\d|\bepisode\b|\bep\s*\.?\s*\d|\bs\d{{1,2}}\s*e\d)",
+    re.IGNORECASE,
+)
+_SEASON_PHRASE = re.compile(
+    rf"(?:{_A}لجزء|جزء|{_A}لموسم|موسم)\s+(?:رقم\s+)?(?:\d+|{_ORDINAL_WORD}(?:\s+عشر{_H}?)?)"
+    rf"|(?:^|\s)ج\s*\d+(?!\d)|\bseason\s*\d+|\bpart\s*\d+|\bs\d{{1,2}}\b",
+    re.IGNORECASE,
+)
+_NOISE = re.compile(
+    rf"\b(?:hd|fhd|uhd|4k|1080p|720p|full|official|exclusive)\b"
+    rf"|مسلسل{_A}?ت?|{_A}لمسلسل|كامل{_H}?|ك{_A}مل{_H}?|بجود{_H}\s+ع{_A}لي{_H}|حصري{_A}?|"
+    rf"جميع\s+{_A}لحلق{_A}ت|{_A}لحلق{_A}ت|بدون\s+فو{_A}صل|رمض{_A}ن\s*\d{{4}}|\b(?:19|20)\d{{2}}\b"
+    rf"|بطول{_H}\b.*$",
+    re.IGNORECASE,
+)
+_SPACES = re.compile(r"\s+")
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿️]")
+
+
+_LATIN_WORD = re.compile(r"\b[A-Za-z][A-Za-z'.]*\b")
+_STRONG_SPLIT = re.compile(r"[|｜•·:«»\"“”()\[\]{}/\\،,]")
+_ALL_EPISODES = re.compile(
+    rf"(?:جميع|كل)\s+{_A}لحلق{_A}ت|{_A}لحلق{_A}ت\s+(?:ك{_A}مل{_H}|مجمع{_H})|مجمع\s+{_A}لحلق{_A}ت"
+)
+
+
+def _clean_fragment(text: str) -> str:
+    t = _EMOJI.sub(" ", text)
+    t = _SEASON_PHRASE.sub(" ", t)
+    t = _NOISE.sub(" ", t)
+    t = _SEPARATORS.sub(" ", t)
+    if has_arabic(t):
+        t = _LATIN_WORD.sub(" ", t)
+    t = _SPACES.sub(" ", t).strip(" -|.")
+    return t
+
+
+def _pick_segment(segments: list[str]) -> str:
+    segs = [s for s in (_clean_fragment(x) for x in segments) if s]
+    if not segs:
+        return ""
+    arabic = [s for s in segs if has_arabic(s)]
+    if arabic:
+        # Prefer the segment that originally followed "مسلسل" if any.
+        return arabic[-1] if len(arabic) == 1 else max(arabic, key=len)
+    return segs[0]
+
+
+_MOSALSAL_AFTER = re.compile(rf"مسلسل\s+(.+)")
+
+
+def extract_series_title(title: str) -> str:
+    """Best-effort series name from an episode or playlist title."""
+    if not title:
+        return ""
+    t = _TASHKEEL.sub("", to_western_digits(title))
+    t = _ALL_EPISODES.sub(" ", t)
+    m = _EP_MARKER_ORIG.search(t)
+    if m:
+        before = t[: m.start()]
+        after = t[m.start():]
+        if _clean_fragment(before):
+            parts = _STRONG_SPLIT.split(before)
+            # When the title has "مسلسل X" use X.
+            mm = _MOSALSAL_AFTER.search(before)
+            if mm and _clean_fragment(_STRONG_SPLIT.split(mm.group(1))[0]):
+                return _clean_fragment(_STRONG_SPLIT.split(mm.group(1))[0])
+            return _pick_segment(parts)
+        # Marker first: "الحلقة 5 من مسلسل X" / "الحلقة 5 | X"
+        mm = _MOSALSAL_AFTER.search(after)
+        if mm:
+            return _clean_fragment(_STRONG_SPLIT.split(mm.group(1))[0])
+        rest = re.sub(rf"^.*?(?:{_A}لحلق{_H}|حلق{_H}|episode|ep)\s*\S+(?:\s+عشر{_H}?)?", " ", after,
+                      flags=re.IGNORECASE)
+        rest = re.sub(r"^\s*(?:من|-)\s*", "", rest)
+        return _pick_segment(_STRONG_SPLIT.split(rest))
+    mm = _MOSALSAL_AFTER.search(t)
+    if mm:
+        return _clean_fragment(_STRONG_SPLIT.split(mm.group(1))[0])
+    return _pick_segment(_STRONG_SPLIT.split(t))
+
+
+def series_key(title: str) -> str:
+    """Grouping key for a series title."""
+    n = normalize(title)
+    n = re.sub(r"^(?:مسلسل)\s+", "", n)
+    return n.replace(" ", "")
+
+
+_CLIP_WORDS = re.compile(
+    r"(?:برومو|اعلان|إعلان|تريلر|trailer|promo|teaser|مقطع|مقاطع|مشهد|مشاهد|كواليس|"
+    r"لقاء|حوار|ملخص|اغنيه|أغنية|اغنية|تتر|شارة|شاره|best scenes|shorts|#shorts|ريأكشن|reaction)",
+    re.IGNORECASE,
+)
+
+
+def looks_like_clip(title: str) -> bool:
+    return bool(_CLIP_WORDS.search(title or ""))
+
+
+@dataclass
+class ParsedEpisode:
+    episode: int | None
+    season: int | None
+    series_title: str
+
+
+def parse_episode_title(title: str) -> ParsedEpisode:
+    return ParsedEpisode(
+        episode=parse_episode_number(title),
+        season=parse_season_number(title),
+        series_title=extract_series_title(title),
+    )

@@ -1,0 +1,183 @@
+package app.mosalsalat.data
+
+import android.content.Context
+import android.util.Log
+import app.mosalsalat.core.CatalogIndex
+import app.mosalsalat.core.EpisodeRef
+import app.mosalsalat.core.Series
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+
+@Serializable
+data class EpisodeProgress(val pos: Int = 0, val dur: Int = 0, val at: Long = 0) {
+    val fraction: Float get() = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+}
+
+@Serializable
+data class LastWatched(val videoId: String, val at: Long)
+
+@Serializable
+data class UserData(
+    /** seriesId -> time added. */
+    val myList: Map<String, Long> = emptyMap(),
+    /** seriesId -> last episode played. */
+    val lastWatched: Map<String, LastWatched> = emptyMap(),
+    /** videoId -> playback position. */
+    val progress: Map<String, EpisodeProgress> = emptyMap(),
+    val watched: Set<String> = emptySet(),
+    /** Episode count the user has seen on the series page (for "new" badges). */
+    val seenCounts: Map<String, Int> = emptyMap(),
+    /** Episode count we already sent a notification for. */
+    val notifiedCounts: Map<String, Int> = emptyMap(),
+    val recentSearches: List<String> = emptyList(),
+)
+
+data class ContinueItem(val series: Series, val ref: EpisodeRef, val fraction: Float)
+
+/** Where "Play" should start for a series: the episode and the second to start at. */
+data class ResumePoint(val ref: EpisodeRef, val startSeconds: Int, val isContinue: Boolean)
+
+/** Watch progress, My List and history, stored as a small JSON file. */
+class UserDataRepository(context: Context, private val scope: CoroutineScope) {
+    private val file = File(context.filesDir, "user_data.json")
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+    private val _data = MutableStateFlow(load())
+    val data: StateFlow<UserData> = _data.asStateFlow()
+    private val saveSignal = Channel<Unit>(Channel.CONFLATED)
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            for (signal in saveSignal) {
+                delay(800)
+                write(_data.value)
+            }
+        }
+    }
+
+    private fun load(): UserData = runCatching {
+        if (file.exists()) json.decodeFromString(UserData.serializer(), file.readText()) else UserData()
+    }.getOrElse {
+        Log.w("UserData", "could not read user data", it)
+        UserData()
+    }
+
+    @Synchronized
+    private fun write(d: UserData) {
+        runCatching {
+            val tmp = File(file.path + ".tmp")
+            tmp.writeText(json.encodeToString(UserData.serializer(), d))
+            if (!tmp.renameTo(file)) {
+                file.writeText(tmp.readText()); tmp.delete()
+            }
+        }.onFailure { Log.w("UserData", "could not save", it) }
+    }
+
+    fun flush() {
+        scope.launch(Dispatchers.IO) { write(_data.value) }
+    }
+
+    fun update(transform: (UserData) -> UserData) {
+        _data.update(transform)
+        saveSignal.trySend(Unit)
+    }
+
+    fun isInMyList(seriesId: String) = seriesId in _data.value.myList
+
+    fun toggleMyList(series: Series) = update { d ->
+        if (series.id in d.myList) {
+            d.copy(myList = d.myList - series.id)
+        } else {
+            d.copy(
+                myList = d.myList + (series.id to System.currentTimeMillis()),
+                seenCounts = d.seenCounts + (series.id to series.episodeCount),
+                notifiedCounts = d.notifiedCounts + (series.id to series.episodeCount),
+            )
+        }
+    }
+
+    fun markSeen(series: Series) {
+        if (_data.value.seenCounts[series.id] == series.episodeCount) return
+        update { it.copy(seenCounts = it.seenCounts + (series.id to series.episodeCount)) }
+    }
+
+    fun saveProgress(seriesId: String, videoId: String, positionSec: Int, durationSec: Int) = update { d ->
+        val finished = durationSec > 0 && (positionSec >= durationSec * 0.9 || durationSec - positionSec < 45)
+        d.copy(
+            progress = d.progress + (videoId to EpisodeProgress(positionSec, durationSec, System.currentTimeMillis())),
+            lastWatched = d.lastWatched + (seriesId to LastWatched(videoId, System.currentTimeMillis())),
+            watched = if (finished) d.watched + videoId else d.watched,
+        )
+    }
+
+    fun markFinished(seriesId: String, videoId: String) = update { d ->
+        d.copy(
+            watched = d.watched + videoId,
+            lastWatched = d.lastWatched + (seriesId to LastWatched(videoId, System.currentTimeMillis())),
+        )
+    }
+
+    fun setWatched(seriesId: String, videoId: String, watched: Boolean) = update { d ->
+        if (watched) {
+            d.copy(watched = d.watched + videoId,
+                lastWatched = d.lastWatched + (seriesId to LastWatched(videoId, System.currentTimeMillis())))
+        } else {
+            d.copy(watched = d.watched - videoId, progress = d.progress - videoId)
+        }
+    }
+
+    fun removeFromHistory(seriesId: String) = update { it.copy(lastWatched = it.lastWatched - seriesId) }
+
+    fun clearHistory() = update { it.copy(lastWatched = emptyMap(), progress = emptyMap(), watched = emptySet()) }
+
+    fun addRecentSearch(query: String) {
+        val q = query.trim()
+        if (q.length < 2) return
+        update { d -> d.copy(recentSearches = (listOf(q) + d.recentSearches.filter { it != q }).take(10)) }
+    }
+
+    fun clearRecentSearches() = update { it.copy(recentSearches = emptyList()) }
+}
+
+fun UserData.continueWatching(index: CatalogIndex): List<ContinueItem> =
+    lastWatched.entries.sortedByDescending { it.value.at }.mapNotNull { (seriesId, lw) ->
+        val series = index.byId[seriesId] ?: return@mapNotNull null
+        val ref = series.find(lw.videoId) ?: return@mapNotNull null
+        if (lw.videoId in watched) {
+            val next = series.episodeAfter(lw.videoId) ?: return@mapNotNull null
+            ContinueItem(series, next, 0f)
+        } else {
+            ContinueItem(series, ref, progress[lw.videoId]?.fraction ?: 0f)
+        }
+    }
+
+fun UserData.resumePoint(series: Series): ResumePoint? {
+    val first = series.allEpisodes.firstOrNull() ?: return null
+    val lw = lastWatched[series.id] ?: return ResumePoint(first, 0, false)
+    val ref = series.find(lw.videoId) ?: return ResumePoint(first, 0, false)
+    if (lw.videoId in watched) {
+        val next = series.episodeAfter(lw.videoId) ?: return ResumePoint(ref, 0, true)
+        return ResumePoint(next, 0, true)
+    }
+    return ResumePoint(ref, startSecondsFor(ref.episode.v), true)
+}
+
+fun UserData.startSecondsFor(videoId: String): Int {
+    if (videoId in watched) return 0
+    val p = progress[videoId] ?: return 0
+    return if (p.dur > 0 && p.dur - p.pos < 30) 0 else (p.pos - 3).coerceAtLeast(0)
+}
+
+fun UserData.newEpisodes(series: Series): Int {
+    val seen = seenCounts[series.id] ?: return 0
+    return (series.episodeCount - seen).coerceAtLeast(0)
+}

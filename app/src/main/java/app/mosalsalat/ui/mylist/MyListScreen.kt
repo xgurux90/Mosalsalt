@@ -1,0 +1,117 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package app.mosalsalat.ui.mylist
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mosalsalat.LocalContainer
+import app.mosalsalat.R
+import app.mosalsalat.data.newEpisodes
+import app.mosalsalat.ui.Nav
+import app.mosalsalat.ui.components.EmptyState
+import app.mosalsalat.ui.components.PosterCard
+import app.mosalsalat.ui.components.SeriesListItem
+import app.mosalsalat.ui.components.episodeLabel
+import app.mosalsalat.ui.relativeTime
+
+@Composable
+fun MyListScreen(nav: Nav) {
+    val container = LocalContainer.current
+    val state by container.catalog.state.collectAsStateWithLifecycle()
+    val user by container.userData.data.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val index = state.index
+
+    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_mylist)) }) }) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            TabRow(selectedTabIndex = tab) {
+                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.nav_mylist)) })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.history)) })
+            }
+            if (index != null && tab == 0) {
+                val list = remember(index, user.myList) {
+                    user.myList.entries.sortedByDescending { it.value }.mapNotNull { index.byId[it.key] }
+                }
+                if (list.isEmpty()) {
+                    EmptyState(stringResource(R.string.mylist_empty))
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(108.dp),
+                        contentPadding = PaddingValues(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        items(list, key = { it.id }) { s ->
+                            val n = user.newEpisodes(s)
+                            PosterCard(
+                                s,
+                                onClick = { nav.openSeries(s.id) },
+                                width = null,
+                                badge = if (n > 0) stringResource(R.string.new_episodes_badge, n) else null,
+                            )
+                        }
+                    }
+                }
+            } else if (index != null) {
+                val history = remember(index, user.lastWatched) {
+                    user.lastWatched.entries.sortedByDescending { it.value.at }
+                        .mapNotNull { e -> index.byId[e.key]?.let { s -> Triple(s, s.find(e.value.videoId), e.value.at) } }
+                }
+                if (history.isEmpty()) {
+                    EmptyState(stringResource(R.string.history_empty))
+                } else {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                        items(history, key = { it.first.id }) { (s, ref, at) ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    SeriesListItem(
+                                        s,
+                                        onClick = {
+                                            if (ref != null) nav.play(s.id, ref.episode.v) else nav.openSeries(s.id)
+                                        },
+                                        subtitle = (ref?.let { episodeLabel(s, it.season.n, it.episode.n) + " • " } ?: "") +
+                                            relativeTime(at),
+                                    )
+                                }
+                                IconButton(onClick = { container.userData.removeFromHistory(s.id) }) {
+                                    Icon(Icons.Filled.Close, stringResource(R.string.remove))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
