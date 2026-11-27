@@ -139,6 +139,25 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
 
     fun clearHistory() = update { it.copy(lastWatched = emptyMap(), progress = emptyMap(), watched = emptySet()) }
 
+    /** The whole user data as JSON, for backups. */
+    fun exportJson(): String = json.encodeToString(UserData.serializer(), _data.value)
+
+    /** Replaces the user data with a backup. Returns false if the file isn't a valid backup. */
+    fun importJson(text: String): Boolean = runCatching {
+        val d = json.decodeFromString(UserData.serializer(), text)
+        _data.value = d
+        write(d)
+        true
+    }.getOrDefault(false)
+
+    /** Marks every episode of [series] as watched. */
+    fun markSeriesWatched(series: Series) = update { d ->
+        val ids = series.allEpisodes.map { it.episode.v }
+        val last = ids.lastOrNull() ?: return@update d
+        d.copy(watched = d.watched + ids,
+            lastWatched = d.lastWatched + (series.id to LastWatched(last, System.currentTimeMillis())))
+    }
+
     fun addRecentSearch(query: String) {
         val q = query.trim()
         if (q.length < 2) return

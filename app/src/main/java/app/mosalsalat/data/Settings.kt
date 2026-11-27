@@ -3,6 +3,9 @@ package app.mosalsalat.data
 import android.content.Context
 import androidx.core.content.edit
 import app.mosalsalat.BuildConfig
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Small key/value preferences. */
 class Settings(context: Context) {
@@ -43,7 +46,32 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("locale_init", false)
         set(v) = prefs.edit { putBoolean("locale_init", v) }
 
+    private val _theme = MutableStateFlow(prefs.getString("theme", THEME_GOLD) ?: THEME_GOLD)
+
+    /** One of [THEME_GOLD], [THEME_BLACK], [THEME_DYNAMIC]. */
+    val theme: StateFlow<String> = _theme.asStateFlow()
+
+    fun setTheme(value: String) {
+        prefs.edit { putString("theme", value) }
+        _theme.value = value
+    }
+
+    /** Seconds to skip at the start of each episode of a series (0 = no intro set). */
+    fun introSeconds(seriesId: String): Int = prefs.getInt("intro_$seriesId", 0)
+
+    fun setIntroSeconds(seriesId: String, seconds: Int) = prefs.edit { putInt("intro_$seriesId", seconds) }
+
+    var playbackSpeed: Float
+        get() = prefs.getFloat("speed", 1f)
+        set(v) = prefs.edit { putFloat("speed", v) }
+
     var askedNotificationPermission: Boolean
         get() = prefs.getBoolean("asked_notif", false)
         set(v) = prefs.edit { putBoolean("asked_notif", v) }
+
+    companion object {
+        const val THEME_GOLD = "gold"
+        const val THEME_BLACK = "black"
+        const val THEME_DYNAMIC = "dynamic"
+    }
 }

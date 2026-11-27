@@ -121,4 +121,31 @@ class SearchEngine(catalog: Catalog) {
     }
 
     private fun stripAl(w: String) = if (w.startsWith("ال") && w.length > 3) w.substring(2) else w
+
+    /** Title completions while typing. */
+    fun suggest(query: String, limit: Int = 6): List<String> {
+        val q = ArabicText.normalize(query)
+        if (q.length < 2) return emptyList()
+        val qs = ArabicText.skeleton(query)
+        return items.asSequence()
+            .filter { it.title.startsWith(q) || it.titleWords.any { w -> w.startsWith(q) || stripAl(w).startsWith(q) } ||
+                it.titleEn.startsWith(q) || (qs.length >= 3 && it.titleSkeleton.startsWith(qs)) }
+            .sortedWith(compareByDescending<Indexed> { it.title.startsWith(q) }.thenByDescending { it.series.updatedAt })
+            .map { it.series.title }
+            .distinct()
+            .take(limit)
+            .toList()
+    }
+
+    /** When nothing matches: the closest title, for a "did you mean" hint. */
+    fun didYouMean(query: String): String? {
+        val q = ArabicText.normalize(query)
+        if (q.length < 3) return null
+        val max = if (q.length <= 5) 1 else 2
+        return items.asSequence()
+            .map { it to ArabicText.editDistance(q, it.title, max) }
+            .filter { it.second <= max }
+            .minByOrNull { it.second }
+            ?.first?.series?.title
+    }
 }

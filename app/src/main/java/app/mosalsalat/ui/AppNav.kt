@@ -1,6 +1,15 @@
+@file:OptIn(ExperimentalSharedTransitionApi::class)
+
 package app.mosalsalat.ui
 
 import android.net.Uri
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -14,12 +23,16 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -30,12 +43,16 @@ import androidx.navigation.navArgument
 import app.mosalsalat.R
 import app.mosalsalat.core.Filter
 import app.mosalsalat.ui.browse.BrowseScreen
+import app.mosalsalat.ui.components.LocalNavScope
+import app.mosalsalat.ui.components.LocalSharedScope
 import app.mosalsalat.ui.detail.SeriesScreen
 import app.mosalsalat.ui.home.HomeScreen
 import app.mosalsalat.ui.mylist.MyListScreen
+import app.mosalsalat.ui.person.PersonScreen
 import app.mosalsalat.ui.player.PlayerScreen
 import app.mosalsalat.ui.search.SearchScreen
 import app.mosalsalat.ui.settings.SettingsScreen
+import app.mosalsalat.ui.stats.StatsScreen
 
 object Routes {
     const val HOME = "home"
@@ -43,7 +60,9 @@ object Routes {
     const val SEARCH = "search"
     const val MY_LIST = "mylist"
     const val SETTINGS = "settings"
-    const val SERIES = "series/{id}"
+    const val STATS = "stats"
+    const val SERIES = "series/{id}?k={k}"
+    const val PERSON = "person/{name}"
     const val PLAYER = "player/{sid}/{vid}"
     private const val BROWSE_PATTERN =
         "browse?country={country}&genre={genre}&ramadan={ramadan}&decade={decade}&channel={channel}&status={status}&person={person}"
@@ -51,7 +70,10 @@ object Routes {
     val browsePattern get() = BROWSE_PATTERN
     val browseArgs = listOf("country", "genre", "ramadan", "decade", "channel", "status", "person")
 
-    fun series(id: String) = "series/$id"
+    fun series(id: String, sharedKey: String? = null) =
+        "series/$id" + (sharedKey?.let { "?k=" + Uri.encode(it) } ?: "")
+
+    fun person(name: String) = "person/" + Uri.encode(name)
     fun player(seriesId: String, videoId: String) = "player/$seriesId/$videoId"
 
     fun browse(filter: Filter): String {
@@ -70,16 +92,13 @@ object Routes {
 
 /** Callbacks screens use to move around. */
 class Nav(private val controller: NavHostController) {
-    fun openSeries(id: String) = controller.navigate(Routes.series(id))
+    fun openSeries(id: String, sharedKey: String? = null) = controller.navigate(Routes.series(id, sharedKey))
+    fun openPerson(name: String) = controller.navigate(Routes.person(name))
     fun play(seriesId: String, videoId: String) = controller.navigate(Routes.player(seriesId, videoId))
     fun browse(filter: Filter) = controller.navigate(Routes.browse(filter))
     fun settings() = controller.navigate(Routes.SETTINGS)
+    fun stats() = controller.navigate(Routes.STATS)
     fun back() { controller.popBackStack() }
-    fun replacePlayer(seriesId: String, videoId: String) {
-        controller.navigate(Routes.player(seriesId, videoId)) {
-            popUpTo(Routes.PLAYER) { inclusive = true }
-        }
-    }
     fun tab(route: String) = controller.navigate(route) {
         popUpTo(controller.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
@@ -96,16 +115,35 @@ private val tabs = listOf(
     Tab(Routes.MY_LIST, R.string.nav_mylist, Icons.Filled.Bookmarks),
 )
 
+/** A destination whose content can take part in shared-element transitions. */
+private fun NavGraphBuilder.screen(
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    content: @Composable (NavBackStackEntry) -> Unit,
+) {
+    composable(
+        route,
+        arguments = arguments,
+        enterTransition = { fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.98f) },
+        exitTransition = { fadeOut(tween(180)) },
+        popEnterTransition = { fadeIn(tween(220)) },
+        popExitTransition = { fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.98f) },
+    ) { entry ->
+        CompositionLocalProvider(LocalNavScope provides this) { content(entry) }
+    }
+}
+
 @Composable
-fun AppRoot(openSeriesId: String?, openMyList: Boolean, onDeepLinkHandled: () -> Unit) {
+fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, String>?, onDeepLinkHandled: () -> Unit) {
     val controller = rememberNavController()
     val nav = Nav(controller)
     val backStack by controller.currentBackStackEntryAsState()
     val route = backStack?.destination?.route.orEmpty()
     val showBar = !route.startsWith("player")
 
-    LaunchedEffect(openSeriesId, openMyList) {
+    LaunchedEffect(openSeriesId, openMyList, openPlay) {
         when {
+            openPlay != null -> { nav.play(openPlay.first, openPlay.second); onDeepLinkHandled() }
             openSeriesId != null -> { nav.openSeries(openSeriesId); onDeepLinkHandled() }
             openMyList -> { nav.tab(Routes.MY_LIST); onDeepLinkHandled() }
         }
@@ -116,10 +154,9 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, onDeepLinkHandled: () ->
             if (showBar) {
                 NavigationBar {
                     tabs.forEach { tab ->
-                        val selected = route.substringBefore('?') == tab.route
                         NavigationBarItem(
-                            selected = selected,
-                            onClick = { if (tab.route == Routes.BROWSE) nav.tab(Routes.BROWSE) else nav.tab(tab.route) },
+                            selected = route.substringBefore('?') == tab.route,
+                            onClick = { nav.tab(tab.route) },
                             icon = { Icon(tab.icon, null) },
                             label = { Text(stringResource(tab.label)) },
                         )
@@ -128,44 +165,58 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, onDeepLinkHandled: () ->
             }
         },
     ) { padding ->
-        NavHost(
-            navController = controller,
-            startDestination = Routes.HOME,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-        ) {
-            composable(Routes.HOME) { HomeScreen(nav) }
-            composable(
-                Routes.browsePattern,
-                arguments = Routes.browseArgs.map { name ->
-                    navArgument(name) { type = NavType.StringType; nullable = true; defaultValue = null }
-                },
-            ) { entry ->
-                val a = entry.arguments
-                val initial = Filter(
-                    countries = a?.getString("country")?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty(),
-                    genres = setOfNotNull(a?.getString("genre")),
-                    ramadan = a?.getString("ramadan")?.toIntOrNull(),
-                    decade = a?.getString("decade")?.toIntOrNull(),
-                    channelId = a?.getString("channel"),
-                    status = a?.getString("status"),
-                    person = a?.getString("person"),
-                )
-                BrowseScreen(nav, initial)
-            }
-            composable(Routes.SEARCH) { SearchScreen(nav) }
-            composable(Routes.MY_LIST) { MyListScreen(nav) }
-            composable(Routes.SETTINGS) { SettingsScreen(nav) }
-            composable(Routes.SERIES, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
-                SeriesScreen(nav, entry.arguments?.getString("id").orEmpty())
-            }
-            composable(
-                Routes.PLAYER,
-                arguments = listOf(
-                    navArgument("sid") { type = NavType.StringType },
-                    navArgument("vid") { type = NavType.StringType },
-                ),
-            ) { entry ->
-                PlayerScreen(nav, entry.arguments?.getString("sid").orEmpty(), entry.arguments?.getString("vid").orEmpty())
+        SharedTransitionLayout {
+            CompositionLocalProvider(LocalSharedScope provides this) {
+                NavHost(
+                    navController = controller,
+                    startDestination = Routes.HOME,
+                    modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+                ) {
+                    screen(Routes.HOME) { HomeScreen(nav) }
+                    screen(
+                        Routes.browsePattern,
+                        arguments = Routes.browseArgs.map { name ->
+                            navArgument(name) { type = NavType.StringType; nullable = true; defaultValue = null }
+                        },
+                    ) { entry ->
+                        val a = entry.arguments
+                        val initial = Filter(
+                            countries = a?.getString("country")?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty(),
+                            genres = setOfNotNull(a?.getString("genre")),
+                            ramadan = a?.getString("ramadan")?.toIntOrNull(),
+                            decade = a?.getString("decade")?.toIntOrNull(),
+                            channelId = a?.getString("channel"),
+                            status = a?.getString("status"),
+                            person = a?.getString("person"),
+                        )
+                        BrowseScreen(nav, initial)
+                    }
+                    screen(Routes.SEARCH) { SearchScreen(nav) }
+                    screen(Routes.MY_LIST) { MyListScreen(nav) }
+                    screen(Routes.SETTINGS) { SettingsScreen(nav) }
+                    screen(Routes.STATS) { StatsScreen(nav) }
+                    screen(
+                        Routes.SERIES,
+                        arguments = listOf(
+                            navArgument("id") { type = NavType.StringType },
+                            navArgument("k") { type = NavType.StringType; nullable = true; defaultValue = null },
+                        ),
+                    ) { entry ->
+                        SeriesScreen(nav, entry.arguments?.getString("id").orEmpty(), entry.arguments?.getString("k"))
+                    }
+                    screen(Routes.PERSON, arguments = listOf(navArgument("name") { type = NavType.StringType })) { entry ->
+                        PersonScreen(nav, entry.arguments?.getString("name").orEmpty())
+                    }
+                    screen(
+                        Routes.PLAYER,
+                        arguments = listOf(
+                            navArgument("sid") { type = NavType.StringType },
+                            navArgument("vid") { type = NavType.StringType },
+                        ),
+                    ) { entry ->
+                        PlayerScreen(nav, entry.arguments?.getString("sid").orEmpty(), entry.arguments?.getString("vid").orEmpty())
+                    }
+                }
             }
         }
     }

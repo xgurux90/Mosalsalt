@@ -70,3 +70,72 @@ class CatalogIndex(val catalog: Catalog) {
     private fun <T> facet(values: List<T>): List<Facet<T>> =
         values.groupingBy { it }.eachCount().map { Facet(it.key, it.value) }.sortedByDescending { it.count }
 }
+
+/** Recommendations and extra home rows. */
+object Discover {
+    /** How alike two series are: shared cast counts most, then genre, country, channel and era. */
+    fun similarity(a: Series, b: Series): Double {
+        if (a.id == b.id) return 0.0
+        var s = 0.0
+        val castB = b.cast.toSet()
+        s += 3.0 * a.cast.count { it in castB }
+        s += 2.0 * a.directors.count { it in b.directors }
+        s += 1.0 * a.genres.count { it in b.genres && it != "drama" }
+        if (a.countries.any { it in b.countries }) s += 1.0
+        if (a.channelId.isNotEmpty() && a.channelId == b.channelId) s += 0.5
+        val ya = a.year
+        val yb = b.year
+        if (ya != null && yb != null && kotlin.math.abs(ya - yb) <= 5) s += 0.5
+        return s
+    }
+
+    fun similarTo(series: Series, all: List<Series>, limit: Int = 20): List<Series> =
+        all.asSequence()
+            .map { it to similarity(series, it) }
+            .filter { it.second >= 1.5 }
+            .sortedWith(compareByDescending<Pair<Series, Double>> { it.second }.thenByDescending { it.first.updatedAt })
+            .take(limit)
+            .map { it.first }
+            .toList()
+
+    /** Series like the ones in [recentIds] (most recent first), minus what was already watched. */
+    fun becauseYouWatched(recentIds: List<String>, index: CatalogIndex, exclude: Set<String>, limit: Int = 20): Pair<Series, List<Series>>? {
+        for (id in recentIds) {
+            val seed = index.byId[id] ?: continue
+            val list = similarTo(seed, index.catalog.series, limit + exclude.size).filter { it.id !in exclude }.take(limit)
+            if (list.size >= 3) return seed to list
+        }
+        return null
+    }
+
+    fun topRated(all: List<Series>, limit: Int = 20): List<Series> =
+        all.filter { (it.rating ?: 0.0) >= 6.0 }
+            .sortedWith(compareByDescending<Series> { it.rating ?: 0.0 }.thenByDescending { it.episodeCount })
+            .take(limit)
+
+    fun shortSeries(all: List<Series>, limit: Int = 20): List<Series> =
+        all.filter { it.episodeCount in 5..15 }.sortedByDescending { it.updatedAt }.take(limit)
+
+    fun decade(all: List<Series>, decade: Int, limit: Int = 20): List<Series> =
+        all.filter { it.year != null && it.year / 10 * 10 == decade }
+            .sortedWith(compareByDescending<Series> { it.poster != null }.thenByDescending { it.rating ?: 0.0 })
+            .take(limit)
+
+    /** A random series, preferring ones with artwork and a story. */
+    fun surprise(all: List<Series>, random: kotlin.random.Random = kotlin.random.Random.Default): Series? {
+        val good = all.filter { it.poster != null && it.episodeCount >= 5 }
+        return (good.ifEmpty { all }).randomOrNull(random)
+    }
+
+    /** Series for the home banner: recent ones with big artwork first. */
+    fun featured(all: List<Series>, nowEpochSeconds: Long, limit: Int = 8): List<Series> {
+        val recent = nowEpochSeconds - 21 * 86_400L
+        return all.sortedWith(
+            compareByDescending<Series> { it.backdrop != null }
+                .thenByDescending { it.updatedAt >= recent }
+                .thenByDescending { it.poster != null }
+                .thenByDescending { it.rating ?: 0.0 }
+                .thenByDescending { it.updatedAt },
+        ).take(limit)
+    }
+}

@@ -55,6 +55,7 @@ import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
 import app.mosalsalat.data.Notifications
 import app.mosalsalat.data.RefreshOutcome
+import app.mosalsalat.data.Settings
 import app.mosalsalat.ui.Nav
 import app.mosalsalat.ui.currentLocale
 import app.mosalsalat.ui.relativeTime
@@ -102,6 +103,20 @@ fun SettingsScreen(nav: Nav) {
                 FilterChip(selected = lang == "en", onClick = {
                     AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
                 }, label = { Text(stringResource(R.string.lang_en)) })
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Section(stringResource(R.string.settings_theme))
+            val theme by settings.theme.collectAsStateWithLifecycle()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = theme == Settings.THEME_GOLD, onClick = { settings.setTheme(Settings.THEME_GOLD) },
+                    label = { Text(stringResource(R.string.theme_gold)) })
+                FilterChip(selected = theme == Settings.THEME_BLACK, onClick = { settings.setTheme(Settings.THEME_BLACK) },
+                    label = { Text(stringResource(R.string.theme_black)) })
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    FilterChip(selected = theme == Settings.THEME_DYNAMIC, onClick = { settings.setTheme(Settings.THEME_DYNAMIC) },
+                        label = { Text(stringResource(R.string.theme_dynamic)) })
+                }
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -181,6 +196,36 @@ fun SettingsScreen(nav: Nav) {
             val clearedText = stringResource(R.string.history_cleared)
             OutlinedButton(onClick = { container.userData.clearHistory(); toast(clearedText) }) {
                 Text(stringResource(R.string.settings_clear_history))
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Section(stringResource(R.string.backup_title))
+            Text(stringResource(R.string.backup_help), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val doneExport = stringResource(R.string.backup_done)
+            val doneImport = stringResource(R.string.restore_done)
+            val failImport = stringResource(R.string.restore_failed)
+            val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+                uri ?: return@rememberLauncherForActivityResult
+                val ok = runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(container.userData.exportJson().toByteArray()) }
+                }.isSuccess
+                toast(if (ok) doneExport else failImport)
+            }
+            val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                uri ?: return@rememberLauncherForActivityResult
+                val text = runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+                toast(if (text != null && container.userData.importJson(text)) doneImport else failImport)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { exportLauncher.launch("mosalsalat-backup.json") }) {
+                    Text(stringResource(R.string.backup_export))
+                }
+                OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
+                    Text(stringResource(R.string.backup_import))
+                }
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
