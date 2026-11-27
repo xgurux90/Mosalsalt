@@ -98,3 +98,34 @@ def test_unnumbered_episode_gets_a_number():
     rows = [{"n": 2, "pos": 1}, {"n": None, "pos": 3}, {"n": 1, "pos": 0}, {"n": 3, "pos": 2}]
     out = _order_episodes(rows)
     assert [r["n"] for r in out] == [1, 2, 3, 4]
+
+
+def test_quota_exhausted_keeps_known_channels():
+    """Regression: running out of quota on the first request must not drop
+    series from channels that were fetched on earlier runs."""
+    from mosalsalat.build import fetch_all
+    from mosalsalat.discovery import Discovery
+    from mosalsalat.youtube import QuotaExhausted
+
+    # Day 1: normal run fills the state.
+    state: dict = {}
+    f = Fetcher(FakeYT(), state)
+    cfg = {"name": "Drama SY", "handle": "@x", "countries": ["SY"], "mode": "both"}
+    disc = Discovery(f, {"queries": []}, set(), set())
+    channel_cfg, _, quota_hit, _ = fetch_all(f, disc, [cfg], [], dt.date(2024, 6, 1))
+    assert not quota_hit
+    day1 = assemble(state, channel_cfg, None, dt.date(2024, 6, 1), [])
+
+    # Day 2: every API call fails with "quota exceeded".
+    class NoQuota(FakeYT):
+        def _fail(self, *a, **k):
+            raise QuotaExhausted("quota")
+        channel_by = channel_playlists = playlist_items = videos = search_playlists = playlists_by_id = _fail
+
+    f2 = Fetcher(NoQuota(), state)
+    disc2 = Discovery(f2, {"queries": ["مسلسل سوري كامل"]}, set(), set())
+    channel_cfg2, _, quota_hit2, _ = fetch_all(f2, disc2, [cfg], [], dt.date(2024, 6, 2))
+    assert quota_hit2
+    day2 = assemble(state, channel_cfg2, None, dt.date(2024, 6, 2), [])
+    assert sorted(s["title"] for s in day2["series"]) == sorted(s["title"] for s in day1["series"])
+    assert len(day2["series"]) == 2

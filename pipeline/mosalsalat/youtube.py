@@ -16,6 +16,10 @@ class QuotaExhausted(RuntimeError):
     pass
 
 
+class RateLimited(QuotaExhausted):
+    """A per-feature daily limit (e.g. search queries); other calls may still work."""
+
+
 class YouTube:
     def __init__(self, api_key: str, budget: int = 9000, session: requests.Session | None = None,
                  deadline: float | None = None):
@@ -39,6 +43,8 @@ class YouTube:
                 return r.json()
             if r.status_code == 403 and "quota" in r.text.lower():
                 raise QuotaExhausted(r.text[:300])
+            if r.status_code == 429:
+                raise RateLimited(r.text[:300])
             if r.status_code == 404:
                 return {"items": []}
             if r.status_code >= 500:
