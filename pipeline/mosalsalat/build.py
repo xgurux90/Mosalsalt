@@ -22,6 +22,7 @@ import os
 import re
 import statistics
 import sys
+import time
 from pathlib import Path
 
 import yaml
@@ -337,7 +338,7 @@ def _series_id(key: str) -> str:
 
 def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today: dt.date,
              report: list[str], blocked_channels: set[str] = frozenset(),
-             blocked_playlists: set[str] = frozenset()) -> dict:
+             blocked_playlists: set[str] = frozenset(), tmdb_deadline: float | None = None) -> dict:
     videos = state["videos"]
     pending = set(state.get("discovery", {}).get("pending", []))
     candidates: list[dict] = []
@@ -395,6 +396,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             ttl = TMDB_FOUND_TTL if cached and cached.get("data") else TMDB_MISSING_TTL
             if cached and (today - dt.date.fromisoformat(cached["at"])).days < ttl:
                 meta = cached.get("data")
+            elif tmdb_deadline is not None and time.monotonic() > tmdb_deadline:
+                meta = cached.get("data") if cached else None   # look it up on the next run
             else:
                 try:
                     meta = tmdb.find_series(first["title"], countries,
@@ -487,6 +490,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--state", default="out/state.json")
     ap.add_argument("--out", default="out")
     ap.add_argument("--budget", type=int, default=int(os.environ.get("YT_QUOTA_BUDGET", 9000)))
+    ap.add_argument("--minutes", type=float, default=float(os.environ.get("CATALOG_MINUTES", 40)),
+                    help="stop fetching after this many minutes; the next run continues")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
@@ -499,7 +504,8 @@ def main(argv: list[str] | None = None) -> int:
     cfg = yaml.safe_load(Path(args.channels).read_text(encoding="utf-8"))
     state_path = Path(args.state)
     state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
-    yt = YouTube(yt_key, budget=args.budget)
+    started = time.monotonic()
+    yt = YouTube(yt_key, budget=args.budget, deadline=started + args.minutes * 0.7 * 60)
     fetcher = Fetcher(yt, state)
     today = _today()
 
@@ -544,7 +550,8 @@ def main(argv: list[str] | None = None) -> int:
 
     tmdb = Tmdb(tmdb_key) if tmdb_key else None
     report = list(fetcher.report)
-    catalog = assemble(state, channel_cfg, tmdb, today, report, blocked_channels, blocked_playlists)
+    catalog = assemble(state, channel_cfg, tmdb, today, report, blocked_channels, blocked_playlists,
+                       tmdb_deadline=started + args.minutes * 60)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -558,7 +565,7 @@ def main(argv: list[str] | None = None) -> int:
         f"# Catalog report — {catalog['generatedAt']}", "",
         f"* Series: **{len(catalog['series'])}**",
         f"* Episodes: **{sum(len(se['episodes']) for s in catalog['series'] for se in s['seasons'])}**",
-        f"* YouTube quota used this run: {yt.used} / {args.budget}" + (" (budget reached — will continue tomorrow)" if quota_hit else ""),
+        f"* YouTube quota used this run: {yt.used} / {args.budget}" + (" (stopped early to stay within the daily limits — continues next run)" if quota_hit else ""),
         f"* TMDB calls: {tmdb.calls if tmdb else 'disabled (no TMDB_API_KEY)'}", "",
         "## Channels", "",
         "| Channel | Country | Series |", "|---|---|---|",
