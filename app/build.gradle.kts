@@ -57,6 +57,12 @@ android {
         buildConfig = true
     }
 
+    lint {
+        // lifecycle 2.9's lint checks crash the lint bundled with this AGP version.
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
