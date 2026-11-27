@@ -17,9 +17,11 @@ class QuotaExhausted(RuntimeError):
 
 
 class YouTube:
-    def __init__(self, api_key: str, budget: int = 9000, session: requests.Session | None = None):
+    def __init__(self, api_key: str, budget: int = 9000, session: requests.Session | None = None,
+                 deadline: float | None = None):
         self.key = api_key
         self.budget = budget
+        self.deadline = deadline  # time.monotonic() value after which no more requests are made
         self.used = 0
         self.http = session or requests.Session()
 
@@ -27,6 +29,8 @@ class YouTube:
     def _get(self, endpoint: str, cost: int = 1, **params) -> dict:
         if self.used + cost > self.budget:
             raise QuotaExhausted(f"quota budget {self.budget} reached")
+        if self.deadline is not None and time.monotonic() > self.deadline:
+            raise QuotaExhausted("time limit for this run reached")
         params["key"] = self.key
         for attempt in range(4):
             self.used += cost
