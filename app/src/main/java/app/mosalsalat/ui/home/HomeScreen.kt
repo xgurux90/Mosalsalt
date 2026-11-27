@@ -2,56 +2,89 @@
 
 package app.mosalsalat.ui.home
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
+import app.mosalsalat.core.CatalogIndex
+import app.mosalsalat.core.Discover
 import app.mosalsalat.core.Filter
 import app.mosalsalat.core.Series
 import app.mosalsalat.core.SortOrder
+import app.mosalsalat.data.UserData
 import app.mosalsalat.data.continueWatching
 import app.mosalsalat.data.newEpisodes
+import app.mosalsalat.data.resumePoint
 import app.mosalsalat.ui.Labels
 import app.mosalsalat.ui.Nav
 import app.mosalsalat.ui.components.ContinueCard
 import app.mosalsalat.ui.components.EmptyState
 import app.mosalsalat.ui.components.SectionHeader
 import app.mosalsalat.ui.components.SeriesRow
+import app.mosalsalat.ui.components.flagOf
+import app.mosalsalat.ui.components.sharedPoster
+import app.mosalsalat.ui.components.shimmer
 import app.mosalsalat.ui.genreLabel
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 
 private const val ROW_SIZE = 20
 
@@ -60,22 +93,38 @@ fun HomeScreen(nav: Nav) {
     val container = LocalContainer.current
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val user by container.userData.data.collectAsStateWithLifecycle()
+    val haptic = LocalHapticFeedback.current
     val index = state.index
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
+                title = {
+                    Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                },
                 actions = {
-                    IconButton(onClick = { container.catalog.refreshAsync() }, enabled = !state.refreshing) {
-                        Icon(Icons.Filled.Refresh, stringResource(R.string.refresh))
-                    }
+                    IconButton(
+                        onClick = {
+                            index?.let { idx ->
+                                Discover.surprise(idx.catalog.series)?.let {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    nav.openSeries(it.id)
+                                }
+                            }
+                        },
+                        enabled = index != null,
+                    ) { Icon(Icons.Filled.Casino, stringResource(R.string.surprise_me)) }
+                    IconButton(onClick = nav::stats) { Icon(Icons.Filled.BarChart, stringResource(R.string.stats_title)) }
                     IconButton(onClick = nav::settings) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
                 },
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        PullToRefreshBox(
+            isRefreshing = state.refreshing,
+            onRefresh = { container.catalog.refreshAsync() },
+            modifier = Modifier.fillMaxSize().padding(padding),
+        ) {
             if (index == null || index.catalog.series.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (state.refreshing) {
@@ -91,97 +140,244 @@ fun HomeScreen(nav: Nav) {
                     }
                 }
             } else {
+                HomeContent(nav, index, user)
+            }
+        }
+    }
+}
 
-            val now = remember(index) { System.currentTimeMillis() / 1000 }
-            val continueItems = remember(index, user.lastWatched, user.watched) { user.continueWatching(index) }
-            val myListNew = remember(index, user.myList, user.seenCounts) {
-                user.myList.keys.mapNotNull { index.byId[it] }.filter { user.newEpisodes(it) > 0 }
-            }
-            val newThisWeek = remember(index) { index.newSince(now, 7).take(ROW_SIZE) }
-            val latestRamadan = index.ramadanSeasons.firstOrNull()?.value
-            val ramadan = remember(index, latestRamadan) {
-                latestRamadan?.let { y -> index.browse(Filter(ramadan = y)).take(ROW_SIZE) }.orEmpty()
-            }
-            val byCountry = remember(index) {
-                Labels.favouriteCountries.associateWith { c -> index.browse(Filter(countries = setOf(c))).take(ROW_SIZE) }
-            }
-            val ongoing = remember(index) { index.browse(Filter(status = Series.STATUS_ONGOING)).take(ROW_SIZE) }
-            val comedy = remember(index) { index.browse(Filter(genres = setOf("comedy"))).take(ROW_SIZE) }
-            val classics = remember(index) {
-                index.catalog.series.filter { (it.year ?: 9999) < 2005 }
-                    .sortedByDescending { it.updatedAt }.take(ROW_SIZE)
-            }
+@Composable
+private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData) {
+    val all = index.catalog.series
+    val now = remember(index) { System.currentTimeMillis() / 1000 }
+    val featured = remember(index) { Discover.featured(all, now) }
+    val continueItems = remember(index, user.lastWatched, user.watched) { user.continueWatching(index) }
+    val myListNew = remember(index, user.myList, user.seenCounts) {
+        user.myList.keys.mapNotNull { index.byId[it] }.filter { user.newEpisodes(it) > 0 }
+    }
+    val because = remember(index, user.lastWatched) {
+        val recent = user.lastWatched.entries.sortedByDescending { it.value.at }.map { it.key }
+        Discover.becauseYouWatched(recent, index, exclude = user.lastWatched.keys)
+    }
+    val newThisWeek = remember(index) { index.newSince(now, 7).take(ROW_SIZE) }
+    val latestRamadan = index.ramadanSeasons.firstOrNull()?.value
+    val ramadan = remember(index) { latestRamadan?.let { index.browse(Filter(ramadan = it)).take(ROW_SIZE) }.orEmpty() }
+    val byCountry = remember(index) {
+        Labels.favouriteCountries.associateWith { c ->
+            index.sort(index.browse(Filter(countries = setOf(c))), SortOrder.RECENT)
+                .sortedByDescending { it.poster != null }.take(ROW_SIZE)
+        }
+    }
+    val topRated = remember(index) { Discover.topRated(all) }
+    val ongoing = remember(index) { index.browse(Filter(status = Series.STATUS_ONGOING)).take(ROW_SIZE) }
+    val genreRows = remember(index) {
+        listOf("bedouin", "shami", "comedy", "history", "crime", "saidi")
+            .map { g -> g to index.browse(Filter(genres = setOf(g))).sortedByDescending { it.poster != null }.take(ROW_SIZE) }
+            .filter { it.second.size >= 4 }
+    }
+    val short = remember(index) { Discover.shortSeries(all) }
+    val decades = remember(index) {
+        listOf(2010, 2000, 1990, 1980).map { it to Discover.decade(all, it) }.filter { it.second.size >= 4 }
+    }
+    val open: (Series, String) -> Unit = { s, key -> nav.openSeries(s.id, key) }
 
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                if (state.refreshing) {
-                    item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (featured.isNotEmpty()) {
+            item(key = "featured") {
+                FeaturedBanner(
+                    featured,
+                    onOpen = open,
+                    onPlay = { s -> user.resumePoint(s)?.let { nav.play(s.id, it.ref.episode.v) } },
+                    inMyList = { it.id in user.myList },
+                )
+            }
+        }
+        if (continueItems.isNotEmpty()) {
+            item(key = "continue") {
+                SectionHeader(stringResource(R.string.row_continue))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(continueItems, key = { it.series.id }) { item ->
+                        ContinueCard(item) { nav.play(item.series.id, item.ref.episode.v) }
+                    }
                 }
-                if (continueItems.isNotEmpty()) {
-                    item(key = "continue") {
-                        SectionHeader(stringResource(R.string.row_continue))
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(continueItems, key = { it.series.id }) { item ->
-                                ContinueCard(item) { nav.play(item.series.id, item.ref.episode.v) }
+            }
+        }
+        item(key = "mylist-new") {
+            SeriesRow(stringResource(R.string.row_mylist_new), myListNew, "mylistnew", open,
+                badge = { stringResource(R.string.new_episodes_badge, user.newEpisodes(it)) })
+        }
+        because?.let { (seed, list) ->
+            item(key = "because") {
+                SeriesRow(stringResource(R.string.row_because, seed.title), list, "because", open)
+            }
+        }
+        item(key = "new-week") {
+            SeriesRow(stringResource(R.string.row_new_week), newThisWeek, "new", open,
+                onSeeAll = { nav.browse(Filter(sort = SortOrder.RECENT)) })
+        }
+        if (latestRamadan != null) {
+            item(key = "ramadan") {
+                SeriesRow(stringResource(R.string.row_ramadan, latestRamadan), ramadan, "ramadan", open,
+                    onSeeAll = { nav.browse(Filter(ramadan = latestRamadan)) })
+            }
+        }
+        Labels.favouriteCountries.forEach { code ->
+            item(key = "country-$code") {
+                val title = when (code) {
+                    "SY" -> stringResource(R.string.row_country_SY)
+                    "EG" -> stringResource(R.string.row_country_EG)
+                    else -> stringResource(R.string.row_country_JO)
+                }
+                SeriesRow("${flagOf(code)}  $title", byCountry[code].orEmpty(), "c$code", open,
+                    onSeeAll = { nav.browse(Filter(countries = setOf(code))) })
+            }
+        }
+        item(key = "top") {
+            SeriesRow(stringResource(R.string.row_top_rated), topRated, "top", open,
+                onSeeAll = { nav.browse(Filter(sort = SortOrder.RATING)) })
+        }
+        item(key = "ongoing") {
+            SeriesRow(stringResource(R.string.row_ongoing), ongoing, "ongoing", open,
+                onSeeAll = { nav.browse(Filter(status = Series.STATUS_ONGOING)) })
+        }
+        item(key = "genres") {
+            SectionHeader(stringResource(R.string.row_genres))
+            FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                index.genres.forEach { g ->
+                    SuggestionChip(onClick = { nav.browse(Filter(genres = setOf(g.value))) },
+                        label = { Text(genreLabel(g.value)) })
+                }
+            }
+        }
+        genreRows.forEach { (g, list) ->
+            item(key = "genre-$g") {
+                SeriesRow(genreLabel(g), list, "g$g", open, onSeeAll = { nav.browse(Filter(genres = setOf(g))) })
+            }
+        }
+        item(key = "short") {
+            SeriesRow(stringResource(R.string.row_short), short, "short", open,
+                onSeeAll = { nav.browse(Filter(sort = SortOrder.EPISODES)) })
+        }
+        decades.forEach { (d, list) ->
+            item(key = "decade-$d") {
+                SeriesRow(stringResource(R.string.row_decade, d, d + 9), list, "d$d", open,
+                    onSeeAll = { nav.browse(Filter(decade = d)) })
+            }
+        }
+        item(key = "end") { Spacer(Modifier.height(8.dp)) }
+    }
+}
+
+@Composable
+private fun FeaturedBanner(
+    items: List<Series>,
+    onOpen: (Series, String) -> Unit,
+    onPlay: (Series) -> Unit,
+    inMyList: (Series) -> Boolean,
+) {
+    val container = LocalContainer.current
+    val pager = rememberPagerState { items.size }
+    LaunchedEffect(pager, items.size) {
+        while (items.size > 1) {
+            delay(6_000)
+            if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % items.size)
+        }
+    }
+    Column(Modifier.padding(top = 4.dp)) {
+        HorizontalPager(
+            state = pager,
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            pageSpacing = 10.dp,
+        ) { page ->
+            val s = items[page]
+            val key = "banner/${s.id}"
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 10f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .shimmer()
+                    .clickable { onOpen(s, key) },
+            ) {
+                AsyncImage(
+                    model = s.backdrop ?: s.thumb,
+                    contentDescription = s.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x33000000), Color(0xF0000000)))),
+                )
+                Row(
+                    Modifier.align(Alignment.BottomStart).padding(14.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    if (s.poster != null) {
+                        AsyncImage(
+                            model = s.poster,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .width(64.dp)
+                                .aspectRatio(2f / 3f)
+                                .sharedPoster(key)
+                                .clip(RoundedCornerShape(8.dp)),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(s.title, style = MaterialTheme.typography.headlineSmall, color = Color.White,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            listOfNotNull(
+                                s.year?.toString(),
+                                s.countries.firstOrNull()?.let { flagOf(it) },
+                                s.genres.firstOrNull()?.let { genreLabel(it) },
+                                stringResource(R.string.episodes_count, s.episodeCount),
+                            ).joinToString(" • "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xDDFFFFFF),
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onPlay(s) }) {
+                                Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.watch_now))
+                            }
+                            val listed = inMyList(s)
+                            FilledTonalButton(onClick = { container.userData.toggleMyList(s) }) {
+                                Icon(if (listed) Icons.Filled.Check else Icons.Filled.Add, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.nav_mylist))
                             }
                         }
                     }
                 }
-                item(key = "mylist-new") {
-                    SeriesRow(stringResource(R.string.row_mylist_new), myListNew, { nav.openSeries(it.id) },
-                        badge = { stringResource(R.string.new_episodes_badge, user.newEpisodes(it)) })
-                }
-                item(key = "new-week") {
-                    SeriesRow(stringResource(R.string.row_new_week), newThisWeek, { nav.openSeries(it.id) },
-                        onSeeAll = { nav.browse(Filter(sort = SortOrder.RECENT)) })
-                }
-                if (latestRamadan != null) {
-                    item(key = "ramadan") {
-                        SeriesRow(stringResource(R.string.row_ramadan, latestRamadan), ramadan, { nav.openSeries(it.id) },
-                            onSeeAll = { nav.browse(Filter(ramadan = latestRamadan)) })
-                    }
-                }
-                Labels.favouriteCountries.forEach { code ->
-                    item(key = "country-$code") {
-                        val title = when (code) {
-                            "SY" -> stringResource(R.string.row_country_SY)
-                            "EG" -> stringResource(R.string.row_country_EG)
-                            else -> stringResource(R.string.row_country_JO)
-                        }
-                        SeriesRow(title, byCountry[code].orEmpty(), { nav.openSeries(it.id) },
-                            onSeeAll = { nav.browse(Filter(countries = setOf(code))) })
-                    }
-                }
-                item(key = "ongoing") {
-                    SeriesRow(stringResource(R.string.row_ongoing), ongoing, { nav.openSeries(it.id) },
-                        onSeeAll = { nav.browse(Filter(status = Series.STATUS_ONGOING)) })
-                }
-                item(key = "genres") {
-                    SectionHeader(stringResource(R.string.row_genres))
-                    FlowRow(
-                        Modifier.padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        index.genres.forEach { g ->
-                            SuggestionChip(
-                                onClick = { nav.browse(Filter(genres = setOf(g.value))) },
-                                label = { Text(genreLabel(g.value)) },
-                            )
-                        }
-                    }
-                }
-                item(key = "comedy") {
-                    SeriesRow(stringResource(R.string.row_comedy), comedy, { nav.openSeries(it.id) },
-                        onSeeAll = { nav.browse(Filter(genres = setOf("comedy"))) })
-                }
-                item(key = "classics") {
-                    SeriesRow(stringResource(R.string.row_classics), classics, { nav.openSeries(it.id) },
-                        onSeeAll = { nav.browse(Filter(sort = SortOrder.OLDEST_YEAR)) })
-                    Spacer(Modifier.height(8.dp))
-                }
             }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            repeat(items.size) { i ->
+                val selected = i == pager.currentPage
+                Box(
+                    Modifier
+                        .padding(horizontal = 3.dp)
+                        .size(width = if (selected) 18.dp else 6.dp, height = 6.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                )
             }
         }
     }

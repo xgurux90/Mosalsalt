@@ -1,23 +1,63 @@
 package app.mosalsalat
 
+import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.os.LocaleListCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.glance.appwidget.updateAll
+import androidx.lifecycle.lifecycleScope
 import app.mosalsalat.ui.AppRoot
+import app.mosalsalat.widget.ContinueWidget
+import kotlinx.coroutines.launch
 import app.mosalsalat.ui.theme.MosalsalatTheme
 
 class MainActivity : AppCompatActivity() {
 
     private var openSeriesId by mutableStateOf<String?>(null)
     private var openMyList by mutableStateOf(false)
+    private var openPlay by mutableStateOf<Pair<String, String>?>(null)
+    private var inPip by mutableStateOf(false)
+    private var pipAllowed = false
+
+    /** The player screen allows picture-in-picture while it is open. */
+    fun setPipAllowed(allowed: Boolean) {
+        pipAllowed = allowed
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            setPictureInPictureParams(pipParams(autoEnter = allowed))
+        }
+    }
+
+    private fun pipParams(autoEnter: Boolean): PictureInPictureParams {
+        val b = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(autoEnter).setSeamlessResizeEnabled(true)
+        return b.build()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Android 12+ enters automatically (setAutoEnterEnabled); older versions need this.
+        if (pipAllowed && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            runCatching { enterPictureInPictureMode(pipParams(autoEnter = false)) }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip = isInPictureInPictureMode
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,11 +75,13 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) readIntent(intent)
 
         setContent {
-            MosalsalatTheme {
-                CompositionLocalProvider(LocalContainer provides container) {
-                    AppRoot(openSeriesId, openMyList) {
+            val theme by container.settings.theme.collectAsStateWithLifecycle()
+            MosalsalatTheme(theme) {
+                CompositionLocalProvider(LocalContainer provides container, LocalPipMode provides inPip) {
+                    AppRoot(openSeriesId, openMyList, openPlay) {
                         openSeriesId = null
                         openMyList = false
+                        openPlay = null
                     }
                 }
             }
@@ -55,15 +97,25 @@ class MainActivity : AppCompatActivity() {
         intent ?: return
         openSeriesId = intent.getStringExtra(EXTRA_SERIES_ID)
         openMyList = intent.getBooleanExtra(EXTRA_OPEN_MY_LIST, false)
+        val playSeries = intent.getStringExtra(EXTRA_PLAY_SERIES)
+        val playVideo = intent.getStringExtra(EXTRA_PLAY_VIDEO)
+        openPlay = if (playSeries != null && playVideo != null) playSeries to playVideo else null
     }
 
     override fun onStop() {
         super.onStop()
         (application as MosalsalatApp).container.userData.flush()
+        // Refresh the home-screen widget with the latest progress.
+        lifecycleScope.launch { runCatching { ContinueWidget().updateAll(this@MainActivity) } }
     }
 
     companion object {
         const val EXTRA_SERIES_ID = "series_id"
         const val EXTRA_OPEN_MY_LIST = "open_my_list"
+        const val EXTRA_PLAY_SERIES = "play_series"
+        const val EXTRA_PLAY_VIDEO = "play_video"
     }
 }
+
+/** True while the app is shown as a picture-in-picture window. */
+val LocalPipMode = staticCompositionLocalOf { false }

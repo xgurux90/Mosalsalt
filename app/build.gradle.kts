@@ -96,6 +96,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.youtube.player)
+    implementation(libs.androidx.palette)
+    implementation(libs.androidx.glance)
 
     testImplementation(libs.junit)
 }

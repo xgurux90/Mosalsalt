@@ -27,21 +27,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -54,6 +57,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -69,8 +73,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +84,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
+import app.mosalsalat.core.CatalogIndex
+import app.mosalsalat.core.Discover
 import app.mosalsalat.core.Episode
 import app.mosalsalat.core.Filter
 import app.mosalsalat.core.Series
@@ -86,7 +94,12 @@ import app.mosalsalat.data.UserData
 import app.mosalsalat.data.resumePoint
 import app.mosalsalat.data.startSecondsFor
 import app.mosalsalat.ui.Nav
+import app.mosalsalat.ui.components.PeopleRow
 import app.mosalsalat.ui.components.PosterImage
+import app.mosalsalat.ui.components.SeriesRow
+import app.mosalsalat.ui.components.flagOf
+import app.mosalsalat.ui.components.rememberImageColor
+import app.mosalsalat.ui.components.shimmer
 import app.mosalsalat.ui.countryLabel
 import app.mosalsalat.ui.genreLabel
 import app.mosalsalat.ui.player.TvHintDialog
@@ -96,11 +109,12 @@ import app.mosalsalat.util.YouTubeLinks
 import coil.compose.AsyncImage
 
 @Composable
-fun SeriesScreen(nav: Nav, seriesId: String) {
+fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
     val container = LocalContainer.current
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val user by container.userData.data.collectAsStateWithLifecycle()
-    val series = state.index?.byId?.get(seriesId)
+    val index = state.index
+    val series = index?.byId?.get(seriesId)
 
     Scaffold(
         topBar = {
@@ -115,30 +129,38 @@ fun SeriesScreen(nav: Nav, seriesId: String) {
             )
         },
     ) { padding ->
-        if (series == null) {
+        if (series == null || index == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
         } else {
             LaunchedEffect(series.id, series.episodeCount) { container.userData.markSeen(series) }
-            SeriesContent(nav, series, user, state.index?.channels?.get(series.channelId)?.title)
+            SeriesContent(nav, index, series, user, sharedKey)
         }
     }
 }
 
 @Composable
-private fun SeriesContent(nav: Nav, series: Series, user: UserData, channelTitle: String?) {
+private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: UserData, sharedKey: String?) {
     val container = LocalContainer.current
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val background = MaterialTheme.colorScheme.background
+    val tint = rememberImageColor(series.poster ?: series.backdrop ?: series.thumb, background)
     val resume = remember(series, user.lastWatched, user.watched) { user.resumePoint(series) }
     var seasonIdx by rememberSaveable(series.id) {
         mutableIntStateOf(resume?.let { r -> series.seasons.indexOf(r.ref.season).coerceAtLeast(0) } ?: 0)
     }
     val season = series.seasons.getOrNull(seasonIdx) ?: series.seasons.firstOrNull()
+    var descending by rememberSaveable { mutableStateOf(false) }
     var overviewExpanded by remember { mutableStateOf(false) }
     var tvHintFor by remember { mutableStateOf<(() -> Unit)?>(null) }
     val inMyList = series.id in user.myList
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val similar = remember(series.id, index) { Discover.similarTo(series, index.catalog.series, 15) }
+    val nextUnwatched = remember(series, user.watched) {
+        series.allEpisodes.firstOrNull { it.episode.v !in user.watched }
+    }
 
     fun watchOnTv(episodeIndex: Int, episode: Episode) {
         val open = {
@@ -158,186 +180,231 @@ private fun SeriesContent(nav: Nav, series: Series, user: UserData, channelTitle
         )
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        item(key = "header") {
-            Box(Modifier.fillMaxWidth()) {
-                AsyncImage(
-                    model = series.backdrop ?: series.thumb,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-                )
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .background(Brush.verticalGradient(listOf(Color(0x33000000), MaterialTheme.colorScheme.background))),
-                )
-            }
-            Row(
-                Modifier
-                    .padding(horizontal = 16.dp)
-                    .offset(y = (-48).dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                PosterImage(series, Modifier.width(104.dp))
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(series.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    series.titleEn?.let {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(seriesMeta(series), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 4.dp)) {
-                        series.rating?.takeIf { it > 0 }?.let {
-                            Icon(Icons.Filled.Star, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                            Text(String.format("%.1f", it), style = MaterialTheme.typography.labelMedium)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.55f), 0.45f to background, 1f to background)),
+    ) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+            item(key = "header") {
+                Box(Modifier.fillMaxWidth()) {
+                    AsyncImage(
+                        model = series.backdrop ?: series.thumb,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).shimmer(),
+                    )
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .background(Brush.verticalGradient(listOf(Color(0x22000000), tint.copy(alpha = 0.85f)))),
+                    )
+                }
+                Row(
+                    Modifier.padding(horizontal = 16.dp).offset(y = (-56).dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    PosterImage(series, Modifier.width(112.dp), showBadges = false, sharedKey = sharedKey)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(series.title, style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                        series.titleEn?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = Color(0xCCFFFFFF))
                         }
-                        Badge(statusLabel(series.status), series.isOngoing)
-                        series.ramadan?.let { Badge(stringResource(R.string.ramadan_badge, it), false) }
-                    }
-                }
-            }
-        }
-
-        item(key = "actions") {
-            Column(Modifier.padding(horizontal = 16.dp).offset(y = (-32).dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                resume?.let { r ->
-                    Button(
-                        onClick = { nav.play(series.id, r.ref.episode.v) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (r.isContinue) stringResource(R.string.continue_episode, r.ref.episode.n)
-                            else stringResource(R.string.play_episode, r.ref.episode.n),
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(
-                        onClick = {
-                            val adding = !inMyList
-                            container.userData.toggleMyList(series)
-                            if (adding && Build.VERSION.SDK_INT >= 33 && !Notifications.canNotify(context) &&
-                                !container.settings.askedNotificationPermission
-                            ) {
-                                container.settings.askedNotificationPermission = true
-                                notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        Text(seriesMeta(series), style = MaterialTheme.typography.bodySmall, color = Color(0xCCFFFFFF))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 6.dp),
+                        ) {
+                            series.rating?.takeIf { it > 0 }?.let {
+                                Icon(Icons.Filled.Star, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                Text("%.1f".format(it), style = MaterialTheme.typography.labelMedium)
                             }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(if (inMyList) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(if (inMyList) R.string.in_mylist else R.string.add_mylist), maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            resume?.let { r -> watchOnTv(r.ref.indexInSeason, r.ref.episode) }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Filled.Tv, null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.watch_on_tv), maxLines = 1)
+                            Badge(statusLabel(series.status), series.isOngoing)
+                            series.ramadan?.let { Badge(stringResource(R.string.ramadan_badge, it), false) }
+                        }
                     }
                 }
             }
-        }
 
-        series.overview?.takeIf { it.isNotBlank() }?.let { text ->
-            item(key = "overview") {
-                Text(
-                    text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = if (overviewExpanded) Int.MAX_VALUE else 4,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .offset(y = (-20).dp)
-                        .animateContentSize()
-                        .clickable { overviewExpanded = !overviewExpanded },
-                )
+            item(key = "actions") {
+                Column(
+                    Modifier.padding(horizontal = 16.dp).offset(y = (-40).dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    resume?.let { r ->
+                        Button(onClick = { nav.play(series.id, r.ref.episode.v) }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Filled.PlayArrow, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (r.isContinue) stringResource(R.string.continue_episode, r.ref.episode.n)
+                                else stringResource(R.string.play_episode, r.ref.episode.n),
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val adding = !inMyList
+                                container.userData.toggleMyList(series)
+                                if (adding && Build.VERSION.SDK_INT >= 33 && !Notifications.canNotify(context) &&
+                                    !container.settings.askedNotificationPermission
+                                ) {
+                                    container.settings.askedNotificationPermission = true
+                                    notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(if (inMyList) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(if (inMyList) R.string.in_mylist else R.string.add_mylist), maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { resume?.let { r -> watchOnTv(r.ref.indexInSeason, r.ref.episode) } },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Filled.Tv, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.watch_on_tv), maxLines = 1)
+                        }
+                    }
+                }
             }
-        }
 
-        item(key = "chips") {
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            series.overview?.takeIf { it.isNotBlank() }?.let { text ->
+                item(key = "overview") {
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = if (overviewExpanded) Int.MAX_VALUE else 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .offset(y = (-28).dp)
+                            .animateContentSize()
+                            .clickable { overviewExpanded = !overviewExpanded },
+                    )
+                }
+            }
+
+            item(key = "chips") {
+                FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     series.countries.forEach { c ->
-                        SuggestionChip(onClick = { nav.browse(Filter(countries = setOf(c))) }, label = { Text(countryLabel(c)) })
+                        SuggestionChip(onClick = { nav.browse(Filter(countries = setOf(c))) },
+                            label = { Text("${flagOf(c)} ${countryLabel(c)}") })
                     }
                     series.genres.forEach { g ->
                         SuggestionChip(onClick = { nav.browse(Filter(genres = setOf(g))) }, label = { Text(genreLabel(g)) })
                     }
-                    channelTitle?.let {
+                    index.channels[series.channelId]?.title?.let {
                         SuggestionChip(onClick = { nav.browse(Filter(channelId = series.channelId)) }, label = { Text(it) })
                     }
                 }
-                if (series.cast.isNotEmpty()) {
-                    Label(stringResource(R.string.cast))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        series.cast.forEach { p ->
-                            AssistChip(onClick = { nav.browse(Filter(person = p)) }, label = { Text(p) })
+            }
+
+            if (series.cast.isNotEmpty()) {
+                item(key = "cast") {
+                    SectionLabel(stringResource(R.string.cast))
+                    PeopleRow(series.cast, index.catalog.people) { nav.openPerson(it) }
+                }
+            }
+            if (series.directors.isNotEmpty()) {
+                item(key = "directors") {
+                    SectionLabel(stringResource(R.string.directors))
+                    PeopleRow(series.directors, index.catalog.people) { nav.openPerson(it) }
+                }
+            }
+
+            item(key = "episode-tools") {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.episodes_count, season?.episodes?.size ?: 0),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (series.seasons.size > 1) SeasonPicker(series, seasonIdx) { seasonIdx = it }
+                        IconButton(onClick = { descending = !descending }) {
+                            Icon(Icons.Filled.SwapVert, stringResource(R.string.episodes_order))
                         }
                     }
-                }
-                if (series.directors.isNotEmpty()) {
-                    Label(stringResource(R.string.directors))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        series.directors.forEach { p ->
-                            AssistChip(onClick = { nav.browse(Filter(person = p)) }, label = { Text(p) })
+                    if (series.seasons.size in 2..6) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsIndexed(series.seasons) { i, s ->
+                                FilterChip(selected = i == seasonIdx, onClick = { seasonIdx = i },
+                                    label = { Text(stringResource(R.string.season_n, s.n)) })
+                            }
+                        }
+                    }
+                    nextUnwatched?.takeIf { it.episode.v != resume?.ref?.episode?.v }?.let { next ->
+                        TextButton(onClick = { nav.play(series.id, next.episode.v) }) {
+                            Icon(Icons.Filled.FastForward, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.next_unwatched, next.episode.n))
                         }
                     }
                 }
             }
-        }
 
-        if (series.seasons.size > 1) {
-            item(key = "seasons") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    itemsIndexed(series.seasons) { i, s ->
-                        FilterChip(
-                            selected = i == seasonIdx,
-                            onClick = { seasonIdx = i },
-                            label = { Text(stringResource(R.string.season_n, s.n)) },
+            if (season != null) {
+                val eps = season.episodes.withIndex().toList().let { if (descending) it.reversed() else it }
+                eps.forEach { (i, ep) ->
+                    item(key = "ep-${ep.v}") {
+                        EpisodeRow(
+                            episode = ep,
+                            watched = ep.v in user.watched,
+                            fraction = user.progress[ep.v]?.fraction ?: 0f,
+                            isCurrent = resume?.ref?.episode?.v == ep.v,
+                            onPlay = { nav.play(series.id, ep.v) },
+                            onToggleWatched = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                container.userData.setWatched(series.id, ep.v, ep.v !in user.watched)
+                            },
+                            onTv = { watchOnTv(i, ep) },
                         )
                     }
                 }
             }
-        }
 
-        if (season != null) {
-            item(key = "episodes-header") {
-                Label(
-                    stringResource(R.string.episodes_count, season.episodes.size),
-                    Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-                )
-            }
-            itemsIndexed(season.episodes, key = { _, e -> e.v }) { i, ep ->
-                EpisodeRow(
-                    episode = ep,
-                    watched = ep.v in user.watched,
-                    fraction = user.progress[ep.v]?.fraction ?: 0f,
-                    isCurrent = resume?.ref?.episode?.v == ep.v,
-                    onPlay = { nav.play(series.id, ep.v) },
-                    onToggleWatched = { container.userData.setWatched(series.id, ep.v, ep.v !in user.watched) },
-                    onTv = { watchOnTv(i, ep) },
-                )
+            if (similar.isNotEmpty()) {
+                item(key = "similar") {
+                    SeriesRow(stringResource(R.string.row_similar), similar, "similar-${series.id}",
+                        onOpen = { s, k -> nav.openSeries(s.id, k) })
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Label(text: String, modifier: Modifier = Modifier.padding(top = 8.dp)) {
-    Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = modifier)
+private fun SeasonPicker(series: Series, selected: Int, onSelect: (Int) -> Unit) {
+    if (series.seasons.size <= 6) return
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) {
+            Text(stringResource(R.string.season_n, series.seasons[selected].n))
+            Icon(Icons.Filled.ArrowDropDown, null)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            series.seasons.forEachIndexed { i, s ->
+                DropdownMenuItem(text = { Text(stringResource(R.string.season_n, s.n)) },
+                    onClick = { onSelect(i); open = false })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+    )
 }
 
 @Composable
@@ -364,7 +431,7 @@ private fun EpisodeRow(
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onPlay)
-            .background(if (isCurrent) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent)
+            .background(if (isCurrent) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -373,7 +440,7 @@ private fun EpisodeRow(
                 .width(128.dp)
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .shimmer(),
         ) {
             AsyncImage(
                 model = YouTubeLinks.thumbnail(episode.v),
@@ -381,7 +448,11 @@ private fun EpisodeRow(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            if (fraction > 0f && !watched) {
+            if (watched) {
+                Box(Modifier.fillMaxSize().background(Color(0x88000000)))
+                Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.align(Alignment.Center))
+            } else if (fraction > 0f) {
                 LinearProgressIndicator(
                     progress = { fraction },
                     modifier = Modifier.fillMaxWidth().height(3.dp).align(Alignment.BottomCenter),

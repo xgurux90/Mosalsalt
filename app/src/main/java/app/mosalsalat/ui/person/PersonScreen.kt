@@ -1,0 +1,110 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package app.mosalsalat.ui.person
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mosalsalat.LocalContainer
+import app.mosalsalat.R
+import app.mosalsalat.core.Filter
+import app.mosalsalat.core.SortOrder
+import app.mosalsalat.ui.Nav
+import app.mosalsalat.ui.components.PersonAvatar
+import app.mosalsalat.ui.components.PosterCard
+import app.mosalsalat.ui.countryLabel
+import app.mosalsalat.ui.genreLabel
+
+/** Everything an actor or director appears in. */
+@Composable
+fun PersonScreen(nav: Nav, name: String) {
+    val container = LocalContainer.current
+    val state by container.catalog.state.collectAsStateWithLifecycle()
+    val index = state.index
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(name) },
+                navigationIcon = {
+                    IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                },
+            )
+        },
+    ) { padding ->
+        if (index == null) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            return@Scaffold
+        }
+        val works = remember(index, name) {
+            index.browse(Filter(person = name, sort = SortOrder.NEWEST_YEAR))
+        }
+        val topGenres = remember(works) {
+            works.flatMap { it.genres }.filter { it != "drama" }.groupingBy { it }.eachCount()
+                .entries.sortedByDescending { it.value }.take(3).map { it.key }
+        }
+        val countries = remember(works) { works.flatMap { it.countries }.distinct().take(3) }
+        val years = remember(works) { works.mapNotNull { it.year } }
+
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(108.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = padding.calculateTopPadding(), bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    PersonAvatar(name, index.catalog.people[name], 120.dp)
+                    Text(name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 10.dp))
+                    Text(
+                        listOfNotNull(
+                            stringResource(R.string.person_works, works.size),
+                            if (years.isNotEmpty()) "${years.min()} – ${years.max()}" else null,
+                        ).joinToString(" • "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val tags = countries.map { countryLabel(it) } + topGenres.map { genreLabel(it) }
+                    if (tags.isNotEmpty()) {
+                        Text(tags.joinToString(" • "), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
+            items(works, key = { it.id }) { s ->
+                val key = "person/${s.id}"
+                PosterCard(s, onClick = { nav.openSeries(s.id, key) }, width = null, sharedKey = key)
+            }
+        }
+    }
+}

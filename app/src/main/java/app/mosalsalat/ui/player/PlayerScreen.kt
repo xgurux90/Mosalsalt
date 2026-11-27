@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -29,7 +30,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -37,6 +43,8 @@ import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -52,6 +60,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -73,6 +83,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mosalsalat.LocalContainer
+import app.mosalsalat.LocalPipMode
+import app.mosalsalat.MainActivity
 import app.mosalsalat.R
 import app.mosalsalat.core.EpisodeRef
 import app.mosalsalat.core.Series
@@ -128,13 +140,25 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
     var tvHint by remember { mutableStateOf(false) }
     val tracker = remember { YouTubePlayerTracker() }
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val inPip = LocalPipMode.current
+    var speed by remember { mutableFloatStateOf(container.settings.playbackSpeed) }
+    var sleepAtMs by remember { mutableStateOf<Long?>(null) }
+    var sleepAfterEpisode by remember { mutableStateOf(false) }
+    var second by remember { mutableIntStateOf(0) }
+    var duration by remember { mutableIntStateOf(0) }
+    var introEnd by remember(series.id) { mutableIntStateOf(container.settings.introSeconds(series.id)) }
+    val currentSpeed by rememberUpdatedState(speed)
 
     // Always-current values for the long-lived player listener.
     val currentRef by rememberUpdatedState(ref)
     val currentNext by rememberUpdatedState(next)
     val onEnded by rememberUpdatedState {
         container.userData.markFinished(series.id, currentRef.episode.v)
-        if (container.settings.autoplayNext && currentNext != null) countdown = AUTOPLAY_SECONDS
+        if (sleepAfterEpisode) {
+            sleepAfterEpisode = false
+        } else if (container.settings.autoplayNext && currentNext != null) {
+            countdown = AUTOPLAY_SECONDS
+        }
     }
     val saveProgress by rememberUpdatedState { second: Float ->
         val vid = tracker.videoId ?: currentRef.episode.v
@@ -143,6 +167,9 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
             container.userData.saveProgress(series.id, vid, second.toInt(), duration)
         }
     }
+
+    val setSecond: (Int) -> Unit = { if (it != second) second = it }
+    val setDuration: (Int) -> Unit = { duration = it }
 
     val playerView = remember {
         YouTubePlayerView(context).apply {
@@ -169,7 +196,11 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
 
                 override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
                     when (state) {
-                        PlayerConstants.PlayerState.PLAYING -> { error = null; countdown = null }
+                        PlayerConstants.PlayerState.PLAYING -> {
+                            error = null
+                            countdown = null
+                            youTubePlayer.setPlaybackRate(rateFor(currentSpeed))
+                        }
                         PlayerConstants.PlayerState.PAUSED -> saveProgress(tracker.currentSecond)
                         PlayerConstants.PlayerState.ENDED -> onEnded()
                         else -> Unit
@@ -177,10 +208,15 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
                 }
 
                 override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
+                    setSecond(second.toInt())
                     if (abs(second - lastSaved) >= 5f) {
                         lastSaved = second
                         saveProgress(second)
                     }
+                }
+
+                override fun onVideoDuration(youTubePlayer: YouTubePlayer, duration: Float) {
+                    setDuration(duration.toInt())
                 }
 
                 override fun onError(youTubePlayer: YouTubePlayer, e: PlayerConstants.PlayerError) {
@@ -213,6 +249,21 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
         } else {
             p.pause()
         }
+    }
+
+    // Sleep timer.
+    LaunchedEffect(sleepAtMs) {
+        val at = sleepAtMs ?: return@LaunchedEffect
+        delay((at - System.currentTimeMillis()).coerceAtLeast(0))
+        player?.pause()
+        sleepAtMs = null
+    }
+
+    // Picture-in-picture: going home while this screen is open keeps the video in a small window.
+    DisposableEffect(activity) {
+        val main = activity as? MainActivity
+        main?.setPipAllowed(true)
+        onDispose { main?.setPipAllowed(false) }
     }
 
     // Autoplay countdown.
@@ -270,7 +321,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Column(Modifier.fillMaxSize()) {
-            if (!landscape) {
+            if (!landscape && !inPip) {
                 Row(
                     Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -287,7 +338,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
                 }
             }
             Box(
-                if (landscape) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                if (landscape || inPip) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f),
             ) {
                 AndroidView(
                     factory = {
@@ -306,9 +357,52 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
                         onOpen = { openOnTv() },
                     )
                 }
+                if (!inPip && !blocked) {
+                    // Skip intro (first minutes, when an intro length is set for this series).
+                    if (introEnd > 5 && second in 2 until introEnd - 2) {
+                        FilledTonalButton(
+                            onClick = { player?.seekTo(introEnd.toFloat()) },
+                            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+                        ) { Text(stringResource(R.string.skip_intro)) }
+                    }
+                    // Next episode near the end.
+                    if (next != null && countdown == null && duration > 60 && duration - second in 1..40) {
+                        FilledTonalButton(
+                            onClick = { currentVid = next.episode.v },
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                        ) {
+                            Text(stringResource(R.string.next_episode))
+                            Icon(Icons.Filled.SkipNext, null)
+                        }
+                    }
+                }
             }
-            if (!landscape) {
+            if (!landscape && !inPip) {
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    PlayerTools(
+                        speed = speed,
+                        onSpeed = {
+                            speed = it
+                            container.settings.playbackSpeed = it
+                            player?.setPlaybackRate(rateFor(it))
+                        },
+                        onSeek = { delta -> player?.seekTo((second + delta).coerceAtLeast(0).toFloat()) },
+                        sleepAtMs = sleepAtMs,
+                        sleepAfterEpisode = sleepAfterEpisode,
+                        onSleep = { minutes ->
+                            when (minutes) {
+                                null -> { sleepAtMs = null; sleepAfterEpisode = false }
+                                0 -> { sleepAtMs = null; sleepAfterEpisode = true }
+                                else -> { sleepAfterEpisode = false; sleepAtMs = System.currentTimeMillis() + minutes * 60_000L }
+                            }
+                        },
+                        introEnd = introEnd,
+                        currentSecond = second,
+                        onSetIntro = { sec ->
+                            introEnd = sec
+                            container.settings.setIntroSeconds(series.id, sec)
+                        },
+                    )
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -396,7 +490,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
             }
         }
 
-        countdown?.let { c ->
+        if (!inPip) countdown?.let { c ->
             next?.let { n ->
                 UpNext(
                     episodeNumber = n.episode.n,
@@ -405,6 +499,92 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
                     onCancel = { countdown = null },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
                 )
+            }
+        }
+    }
+}
+
+private fun rateFor(speed: Float): PlayerConstants.PlaybackRate = when {
+    speed <= 0.5f -> PlayerConstants.PlaybackRate.RATE_0_5
+    speed <= 0.75f -> PlayerConstants.PlaybackRate.RATE_0_75
+    speed <= 1f -> PlayerConstants.PlaybackRate.RATE_1
+    speed <= 1.25f -> PlayerConstants.PlaybackRate.RATE_1_25
+    speed <= 1.5f -> PlayerConstants.PlaybackRate.RATE_1_5
+    speed <= 1.75f -> PlayerConstants.PlaybackRate.RATE_1_75
+    else -> PlayerConstants.PlaybackRate.RATE_2
+}
+
+private val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+
+private fun clock(seconds: Int) = "%d:%02d".format(seconds / 60, seconds % 60)
+
+/** Seek ±10 s, speed, sleep timer and intro marker. */
+@Composable
+private fun PlayerTools(
+    speed: Float,
+    onSpeed: (Float) -> Unit,
+    onSeek: (Int) -> Unit,
+    sleepAtMs: Long?,
+    sleepAfterEpisode: Boolean,
+    onSleep: (Int?) -> Unit,
+    introEnd: Int,
+    currentSecond: Int,
+    onSetIntro: (Int) -> Unit,
+) {
+    var speedMenu by remember { mutableStateOf(false) }
+    var sleepMenu by remember { mutableStateOf(false) }
+    var introMenu by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = { onSeek(-10) }) { Icon(Icons.Filled.Replay10, stringResource(R.string.back_10)) }
+        IconButton(onClick = { onSeek(10) }) { Icon(Icons.Filled.Forward10, stringResource(R.string.forward_10)) }
+        Box {
+            TextButton(onClick = { speedMenu = true }) {
+                Icon(Icons.Filled.Speed, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (speed == 1f) "1x" else "${speed}x")
+            }
+            DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                SPEEDS.forEach { sp ->
+                    DropdownMenuItem(text = { Text(if (sp == 1f) stringResource(R.string.speed_normal) else "${sp}x") },
+                        onClick = { onSpeed(sp); speedMenu = false })
+                }
+            }
+        }
+        Box {
+            val active = sleepAtMs != null || sleepAfterEpisode
+            IconButton(onClick = { sleepMenu = true }) {
+                Icon(Icons.Filled.Bedtime, stringResource(R.string.sleep_timer),
+                    tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+            }
+            DropdownMenu(expanded = sleepMenu, onDismissRequest = { sleepMenu = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.sleep_end_of_episode)) }, onClick = { onSleep(0); sleepMenu = false })
+                listOf(15, 30, 45, 60).forEach { m ->
+                    DropdownMenuItem(text = { Text(stringResource(R.string.sleep_minutes, m)) }, onClick = { onSleep(m); sleepMenu = false })
+                }
+                if (active) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.sleep_off)) }, onClick = { onSleep(null); sleepMenu = false })
+                }
+            }
+        }
+        Box {
+            IconButton(onClick = { introMenu = true }) {
+                Icon(Icons.Filled.Flag, stringResource(R.string.skip_intro),
+                    tint = if (introEnd > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+            }
+            DropdownMenu(expanded = introMenu, onDismissRequest = { introMenu = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.intro_set_here, clock(currentSecond))) },
+                    onClick = { onSetIntro(currentSecond); introMenu = false },
+                    enabled = currentSecond in 10..600,
+                )
+                if (introEnd > 0) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.intro_clear, clock(introEnd))) },
+                        onClick = { onSetIntro(0); introMenu = false })
+                }
             }
         }
     }

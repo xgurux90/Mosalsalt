@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
+import app.mosalsalat.core.ArabicText
 import app.mosalsalat.core.Filter
 import app.mosalsalat.ui.Nav
 import app.mosalsalat.ui.components.EmptyState
@@ -134,9 +135,30 @@ fun SearchScreen(nav: Nav) {
                     }
                 }
             } else if (result.series.isEmpty() && result.people.isEmpty()) {
-                EmptyState(stringResource(R.string.search_no_results), stringResource(R.string.search_tip))
+                val guess = remember(index, debounced) { index.search.didYouMean(debounced) }
+                EmptyState(stringResource(R.string.search_no_results), stringResource(R.string.search_tip)) {
+                    guess?.let { g ->
+                        TextButton(onClick = { query = g }) { Text(stringResource(R.string.did_you_mean, g)) }
+                    }
+                }
             } else {
+                val suggestions = remember(index, query) {
+                    index.search.suggest(query).filter { ArabicText.normalize(it) != ArabicText.normalize(query) }
+                }
                 LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                    if (suggestions.isNotEmpty()) {
+                        item {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(suggestions) { sug ->
+                                    SuggestionChip(onClick = { query = sug }, label = { Text(sug) },
+                                        icon = { Icon(Icons.Filled.Search, null, Modifier.size(16.dp)) })
+                                }
+                            }
+                        }
+                    }
                     if (result.people.isNotEmpty()) {
                         item {
                             SectionHeader(stringResource(R.string.search_people))
@@ -148,7 +170,7 @@ fun SearchScreen(nav: Nav) {
                                     AssistChip(
                                         onClick = {
                                             container.userData.addRecentSearch(query)
-                                            nav.browse(Filter(person = p.name))
+                                            nav.openPerson(p.name)
                                         },
                                         label = { Text("${p.name} (${p.seriesCount})") },
                                         leadingIcon = { Icon(Icons.Filled.Person, null, Modifier.size(18.dp)) },

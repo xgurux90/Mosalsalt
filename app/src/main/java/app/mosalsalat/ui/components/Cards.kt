@@ -1,7 +1,12 @@
+@file:OptIn(ExperimentalFoundationApi::class)
+
 package app.mosalsalat.ui.components
 
+import android.content.Intent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +25,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -28,47 +40,140 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
 import app.mosalsalat.core.Series
 import app.mosalsalat.data.ContinueItem
+import app.mosalsalat.data.resumePoint
 import app.mosalsalat.ui.seriesMeta
+import app.mosalsalat.ui.theme.NewBadge
 import app.mosalsalat.util.YouTubeLinks
 import coil.compose.AsyncImage
 
 private val CardShape = RoundedCornerShape(10.dp)
+private const val WEEK = 7 * 86_400L
+
+/** "SY" -> 🇸🇾 */
+fun flagOf(code: String): String =
+    if (code.length == 2 && code.all { it.isLetter() }) {
+        code.uppercase().map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }.joinToString("")
+    } else {
+        ""
+    }
 
 @Composable
-fun PosterImage(series: Series, modifier: Modifier = Modifier, badge: String? = null) {
+fun Pill(text: String, color: Color, contentColor: Color, modifier: Modifier = Modifier) {
+    Surface(color = color, contentColor = contentColor, shape = RoundedCornerShape(6.dp), modifier = modifier) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+        )
+    }
+}
+
+/**
+ * Poster with badges. Series without a TMDB poster get a designed card: a blurred,
+ * colour-matched background with the episode thumbnail and the title.
+ */
+@Composable
+fun PosterImage(
+    series: Series,
+    modifier: Modifier = Modifier,
+    badge: String? = null,
+    showBadges: Boolean = true,
+    sharedKey: String? = null,
+) {
+    val now = remember { System.currentTimeMillis() / 1000 }
     Box(
         modifier
+            .sharedPoster(sharedKey)
             .aspectRatio(2f / 3f)
             .clip(CardShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .shimmer(),
     ) {
-        AsyncImage(
-            model = series.poster ?: series.thumb,
-            contentDescription = series.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        if (series.poster == null) {
-            // YouTube thumbnails have no title text: draw one.
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))),
+        if (series.poster != null) {
+            AsyncImage(
+                model = series.poster,
+                contentDescription = series.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
+        } else {
+            GeneratedPoster(series)
+        }
+        if (showBadges) {
+            val top = badge ?: if (series.updatedAt >= now - WEEK) stringResource(R.string.badge_new) else null
+            top?.let {
+                Pill(it, NewBadge, Color.White, Modifier.align(Alignment.TopStart).padding(5.dp))
+            }
+            val flags = series.countries.take(2).joinToString(" ") { flagOf(it) }
+            if (flags.isNotBlank()) {
+                Text(flags, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp))
+            }
+            Row(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(5.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                series.ramadan?.let {
+                    Pill("☾ $it", Color(0xCC12413D), Color(0xFFB4F1E9))
+                } ?: Spacer(Modifier.size(1.dp))
+                Pill(stringResource(R.string.episodes_short, series.episodeCount), Color(0xB3000000), Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GeneratedPoster(series: Series) {
+    Box(Modifier.fillMaxSize()) {
+        AsyncImage(
+            model = series.thumb,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().blur(18.dp),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Color(0x80000000), Color(0x40000000), Color(0xE6000000)))),
+        )
+        Column(
+            Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 26.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AsyncImage(
+                model = series.thumb,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)),
+            )
+            Spacer(Modifier.height(10.dp))
             Text(
                 series.title,
                 style = MaterialTheme.typography.titleSmall,
@@ -76,46 +181,101 @@ fun PosterImage(series: Series, modifier: Modifier = Modifier, badge: String? = 
                 color = Color.White,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
-        }
-        if (badge != null) {
-            Surface(
-                color = MaterialTheme.colorScheme.primary,
-                shape = RoundedCornerShape(bottomEnd = 8.dp),
-                modifier = Modifier.align(Alignment.TopStart),
-            ) {
-                Text(
-                    badge,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+            series.year?.let {
+                Text(it.toString(), style = MaterialTheme.typography.labelSmall, color = Color(0xCCFFFFFF))
             }
         }
     }
 }
 
 @Composable
-fun PosterCard(series: Series, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp? = 116.dp, badge: String? = null) {
-    Column(
-        (if (width != null) modifier.width(width) else modifier.fillMaxWidth())
-            .clip(CardShape)
-            .clickable(onClick = onClick),
-    ) {
-        PosterImage(series, Modifier.fillMaxWidth(), badge)
-        Text(
-            series.title,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp),
+fun PosterCard(
+    series: Series,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    width: Dp? = 116.dp,
+    badge: String? = null,
+    sharedKey: String? = null,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    Box(if (width != null) modifier.width(width) else modifier.fillMaxWidth()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(CardShape)
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menu = true
+                    },
+                ),
+        ) {
+            PosterImage(series, Modifier.fillMaxWidth(), badge, sharedKey = sharedKey)
+            Text(
+                series.title,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp),
+            )
+            Text(
+                listOfNotNull(series.year?.toString(), series.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) })
+                    .joinToString(" • "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+        }
+        SeriesQuickMenu(series, expanded = menu, onDismiss = { menu = false })
+    }
+}
+
+/** Long-press actions for a series. */
+@Composable
+fun SeriesQuickMenu(series: Series, expanded: Boolean, onDismiss: () -> Unit) {
+    val container = LocalContainer.current
+    val context = LocalContext.current
+    val user by container.userData.data.collectAsStateWithLifecycle()
+    val inList = series.id in user.myList
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = { Text(stringResource(if (inList) R.string.remove_from_mylist else R.string.add_mylist)) },
+            leadingIcon = { Icon(if (inList) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, null) },
+            onClick = { container.userData.toggleMyList(series); onDismiss() },
         )
-        Text(
-            series.year?.toString() ?: "",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 2.dp),
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.mark_series_watched)) },
+            leadingIcon = { Icon(Icons.Filled.CheckCircle, null) },
+            onClick = { container.userData.markSeriesWatched(series); onDismiss() },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.open_youtube)) },
+            leadingIcon = { Icon(Icons.Filled.Tv, null) },
+            onClick = {
+                user.resumePoint(series)?.let { r ->
+                    YouTubeLinks.open(context, r.ref.episode.v, r.ref.season.playlistId, r.ref.indexInSeason, r.startSeconds)
+                }
+                onDismiss()
+            },
+        )
+        val shareTitle = stringResource(R.string.share)
+        DropdownMenuItem(
+            text = { Text(shareTitle) },
+            leadingIcon = { Icon(Icons.Filled.Share, null) },
+            onClick = {
+                val first = series.seasons.firstOrNull()
+                val link = first?.playlistId?.let { "https://www.youtube.com/playlist?list=$it" }
+                    ?: series.allEpisodes.firstOrNull()?.let { YouTubeLinks.watchUrl(it.episode.v) }
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, listOfNotNull("مسلسل ${series.title}", link).joinToString("\n"))
+                context.startActivity(Intent.createChooser(send, shareTitle).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                onDismiss()
+            },
         )
     }
 }
@@ -133,7 +293,7 @@ fun ContinueCard(item: ContinueItem, onClick: () -> Unit) {
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .clip(CardShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .shimmer(),
         ) {
             AsyncImage(
                 model = YouTubeLinks.thumbnail(item.ref.episode.v),
@@ -196,11 +356,16 @@ fun SectionHeader(title: String, onSeeAll: (() -> Unit)? = null) {
     }
 }
 
+/**
+ * A titled horizontal row of posters. [rowKey] makes the shared-element key unique;
+ * [onOpen] receives the series and that key.
+ */
 @Composable
 fun SeriesRow(
     title: String,
     series: List<Series>,
-    onOpen: (Series) -> Unit,
+    rowKey: String,
+    onOpen: (Series, String) -> Unit,
     onSeeAll: (() -> Unit)? = null,
     badge: @Composable (Series) -> String? = { null },
 ) {
@@ -210,7 +375,10 @@ fun SeriesRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(series, key = { it.id }) { s -> PosterCard(s, onClick = { onOpen(s) }, badge = badge(s)) }
+        items(series, key = { it.id }) { s ->
+            val key = "$rowKey/${s.id}"
+            PosterCard(s, onClick = { onOpen(s, key) }, badge = badge(s), sharedKey = key)
+        }
     }
 }
 
@@ -223,7 +391,7 @@ fun SeriesListItem(series: Series, onClick: () -> Unit, subtitle: String? = null
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PosterImage(series, Modifier.width(64.dp))
+        PosterImage(series, Modifier.width(64.dp), showBadges = false)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(series.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,

@@ -11,6 +11,8 @@ data class Catalog(
     val generatedAt: String = "",
     val channels: List<Channel> = emptyList(),
     val series: List<Series> = emptyList(),
+    /** Actor / director name -> photo URL (from TMDB). */
+    val people: Map<String, String> = emptyMap(),
 ) {
     companion object {
         val json = Json {
