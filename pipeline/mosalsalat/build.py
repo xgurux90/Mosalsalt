@@ -1,0 +1,516 @@
+"""Build ``catalog.json`` from the configured YouTube channels.
+
+Usage::
+
+    YOUTUBE_API_KEY=... TMDB_API_KEY=... python -m mosalsalat.build \
+        --channels channels.yaml --state out/state.json --out out
+
+The run is incremental: everything fetched is cached in ``state.json`` so the
+next run only spends quota on playlists that changed. When the daily budget is
+reached the run stops fetching, still writes a catalog from what it has and
+continues the next day.
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import datetime as dt
+import hashlib
+import json
+import logging
+import os
+import re
+import statistics
+import sys
+from pathlib import Path
+
+import yaml
+
+from .arabic import has_arabic, normalize
+from .classify import detect_ramadan, detect_status, merge_genres
+from .parsing import (
+    extract_series_title,
+    looks_like_clip,
+    parse_episode_number,
+    parse_season_number,
+    parse_trailing_number,
+    series_key,
+)
+from .tmdb import Tmdb
+from .youtube import QuotaExhausted, YouTube, best_thumb, parse_duration
+
+log = logging.getLogger("mosalsalat")
+
+CATALOG_VERSION = 1
+MIN_EPISODES = 3
+MIN_EPISODE_SECONDS = 8 * 60          # shorter videos are clips / promos
+MIN_MEDIAN_SECONDS = 15 * 60
+PLAYLIST_RECHECK_DAYS = 1
+TMDB_FOUND_TTL = 30
+TMDB_MISSING_TTL = 10
+
+
+def _today() -> dt.date:
+    return dt.datetime.now(dt.timezone.utc).date()
+
+
+def _epoch(iso: str | None) -> int:
+    if not iso:
+        return 0
+    try:
+        return int(dt.datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp())
+    except ValueError:
+        return 0
+
+
+def _date(epoch: int) -> dt.date | None:
+    return dt.datetime.fromtimestamp(epoch, dt.timezone.utc).date() if epoch else None
+
+
+_STARRING = re.compile(r"(?:بطولة|بطوله|تمثيل|starring)\s*[:：\-]?\s*(.+)", re.IGNORECASE)
+_NAME_SPLIT = re.compile(r"\s*(?:[،,؛;|/\n]|\s-\s|\s+و\s+)\s*")
+
+
+def extract_starring(description: str) -> list[str]:
+    for line in (description or "").splitlines():
+        m = _STARRING.search(line)
+        if m:
+            names = [n.strip(" .-–—:") for n in _NAME_SPLIT.split(m.group(1))]
+            names = [n for n in names if 2 <= len(n) <= 30 and has_arabic(n) and len(n.split()) <= 4]
+            return names[:10]
+    return []
+
+
+# ---------------------------------------------------------------------------
+# Fetching
+# ---------------------------------------------------------------------------
+class Fetcher:
+    def __init__(self, yt: YouTube, state: dict):
+        self.yt = yt
+        self.state = state
+        state.setdefault("channels", {})
+        state.setdefault("playlists", {})
+        state.setdefault("uploads", {})
+        state.setdefault("videos", {})
+        state.setdefault("tmdb", {})
+        state.setdefault("channelCheckedAt", {})
+        self.report: list[str] = []
+
+    def resolve_channel(self, cfg: dict) -> dict | None:
+        key = cfg.get("id") or cfg.get("handle") or cfg.get("username")
+        cached = self.state["channels"].get(key)
+        if cached:
+            return cached
+        ch = self.yt.channel_by(id=cfg.get("id"), handle=cfg.get("handle"), username=cfg.get("username"))
+        if not ch:
+            self.report.append(f"- ❌ could not resolve channel `{key}` ({cfg.get('name')})")
+            return None
+        rec = {
+            "id": ch["id"],
+            "title": ch["snippet"]["title"],
+            "thumb": best_thumb(ch["snippet"].get("thumbnails")),
+            "uploads": ch["contentDetails"]["relatedPlaylists"]["uploads"],
+            "videoCount": int(ch.get("statistics", {}).get("videoCount", 0)),
+        }
+        self.state["channels"][key] = rec
+        return rec
+
+    def refresh_channel(self, ch: dict, mode: str) -> None:
+        cid = ch["id"]
+        if mode in ("playlists", "both"):
+            for pl in self.yt.channel_playlists(cid):
+                pid = pl["id"]
+                count = pl["contentDetails"]["itemCount"]
+                title = pl["snippet"]["title"]
+                if count < MIN_EPISODES or looks_like_clip(title):
+                    continue
+                old = self.state["playlists"].get(pid)
+                if old and old["itemCount"] == count and old.get("title") == title:
+                    continue
+                items = self.yt.playlist_items(pid)
+                self.state["playlists"][pid] = {
+                    "channelId": cid,
+                    "title": title,
+                    "description": (pl["snippet"].get("description") or "")[:600],
+                    "itemCount": count,
+                    "items": [self._item(i) for i in items if self._item(i)],
+                    "starring": next((s for s in (extract_starring(i["snippet"].get("description", ""))
+                                                  for i in items[:3]) if s), []),
+                }
+        if mode in ("uploads", "both"):
+            known = self.state["uploads"].get(cid, [])
+            known_ids = {i[0] for i in known}
+            items = self.yt.playlist_items(ch["uploads"], stop_at=known_ids or None)
+            new = [self._item(i) for i in items if self._item(i) and i["contentDetails"]["videoId"] not in known_ids]
+            self.state["uploads"][cid] = new + known
+        self.state["channelCheckedAt"][cid] = _today().isoformat()
+
+    @staticmethod
+    def _item(i: dict) -> list | None:
+        sn = i.get("snippet", {})
+        title = sn.get("title", "")
+        if title in ("Deleted video", "Private video") or i.get("status", {}).get("privacyStatus") == "private":
+            return None
+        return [i["contentDetails"]["videoId"], title, sn.get("position", 0),
+                _epoch(i["contentDetails"].get("videoPublishedAt") or sn.get("publishedAt"))]
+
+    def fetch_video_details(self) -> None:
+        wanted = set()
+        for pl in self.state["playlists"].values():
+            wanted.update(i[0] for i in pl["items"])
+        for items in self.state["uploads"].values():
+            for i in items:
+                n = parse_episode_number(i[1])
+                if n is not None and not looks_like_clip(i[1]):
+                    wanted.add(i[0])
+        missing = sorted(v for v in wanted if v not in self.state["videos"])
+        log.info("fetching details for %d videos", len(missing))
+        found = set()
+        for v in self.yt.videos(missing):
+            found.add(v["id"])
+            self.state["videos"][v["id"]] = [
+                parse_duration(v["contentDetails"].get("duration")),
+                1 if v.get("status", {}).get("embeddable", True) else 0,
+                _epoch(v["snippet"].get("publishedAt")),
+            ]
+        for v in missing:
+            if v not in found:  # deleted / private
+                self.state["videos"][v] = [0, 0, 0]
+
+
+# ---------------------------------------------------------------------------
+# Series assembly
+# ---------------------------------------------------------------------------
+def _majority(values: list, min_share: float):
+    vals = [v for v in values if v]
+    if not vals:
+        return None
+    (val, n), = collections.Counter(vals).most_common(1)
+    return val if n / len(values) >= min_share else None
+
+
+def _order_episodes(rows: list[dict]) -> list[dict]:
+    numbered = [r for r in rows if r["n"] is not None]
+    if len(numbered) >= 0.6 * len(rows):
+        top = max((r["n"] for r in numbered if r["n"] > 0), default=0)
+        for r in rows:
+            if r["n"] == -1:
+                r["n"] = top + 1
+        seen: dict[int, dict] = {}
+        rest = []
+        for r in sorted(rows, key=lambda r: r["pos"]):
+            if r["n"] is None:
+                rest.append(r)
+            elif r["n"] not in seen:
+                seen[r["n"]] = r
+        ordered = [seen[k] for k in sorted(seen)]
+        # unnumbered items are appended in playlist order
+        return ordered + rest
+    ordered = sorted(rows, key=lambda r: r["pos"])
+    for idx, r in enumerate(ordered, 1):
+        r["n"] = idx
+    return ordered
+
+
+def season_candidates_from_playlist(pid: str, pl: dict, videos: dict) -> list[dict]:
+    rows = []
+    for vid, title, pos, published in pl["items"]:
+        dur, embeddable, vpub = videos.get(vid, [0, 1, 0])
+        if dur and dur < MIN_EPISODE_SECONDS:
+            continue
+        if videos.get(vid) == [0, 0, 0]:
+            continue
+        if looks_like_clip(title) and parse_episode_number(title) is None:
+            continue
+        rows.append({
+            "v": vid, "title": title, "pos": pos, "d": dur, "e": embeddable,
+            "p": vpub or published, "n": parse_episode_number(title),
+            "s": parse_season_number(title), "t": extract_series_title(title),
+        })
+    if len(rows) < MIN_EPISODES:
+        return []
+    durations = [r["d"] for r in rows if r["d"]]
+    if durations and statistics.median(durations) < MIN_MEDIAN_SECONDS:
+        return []
+    numbered_share = sum(1 for r in rows if r["n"] is not None) / len(rows)
+    if numbered_share < 0.5 and "مسلسل" not in pl["title"]:
+        # Try "Series 12" style titles before giving up.
+        trailing = [parse_trailing_number(r["title"]) for r in rows]
+        if sum(1 for t in trailing if t) / len(rows) >= 0.7:
+            for r, t in zip(rows, trailing):
+                r["n"] = t
+        else:
+            return []
+
+    # A single playlist may contain several seasons.
+    seasons = collections.Counter(r["s"] for r in rows if r["s"])
+    groups: dict[int | None, list[dict]] = {}
+    if len([s for s, c in seasons.items() if c >= MIN_EPISODES]) >= 2:
+        for r in rows:
+            groups.setdefault(r["s"], []).append(r)
+    else:
+        groups[parse_season_number(pl["title"]) or _majority([r["s"] for r in rows], 0.6)] = rows
+
+    title_from_items = _majority([series_key(r["t"]) for r in rows if r["t"]], 0.4)
+    display = None
+    if title_from_items:
+        display = next(r["t"] for r in rows if r["t"] and series_key(r["t"]) == title_from_items)
+    if not display or not has_arabic(display):
+        display = extract_series_title(pl["title"]) or display
+    if not display:
+        return []
+
+    out = []
+    for season, srows in groups.items():
+        if len(srows) < MIN_EPISODES:
+            continue
+        out.append({
+            "key": series_key(display), "title": display, "season": season or 1,
+            "playlistId": pid, "channelId": pl["channelId"], "source": "playlist",
+            "texts": [pl["title"], pl.get("description", "")], "starring": pl.get("starring", []),
+            "episodes": _order_episodes(srows),
+        })
+    return out
+
+
+def season_candidates_from_uploads(channel_id: str, items: list, videos: dict) -> list[dict]:
+    groups: dict[tuple[str, int], list[dict]] = {}
+    titles: dict[str, str] = {}
+    for vid, title, pos, published in items:
+        n = parse_episode_number(title)
+        if n is None or looks_like_clip(title):
+            continue
+        dur, embeddable, vpub = videos.get(vid, [0, 1, 0])
+        if (dur and dur < MIN_EPISODE_SECONDS) or videos.get(vid) == [0, 0, 0]:
+            continue
+        name = extract_series_title(title)
+        if not name or not has_arabic(name):
+            continue
+        k = series_key(name)
+        titles.setdefault(k, name)
+        s = parse_season_number(title) or 1
+        groups.setdefault((k, s), []).append({
+            "v": vid, "title": title, "pos": -(vpub or published), "d": dur, "e": embeddable,
+            "p": vpub or published, "n": n, "s": s, "t": name,
+        })
+    out = []
+    for (k, s), rows in groups.items():
+        if len(rows) < MIN_EPISODES:
+            continue
+        # uploads are newest-first: use publish time as fallback order
+        for r in rows:
+            r["pos"] = r["p"]
+        out.append({
+            "key": k, "title": titles[k], "season": s, "playlistId": None, "channelId": channel_id,
+            "source": "uploads", "texts": [], "starring": [], "episodes": _order_episodes(rows),
+        })
+    return out
+
+
+def _series_id(key: str) -> str:
+    return "s" + hashlib.sha1(key.encode()).hexdigest()[:10]
+
+
+def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today: dt.date,
+             report: list[str]) -> dict:
+    videos = state["videos"]
+    candidates: list[dict] = []
+    for pid, pl in state["playlists"].items():
+        if pl["channelId"] in channel_cfg:
+            candidates.extend(season_candidates_from_playlist(pid, pl, videos))
+    for cid, items in state["uploads"].items():
+        if cid in channel_cfg:
+            candidates.extend(season_candidates_from_uploads(cid, items, videos))
+
+    # Pick the best source for every (series, season)
+    best: dict[tuple[str, int], dict] = {}
+    for c in candidates:
+        k = (c["key"], c["season"])
+        cur = best.get(k)
+        score = (len(c["episodes"]), c["source"] == "playlist")
+        if not cur or score > (len(cur["episodes"]), cur["source"] == "playlist"):
+            best[k] = c
+
+    by_series: dict[str, list[dict]] = collections.defaultdict(list)
+    for (key, _), c in best.items():
+        by_series[key].append(c)
+
+    series_out = []
+    tmdb_cache = state["tmdb"]
+    for key, seasons in by_series.items():
+        seasons.sort(key=lambda c: c["season"])
+        first = seasons[0]
+        ch_cfg = channel_cfg[first["channelId"]]
+        countries = list(ch_cfg.get("countries", []))
+        all_eps = [e for s in seasons for e in s["episodes"]]
+        uploads = sorted(e["p"] for e in all_eps if e["p"])
+        first_upload = _date(uploads[0]) if uploads else None
+        last_upload = _date(uploads[-1]) if uploads else None
+
+        meta = None
+        if tmdb:
+            cached = tmdb_cache.get(key)
+            ttl = TMDB_FOUND_TTL if cached and cached.get("data") else TMDB_MISSING_TTL
+            if cached and (today - dt.date.fromisoformat(cached["at"])).days < ttl:
+                meta = cached.get("data")
+            else:
+                try:
+                    meta = tmdb.find_series(first["title"], countries,
+                                            first_upload.year if first_upload else None)
+                except Exception as exc:  # network hiccups must not kill the run
+                    log.warning("TMDB lookup failed for %s: %s", first["title"], exc)
+                    meta = cached.get("data") if cached else None
+                tmdb_cache[key] = {"at": today.isoformat(), "data": meta}
+        elif tmdb_cache.get(key):
+            meta = tmdb_cache[key].get("data")
+
+        meta = meta or {}
+        if meta.get("countries"):
+            arab = [c for c in meta["countries"] if c in {"SY", "EG", "JO", "LB", "PS", "IQ", "SA",
+                                                           "KW", "AE", "QA", "BH", "OM", "MA", "TN", "DZ"}]
+            if arab:
+                countries = arab
+        first_air = None
+        if meta.get("firstAirDate"):
+            try:
+                first_air = dt.date.fromisoformat(meta["firstAirDate"])
+            except ValueError:
+                pass
+        year = first_air.year if first_air else (first_upload.year if first_upload else None)
+        texts = [first["title"]] + [t for s in seasons for t in s["texts"]]
+        latest_season = seasons[-1]
+        span = (_date(max(e["p"] for e in latest_season["episodes"] if e["p"])) -
+                _date(min(e["p"] for e in latest_season["episodes"] if e["p"]))).days \
+            if any(e["p"] for e in latest_season["episodes"]) else None
+        ramadan = detect_ramadan(
+            first_air if len(seasons) == 1 else None,
+            _date(min((e["p"] for e in latest_season["episodes"] if e["p"]), default=0)),
+            span, len(latest_season["episodes"]), *[t for t in latest_season["texts"]],
+        )
+        numbers = [e["n"] for e in latest_season["episodes"] if e["n"]]
+        status = detect_status(meta.get("status"), numbers,
+                               meta.get("episodeCount") if len(seasons) == 1 else None,
+                               last_upload, today)
+        cast = meta.get("cast") or next((s["starring"] for s in seasons if s["starring"]), [])
+        thumb_vid = first["episodes"][0]["v"]
+        series_out.append({
+            "id": _series_id(key),
+            "title": first["title"],
+            "titleEn": meta.get("nameEn"),
+            "overview": meta.get("overview") or None,
+            "poster": meta.get("poster"),
+            "backdrop": meta.get("backdrop"),
+            "thumb": f"https://i.ytimg.com/vi/{thumb_vid}/hqdefault.jpg",
+            "year": year,
+            "countries": countries,
+            "genres": merge_genres(meta.get("genreIds", []), *texts),
+            "ramadan": ramadan,
+            "status": status,
+            "rating": meta.get("rating"),
+            "cast": cast,
+            "directors": meta.get("directors", []),
+            "channelId": first["channelId"],
+            "tmdbId": meta.get("tmdbId"),
+            "updatedAt": uploads[-1] if uploads else 0,
+            "seasons": [{
+                "n": s["season"],
+                "playlistId": s["playlistId"],
+                "episodes": [{"v": e["v"], "n": e["n"], "d": e["d"], "p": e["p"], **({"x": 1} if not e["e"] else {})}
+                             for e in s["episodes"]],
+            } for s in seasons],
+        })
+        if tmdb and not meta:
+            report.append(f"- no TMDB match: {first['title']}")
+
+    series_out.sort(key=lambda s: -s["updatedAt"])
+    channels_out = []
+    for cid, cfg in channel_cfg.items():
+        rec = next((c for c in state["channels"].values() if c["id"] == cid), None)
+        if rec:
+            channels_out.append({"id": cid, "title": cfg.get("name") or rec["title"],
+                                 "thumb": rec.get("thumb"), "countries": cfg.get("countries", [])})
+    return {
+        "version": CATALOG_VERSION,
+        "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "channels": channels_out,
+        "series": series_out,
+    }
+
+
+# ---------------------------------------------------------------------------
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--channels", default="channels.yaml")
+    ap.add_argument("--state", default="out/state.json")
+    ap.add_argument("--out", default="out")
+    ap.add_argument("--budget", type=int, default=int(os.environ.get("YT_QUOTA_BUDGET", 9000)))
+    args = ap.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+
+    yt_key = os.environ.get("YOUTUBE_API_KEY")
+    if not yt_key:
+        log.error("YOUTUBE_API_KEY is not set")
+        return 2
+    tmdb_key = os.environ.get("TMDB_API_KEY")
+
+    cfg = yaml.safe_load(Path(args.channels).read_text(encoding="utf-8"))
+    state_path = Path(args.state)
+    state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
+    yt = YouTube(yt_key, budget=args.budget)
+    fetcher = Fetcher(yt, state)
+    today = _today()
+
+    channel_cfg: dict[str, dict] = {}
+    entries = [c for c in cfg["channels"] if c.get("enabled", True)]
+    resolved = []
+    quota_hit = False
+    try:
+        for c in entries:
+            ch = fetcher.resolve_channel(c)
+            if ch:
+                channel_cfg[ch["id"]] = c
+                resolved.append((ch, c))
+        # least recently refreshed first, so an exhausted budget rotates fairly
+        resolved.sort(key=lambda p: state["channelCheckedAt"].get(p[0]["id"], ""))
+        for ch, c in resolved:
+            if state["channelCheckedAt"].get(ch["id"]) == today.isoformat():
+                continue
+            log.info("refreshing %s (%s)", ch["title"], ch["id"])
+            fetcher.refresh_channel(ch, c.get("mode", "playlists"))
+        fetcher.fetch_video_details()
+    except QuotaExhausted as exc:
+        quota_hit = True
+        log.warning("quota budget reached: %s", exc)
+
+    tmdb = Tmdb(tmdb_key) if tmdb_key else None
+    report = list(fetcher.report)
+    catalog = assemble(state, channel_cfg, tmdb, today, report)
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "catalog.json").write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")),
+                                      encoding="utf-8")
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    state_path.write_text(json.dumps(state, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    per_channel = collections.Counter(s["channelId"] for s in catalog["series"])
+    lines = [
+        f"# Catalog report — {catalog['generatedAt']}", "",
+        f"* Series: **{len(catalog['series'])}**",
+        f"* Episodes: **{sum(len(se['episodes']) for s in catalog['series'] for se in s['seasons'])}**",
+        f"* YouTube quota used this run: {yt.used} / {args.budget}" + (" (budget reached — will continue tomorrow)" if quota_hit else ""),
+        f"* TMDB calls: {tmdb.calls if tmdb else 'disabled (no TMDB_API_KEY)'}", "",
+        "## Channels", "",
+        "| Channel | Country | Series |", "|---|---|---|",
+    ]
+    for ch, c in resolved:
+        lines.append(f"| {c.get('name') or ch['title']} ([{ch['id']}](https://www.youtube.com/channel/{ch['id']})) "
+                     f"| {', '.join(c.get('countries', []))} | {per_channel.get(ch['id'], 0)} |")
+    lines += ["", "## Notes", ""] + (report or ["- none"])
+    (out / "REPORT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    log.info("wrote %d series", len(catalog["series"]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

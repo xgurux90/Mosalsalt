@@ -1,0 +1,210 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package app.mosalsalat.ui.settings
+
+import android.Manifest
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.core.os.LocaleListCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mosalsalat.BuildConfig
+import app.mosalsalat.LocalContainer
+import app.mosalsalat.R
+import app.mosalsalat.data.Notifications
+import app.mosalsalat.data.RefreshOutcome
+import app.mosalsalat.ui.Nav
+import app.mosalsalat.ui.currentLocale
+import app.mosalsalat.ui.relativeTime
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsScreen(nav: Nav) {
+    val container = LocalContainer.current
+    val settings = container.settings
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val state by container.catalog.state.collectAsStateWithLifecycle()
+    var autoplay by remember { mutableStateOf(settings.autoplayNext) }
+    var notify by remember { mutableStateOf(settings.notifyNewEpisodes) }
+    var url by remember { mutableStateOf(settings.catalogUrl) }
+    var token by remember { mutableStateOf(settings.githubToken) }
+    val lang = currentLocale().language
+    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.settings)) },
+                navigationIcon = {
+                    IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Section(stringResource(R.string.settings_language))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = lang == "ar", onClick = {
+                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("ar"))
+                }, label = { Text(stringResource(R.string.lang_ar)) })
+                FilterChip(selected = lang == "en", onClick = {
+                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
+                }, label = { Text(stringResource(R.string.lang_en)) })
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Section(stringResource(R.string.settings_playback))
+            SwitchRow(stringResource(R.string.settings_autoplay), autoplay) {
+                autoplay = it; settings.autoplayNext = it
+            }
+            SwitchRow(stringResource(R.string.settings_notifications), notify) {
+                notify = it; settings.notifyNewEpisodes = it
+                if (it && Build.VERSION.SDK_INT >= 33 && !Notifications.canNotify(context)) {
+                    notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Section(stringResource(R.string.settings_catalog))
+            val count = state.index?.catalog?.series?.size ?: 0
+            Text(
+                stringResource(
+                    R.string.catalog_info, count,
+                    if (state.lastUpdated > 0) relativeTime(state.lastUpdated) else stringResource(R.string.catalog_never),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            state.error?.let {
+                Text(stringResource(R.string.catalog_error, it), color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            val updatedText = stringResource(R.string.updated_ok)
+            val upToDateText = stringResource(R.string.up_to_date)
+            Button(
+                onClick = {
+                    scope.launch {
+                        when (container.catalog.refresh()) {
+                            RefreshOutcome.UPDATED -> toast(updatedText)
+                            RefreshOutcome.UNCHANGED -> toast(upToDateText)
+                            RefreshOutcome.FAILED -> Unit
+                        }
+                    }
+                },
+                enabled = !state.refreshing,
+            ) {
+                Text(stringResource(if (state.refreshing) R.string.refreshing else R.string.refresh))
+            }
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it },
+                label = { Text(stringResource(R.string.settings_catalog_url)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            )
+            OutlinedTextField(
+                value = token,
+                onValueChange = { token = it },
+                label = { Text(stringResource(R.string.settings_token)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(stringResource(R.string.settings_token_help), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    settings.catalogUrlOverride = if (url.trim() == BuildConfig.CATALOG_URL) "" else url
+                    settings.githubToken = token
+                    settings.catalogEtag = null
+                    container.catalog.refreshAsync()
+                }) { Text(stringResource(R.string.save)) }
+                TextButton(onClick = {
+                    url = BuildConfig.CATALOG_URL
+                    settings.catalogUrlOverride = ""
+                }) { Text(stringResource(R.string.reset)) }
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            val clearedText = stringResource(R.string.history_cleared)
+            OutlinedButton(onClick = { container.userData.clearHistory(); toast(clearedText) }) {
+                Text(stringResource(R.string.settings_clear_history))
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Section(stringResource(R.string.settings_about))
+            Text(stringResource(R.string.about_body), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}

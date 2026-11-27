@@ -1,0 +1,88 @@
+# Channels the catalog is built from.
+#
+# Each entry needs ONE of:
+#   id:       the channel id (starts with UC...)          <- most reliable
+#   handle:   the @handle shown on the channel page
+#   username: a legacy youtube.com/user/<name> name
+#
+# countries: ISO codes used for the "Country" category when TMDB has no data
+#            (SY = Syria, EG = Egypt, JO = Jordan, LB = Lebanon ...)
+# mode:      playlists (default) – every playlist that looks like a series
+#            uploads              – group all uploads by the series name in the title
+#            both                 – do both (costs a little more quota)
+# enabled:   set to false to skip a channel without deleting it
+#
+# The daily job writes REPORT.md on the `catalog` branch listing channels that
+# could not be resolved and how many series each one produced, so this list can
+# be tuned over time. Prefer official broadcaster / production company channels.
+
+channels:
+  # ---------------------------------------------------------------- Syria
+  - name: Kaband Media
+    id: UChRKhwNy90n-UMGrJGny3Fg
+    countries: [SY]
+    mode: both
+
+  - name: Drama Syria
+    id: UCCT9Zgk6Ig1tdJ0JlpzV5hg
+    countries: [SY]
+    mode: playlists
+
+  - name: Syrian Series 4K
+    id: UCvRW7MsiX9BMOGXF1PXT0bg
+    countries: [SY]
+    mode: playlists
+
+  - name: Golden Line
+    handle: "@GoldenLineTV"          # unverified handle
+    countries: [SY]
+    mode: both
+
+  - name: Sama Art Production
+    handle: "@SamaArtProduction"     # unverified handle
+    countries: [SY]
+
+  - name: Syrian Art Production International (SAPI)
+    handle: "@SAPI"                  # unverified handle
+    countries: [SY]
+
+  # ---------------------------------------------------------------- Egypt
+  - name: Al Nahar Drama
+    id: UCVljfgnv629CtChzdI7JUFw
+    countries: [EG]
+    mode: both
+
+  - name: Maspero Zaman
+    handle: "@MasperoZaman"          # unverified handle
+    countries: [EG]
+
+  - name: Rotana Drama
+    handle: "@RotanaDrama"           # unverified handle
+    countries: [EG]
+
+  - name: CBC Drama
+    handle: "@CBCDrama"              # unverified handle
+    countries: [EG]
+
+  - name: ON Drama
+    handle: "@ONDrama"               # unverified handle
+    countries: [EG]
+
+  - name: Sono Cairo / Sout El Kahera
+    handle: "@SonoCairo"             # unverified handle
+    countries: [EG]
+
+  # ---------------------------------------------------------------- Jordan
+  - name: Jordan TV Drama
+    id: UCjEcHa5MizCUjoZrn8NmX0w
+    countries: [JO]
+    mode: both
+
+  - name: Roya Drama
+    username: royadrama
+    countries: [JO]
+    mode: both
+
+  - name: Arab Telemedia (ع-Series)
+    handle: "@ArabTelemedia"         # unverified handle
+    countries: [JO]

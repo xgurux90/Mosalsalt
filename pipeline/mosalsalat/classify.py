@@ -1,0 +1,117 @@
+"""Genre, Ramadan-season and status classification."""
+from __future__ import annotations
+
+import datetime as dt
+import functools
+import re
+
+from .arabic import normalize
+
+# TMDB TV genre id -> our genre key
+TMDB_GENRES = {
+    10759: "action", 16: "animation", 35: "comedy", 80: "crime", 99: "documentary",
+    18: "drama", 10751: "family", 10762: "kids", 9648: "mystery", 10764: "reality",
+    10765: "fantasy", 10766: "soap", 10768: "war",
+}
+
+# keyword (normalized Arabic / lower Latin) -> genre key
+_KEYWORDS: list[tuple[str, str]] = [
+    (r"كوميدي|كوميديا|ساخر|comedy|sitcom", "comedy"),
+    (r"تاريخي|تاريخيه|ملحمه|historical", "history"),
+    (r"بدوي|بدويه|البيئه البدويه|bedouin", "bedouin"),
+    (r"البيئه الشاميه|شامي|شاميه|الحاره الشاميه", "shami"),
+    (r"رومانسي|رومانسيه|رومانس|قصه حب|romance|romantic", "romance"),
+    (r"بوليسي|جريمه|جرائم|تشويق|غموض|crime|thriller", "crime"),
+    (r"اكشن|حركه|action", "action"),
+    (r"رعب|horror", "horror"),
+    (r"ديني|دينيه|سيره نبويه|religious", "religious"),
+    (r"اطفال|كرتون|kids|cartoon", "kids"),
+    (r"اجتماعي|اجتماعيه|عائلي|عائليه|social", "social"),
+    (r"صعيدي|الصعيد", "saidi"),
+    (r"سياسي|سياسيه|political", "political"),
+]
+_KEYWORD_RES = [(re.compile(p), g) for p, g in _KEYWORDS]
+
+
+def keyword_genres(*texts: str) -> set[str]:
+    blob = " ".join(normalize(t) for t in texts if t)
+    return {g for rx, g in _KEYWORD_RES if rx.search(blob)}
+
+
+def merge_genres(tmdb_genre_ids: list[int], *texts: str) -> list[str]:
+    genres = [TMDB_GENRES[g] for g in tmdb_genre_ids if g in TMDB_GENRES]
+    for g in sorted(keyword_genres(*texts)):
+        if g not in genres:
+            genres.append(g)
+    if not genres:
+        genres = ["drama"]
+    # "soap" is TMDB noise for most Arabic dramas.
+    if "soap" in genres and len(genres) > 1:
+        genres.remove("soap")
+    if "soap" in genres:
+        genres = ["drama" if g == "soap" else g for g in genres]
+    return genres
+
+
+@functools.lru_cache(maxsize=1)
+def ramadan_windows() -> list[tuple[int, dt.date, dt.date]]:
+    """(gregorian_year, first_day, last_day) for every Ramadan 1970-2040."""
+    from hijridate import Hijri  # imported lazily: optional dependency for tests
+
+    out = []
+    for hy in range(1390, 1463):
+        start = Hijri(hy, 9, 1).to_gregorian()
+        end = Hijri(hy, 10, 1).to_gregorian() - dt.timedelta(days=1)
+        out.append((start.year, dt.date(start.year, start.month, start.day),
+                    dt.date(end.year, end.month, end.day)))
+    return out
+
+
+def ramadan_season_for(day: dt.date | None, slack_days: int = 4) -> int | None:
+    """Gregorian year of the Ramadan season that ``day`` falls in, if any."""
+    if day is None:
+        return None
+    for year, start, end in ramadan_windows():
+        if start - dt.timedelta(days=slack_days) <= day <= end:
+            return year
+    return None
+
+
+_RAMADAN_TITLE = re.compile(r"رمضان\s*(\d{4})")
+
+
+def ramadan_from_text(*texts: str) -> int | None:
+    for t in texts:
+        m = _RAMADAN_TITLE.search(normalize(t or ""))
+        if m:
+            y = int(m.group(1))
+            if 1970 <= y <= 2100:
+                return y
+    return None
+
+
+def detect_ramadan(first_air: dt.date | None, first_upload: dt.date | None,
+                   upload_span_days: int | None, episode_count: int, *texts: str) -> int | None:
+    y = ramadan_from_text(*texts)
+    if y:
+        return y
+    y = ramadan_season_for(first_air)
+    if y:
+        return y
+    # Uploaded daily during Ramadan as it aired.
+    if (first_upload and upload_span_days is not None and episode_count >= 10
+            and upload_span_days <= 40):
+        return ramadan_season_for(first_upload)
+    return None
+
+
+def detect_status(tmdb_status: str | None, numbers: list[int], tmdb_episode_count: int | None,
+                  last_upload: dt.date | None, today: dt.date) -> str:
+    if tmdb_status in ("Ended", "Canceled"):
+        if not tmdb_episode_count or len(numbers) >= tmdb_episode_count:
+            return "complete"
+    if tmdb_episode_count and numbers and max(numbers) >= tmdb_episode_count:
+        return "complete"
+    if last_upload and (today - last_upload).days <= 21:
+        return "ongoing"
+    return "complete"

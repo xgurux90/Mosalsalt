@@ -1,0 +1,93 @@
+import datetime as dt
+
+from mosalsalat.build import Fetcher, assemble, extract_starring
+from mosalsalat.classify import ramadan_season_for, merge_genres
+
+T0 = int(dt.datetime(2024, 3, 11, tzinfo=dt.timezone.utc).timestamp())  # 1 Ramadan 1445
+DAY = 86400
+
+
+class FakeYT:
+    """Stands in for the YouTube client with a tiny channel."""
+
+    used = 0
+
+    def channel_by(self, **kw):
+        return {"id": "UC1", "snippet": {"title": "Drama SY", "thumbnails": {}},
+                "contentDetails": {"relatedPlaylists": {"uploads": "UU1"}}, "statistics": {"videoCount": "40"}}
+
+    def channel_playlists(self, cid):
+        yield {"id": "PL1", "snippet": {"title": "مسلسل الندم كامل HD", "description": "دراما اجتماعية"},
+               "contentDetails": {"itemCount": 12}}
+        yield {"id": "PL2", "snippet": {"title": "برومو المسلسلات", "description": ""},
+               "contentDetails": {"itemCount": 9}}
+
+    def playlist_items(self, pid, stop_at=None):
+        if pid == "PL1":
+            # deliberately out of order + a promo
+            order = [3, 1, 2, 5, 4] + list(range(6, 13))
+            items = [self._it(f"v{n}", f"مسلسل الندم الحلقة {n}", pos, T0 + n * DAY)
+                     for pos, n in enumerate(order)]
+            items.append(self._it("promo", "برومو مسلسل الندم", 9, T0))
+            items[1]["snippet"]["description"] = "بطولة: سلوم حداد، باسم ياخور، دانا مارديني"
+            return items
+        # uploads: series without playlist
+        return [self._it(f"u{n}", f"مسلسل ضيعة ضايعة ج2 ح{n}", n, T0 - 400 * DAY + n * DAY) for n in range(1, 5)]
+
+    def videos(self, ids):
+        for v in ids:
+            yield {"id": v, "contentDetails": {"duration": "PT2M" if v == "promo" else "PT45M10S"},
+                   "status": {"embeddable": v != "v5"}, "snippet": {"publishedAt": None}}
+
+    @staticmethod
+    def _it(vid, title, pos, ts):
+        return {"snippet": {"title": title, "position": pos, "description": "",
+                            "publishedAt": dt.datetime.fromtimestamp(ts, dt.timezone.utc).isoformat()},
+                "contentDetails": {"videoId": vid}, "status": {"privacyStatus": "public"}}
+
+
+def test_end_to_end_catalog():
+    state: dict = {}
+    f = Fetcher(FakeYT(), state)
+    cfg = {"name": "Drama SY", "handle": "@x", "countries": ["SY"], "mode": "both"}
+    ch = f.resolve_channel(cfg)
+    f.refresh_channel(ch, "both")
+    f.fetch_video_details()
+    today = dt.date(2024, 6, 1)
+    cat = assemble(state, {"UC1": cfg}, None, today, [])
+
+    by_title = {s["title"]: s for s in cat["series"]}
+    assert set(by_title) == {"الندم", "ضيعة ضايعة"}
+
+    nadam = by_title["الندم"]
+    eps = nadam["seasons"][0]["episodes"]
+    assert [e["n"] for e in eps] == list(range(1, 13))
+    assert [e["v"] for e in eps][:5] == ["v1", "v2", "v3", "v4", "v5"]
+    assert eps[4].get("x") == 1          # not embeddable
+    assert nadam["seasons"][0]["playlistId"] == "PL1"
+    assert nadam["countries"] == ["SY"]
+    assert "social" in nadam["genres"]
+    assert nadam["ramadan"] == 2024
+    assert nadam["cast"] == ["سلوم حداد", "باسم ياخور", "دانا مارديني"]
+    assert nadam["status"] == "complete"
+
+    day3 = by_title["ضيعة ضايعة"]
+    assert day3["seasons"][0]["n"] == 2
+    assert day3["seasons"][0]["playlistId"] is None
+    assert [e["n"] for e in day3["seasons"][0]["episodes"]] == [1, 2, 3, 4]
+
+
+def test_ramadan_windows():
+    assert ramadan_season_for(dt.date(2025, 3, 10)) == 2025
+    assert ramadan_season_for(dt.date(2025, 7, 10)) is None
+    assert ramadan_season_for(dt.date(1999, 12, 20)) == 1999
+
+
+def test_merge_genres():
+    assert merge_genres([35, 10766], "مسلسل كوميدي") == ["comedy"]
+    assert merge_genres([], "") == ["drama"]
+    assert "bedouin" in merge_genres([18], "مسلسل بدوي")
+
+
+def test_extract_starring():
+    assert extract_starring("قصة..\nبطولة : عادل إمام - يسرا و محمود حميدة") == ["عادل إمام", "يسرا", "محمود حميدة"]

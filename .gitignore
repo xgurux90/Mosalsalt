@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+pipeline/out/
+
+# Gradle / Android
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+captures/
+.cxx/
+.externalNativeBuild/
+
+# Catalog snapshot is copied in by CI at build time
+app/src/main/assets/catalog.json

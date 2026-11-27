@@ -1,0 +1,49 @@
+package app.mosalsalat.data
+
+import android.content.Context
+import androidx.core.content.edit
+import app.mosalsalat.BuildConfig
+
+/** Small key/value preferences. */
+class Settings(context: Context) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    var catalogUrlOverride: String
+        get() = prefs.getString("catalog_url", "") ?: ""
+        set(v) = prefs.edit { putString("catalog_url", v.trim()) }
+
+    val catalogUrl: String
+        get() = catalogUrlOverride.ifBlank { BuildConfig.CATALOG_URL }
+
+    var githubToken: String
+        get() = prefs.getString("github_token", "") ?: ""
+        set(v) = prefs.edit { putString("github_token", v.trim()) }
+
+    var catalogEtag: String?
+        get() = prefs.getString("catalog_etag", null)
+        set(v) = prefs.edit { putString("catalog_etag", v) }
+
+    var catalogFetchedAt: Long
+        get() = prefs.getLong("catalog_fetched_at", 0)
+        set(v) = prefs.edit { putLong("catalog_fetched_at", v) }
+
+    var autoplayNext: Boolean
+        get() = prefs.getBoolean("autoplay_next", true)
+        set(v) = prefs.edit { putBoolean("autoplay_next", v) }
+
+    var notifyNewEpisodes: Boolean
+        get() = prefs.getBoolean("notify_new", true)
+        set(v) = prefs.edit { putBoolean("notify_new", v) }
+
+    var showTvHint: Boolean
+        get() = prefs.getBoolean("show_tv_hint", true)
+        set(v) = prefs.edit { putBoolean("show_tv_hint", v) }
+
+    var localeInitialized: Boolean
+        get() = prefs.getBoolean("locale_init", false)
+        set(v) = prefs.edit { putBoolean("locale_init", v) }
+
+    var askedNotificationPermission: Boolean
+        get() = prefs.getBoolean("asked_notif", false)
+        set(v) = prefs.edit { putBoolean("asked_notif", v) }
+}

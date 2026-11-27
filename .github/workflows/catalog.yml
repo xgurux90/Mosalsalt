@@ -1,0 +1,82 @@
+name: Catalog
+
+on:
+  schedule:
+    - cron: "23 2 * * *"   # every day at 02:23 UTC
+  workflow_dispatch:
+  push:
+    paths:
+      - "pipeline/**"
+      - ".github/workflows/catalog.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalog
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+
+      - run: pip install -r pipeline/requirements.txt
+
+      - name: Unit tests
+        working-directory: pipeline
+        run: python -m pytest -q tests
+
+      - name: Check for the YouTube API key
+        id: keys
+        env:
+          YT: ${{ secrets.YOUTUBE_API_KEY }}
+        run: |
+          if [ -z "$YT" ]; then
+            echo "::warning::The YOUTUBE_API_KEY repository secret is not set, so the catalog was not built. See README.md."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore the previous run's cache
+        if: steps.keys.outputs.ok == 'true'
+        run: |
+          mkdir -p out
+          if git fetch --depth=1 origin catalog 2>/dev/null; then
+            git show FETCH_HEAD:state.json > out/state.json 2>/dev/null || rm -f out/state.json
+          fi
+
+      - name: Build the catalog
+        if: steps.keys.outputs.ok == 'true'
+        working-directory: pipeline
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: python -m mosalsalat.build --channels channels.yaml --state ../out/state.json --out ../out
+
+      - name: Publish to the catalog branch
+        if: steps.keys.outputs.ok == 'true'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          cp ../pipeline/channels.yaml .
+          git init -q -b catalog
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Catalog $(date -u +%F)"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" catalog
+
+      - name: Report
+        if: steps.keys.outputs.ok == 'true'
+        run: cat out/REPORT.md >> "$GITHUB_STEP_SUMMARY"

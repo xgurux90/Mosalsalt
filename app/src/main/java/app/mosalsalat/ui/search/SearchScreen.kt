@@ -1,0 +1,178 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
+package app.mosalsalat.ui.search
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mosalsalat.LocalContainer
+import app.mosalsalat.R
+import app.mosalsalat.core.Filter
+import app.mosalsalat.ui.Nav
+import app.mosalsalat.ui.components.EmptyState
+import app.mosalsalat.ui.components.FilterBar
+import app.mosalsalat.ui.components.SectionHeader
+import app.mosalsalat.ui.components.SeriesListItem
+import app.mosalsalat.ui.genreLabel
+import kotlinx.coroutines.delay
+
+@Composable
+fun SearchScreen(nav: Nav) {
+    val container = LocalContainer.current
+    val state by container.catalog.state.collectAsStateWithLifecycle()
+    val user by container.userData.data.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
+    var debounced by remember { mutableStateOf(query) }
+    var filter by remember { mutableStateOf(Filter()) }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(query) {
+        delay(200)
+        debounced = query
+    }
+    LaunchedEffect(Unit) { if (query.isEmpty()) runCatching { focus.requestFocus() } }
+
+    Scaffold { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .focusRequester(focus),
+                placeholder = { Text(stringResource(R.string.search_hint)) },
+                leadingIcon = { Icon(Icons.Filled.Search, null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, null) }
+                    }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    container.userData.addRecentSearch(query)
+                    keyboard?.hide()
+                }),
+            )
+            val index = state.index
+            if (index != null) {
+            FilterBar(index, filter, { filter = it }, showSort = false, modifier = Modifier.padding(bottom = 4.dp))
+
+            val result = remember(index, debounced, filter) { index.search.search(debounced, filter) }
+            if (debounced.isBlank()) {
+                LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                    item {
+                        Text(
+                            stringResource(R.string.search_tip),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                    if (user.recentSearches.isNotEmpty()) {
+                        item {
+                            SectionHeader(stringResource(R.string.search_recent))
+                        }
+                        items(user.recentSearches) { q ->
+                            TextButton(onClick = { query = q }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                Icon(Icons.Filled.History, null, Modifier.size(18.dp))
+                                Text("  $q")
+                            }
+                        }
+                    }
+                    item {
+                        SectionHeader(stringResource(R.string.row_genres))
+                        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            index.genres.forEach { g ->
+                                SuggestionChip(onClick = { nav.browse(Filter(genres = setOf(g.value))) },
+                                    label = { Text(genreLabel(g.value)) })
+                            }
+                        }
+                    }
+                }
+            } else if (result.series.isEmpty() && result.people.isEmpty()) {
+                EmptyState(stringResource(R.string.search_no_results), stringResource(R.string.search_tip))
+            } else {
+                LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                    if (result.people.isNotEmpty()) {
+                        item {
+                            SectionHeader(stringResource(R.string.search_people))
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(result.people) { p ->
+                                    AssistChip(
+                                        onClick = {
+                                            container.userData.addRecentSearch(query)
+                                            nav.browse(Filter(person = p.name))
+                                        },
+                                        label = { Text("${p.name} (${p.seriesCount})") },
+                                        leadingIcon = { Icon(Icons.Filled.Person, null, Modifier.size(18.dp)) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        SectionHeader(stringResource(R.string.results_count, result.series.size))
+                    }
+                    items(result.series, key = { it.series.id }) { hit ->
+                        SeriesListItem(
+                            hit.series,
+                            onClick = {
+                                container.userData.addRecentSearch(query)
+                                nav.openSeries(hit.series.id)
+                            },
+                            subtitle = hit.matchedPerson?.let { stringResource(R.string.search_matched_person, it) },
+                        )
+                    }
+                }
+            }
+            }
+        }
+    }
+}

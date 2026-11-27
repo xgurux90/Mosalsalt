@@ -1,0 +1,114 @@
+package app.mosalsalat.data
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import app.mosalsalat.MainActivity
+import app.mosalsalat.MosalsalatApp
+import app.mosalsalat.R
+import app.mosalsalat.core.Series
+import java.util.concurrent.TimeUnit
+
+/** Refreshes the catalog in the background and notifies about new episodes in My List. */
+class CatalogRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result {
+        val container = (applicationContext as MosalsalatApp).container
+        container.catalog.refresh()
+        val index = container.catalog.state.value.index ?: return Result.success()
+        if (!container.settings.notifyNewEpisodes) return Result.success()
+
+        val data = container.userData.data.value
+        val updates = data.myList.keys.mapNotNull { id ->
+            val series = index.byId[id] ?: return@mapNotNull null
+            val known = data.notifiedCounts[id] ?: series.episodeCount
+            if (series.episodeCount > known) series to (series.episodeCount - known) else null
+        }
+        if (updates.isNotEmpty()) {
+            Notifications.showNewEpisodes(applicationContext, updates)
+            container.userData.update { d ->
+                d.copy(notifiedCounts = d.notifiedCounts + updates.associate { (s, _) -> s.id to s.episodeCount })
+            }
+            container.userData.flush()
+        }
+        return Result.success()
+    }
+
+    companion object {
+        private const val WORK_NAME = "catalog-refresh"
+
+        fun schedule(context: Context) {
+            val request = PeriodicWorkRequestBuilder<CatalogRefreshWorker>(8, TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+        }
+    }
+}
+
+object Notifications {
+    const val CHANNEL_ID = "new_episodes"
+    private const val NOTIFICATION_ID = 1001
+
+    fun createChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID, context.getString(R.string.notif_channel), NotificationManager.IMPORTANCE_DEFAULT,
+            )
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    fun canNotify(context: Context): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+
+    fun showNewEpisodes(context: Context, updates: List<Pair<Series, Int>>) {
+        if (!canNotify(context)) return
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (updates.size == 1) putExtra(MainActivity.EXTRA_SERIES_ID, updates[0].first.id)
+            else putExtra(MainActivity.EXTRA_OPEN_MY_LIST, true)
+        }
+        val pending = PendingIntent.getActivity(
+            context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val body = if (updates.size == 1) {
+            context.getString(R.string.notif_body_one, updates[0].first.title, updates[0].second)
+        } else {
+            context.getString(R.string.notif_body_many, updates.size)
+        }
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.notif_title))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(
+                if (updates.size == 1) body
+                else updates.joinToString("\n") { (s, n) -> context.getString(R.string.notif_body_one, s.title, n) },
+            ))
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+        }
+    }
+}

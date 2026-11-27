@@ -1,0 +1,86 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package app.mosalsalat.ui.browse
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mosalsalat.LocalContainer
+import app.mosalsalat.R
+import app.mosalsalat.core.Filter
+import app.mosalsalat.ui.Nav
+import app.mosalsalat.ui.components.FilterBar
+import app.mosalsalat.ui.components.PosterCard
+
+@Composable
+fun BrowseScreen(nav: Nav, initial: Filter) {
+    val container = LocalContainer.current
+    val state by container.catalog.state.collectAsStateWithLifecycle()
+    var filter by remember(initial) { mutableStateOf(initial) }
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(filter) { gridState.scrollToItem(0) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(title = {
+                Column {
+                    Text(stringResource(R.string.nav_browse))
+                    state.index?.let { idx ->
+                        val count = remember(idx, filter) { idx.browse(filter).size }
+                        Text(
+                            stringResource(R.string.results_count, count),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            })
+        },
+    ) { padding ->
+        val index = state.index
+        if (index == null) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else {
+            val results = remember(index, filter) { index.browse(filter) }
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                FilterBar(index, filter, { filter = it }, modifier = Modifier.padding(bottom = 8.dp))
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Adaptive(minSize = 108.dp),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(results, key = { it.id }) { s ->
+                        PosterCard(s, onClick = { nav.openSeries(s.id) }, width = null)
+                    }
+                }
+            }
+        }
+    }
+}

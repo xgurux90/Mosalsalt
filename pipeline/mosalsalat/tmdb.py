@@ -1,0 +1,120 @@
+"""TMDB lookups: posters, overview, genres, cast."""
+from __future__ import annotations
+
+import logging
+import time
+
+import requests
+
+from .arabic import has_arabic, normalize
+
+log = logging.getLogger(__name__)
+API = "https://api.themoviedb.org/3/"
+IMG = "https://image.tmdb.org/t/p/"
+
+ARAB_COUNTRIES = {"SY", "EG", "JO", "LB", "PS", "IQ", "SA", "KW", "AE", "QA", "BH", "OM", "YE",
+                  "MA", "DZ", "TN", "LY", "SD"}
+
+
+class Tmdb:
+    def __init__(self, key: str, session: requests.Session | None = None):
+        self.http = session or requests.Session()
+        self.params: dict = {}
+        self.headers: dict = {}
+        # v4 read tokens are long JWTs; v3 keys are 32 hex chars.
+        if len(key) > 40:
+            self.headers["Authorization"] = f"Bearer {key}"
+        else:
+            self.params["api_key"] = key
+        self.calls = 0
+
+    def _get(self, path: str, **params) -> dict | None:
+        params.update(self.params)
+        for attempt in range(4):
+            self.calls += 1
+            r = self.http.get(API + path, params=params, headers=self.headers, timeout=30)
+            if r.status_code == 200:
+                return r.json()
+            if r.status_code == 429 or r.status_code >= 500:
+                time.sleep(1 + 2 ** attempt)
+                continue
+            if r.status_code != 404:
+                log.warning("TMDB %s -> %s %s", path, r.status_code, r.text[:200])
+            return None
+        return None
+
+    def find_series(self, title: str, countries: list[str], year_hint: int | None) -> dict | None:
+        data = self._get("search/tv", query=title, language="ar", include_adult="false")
+        if not data:
+            return None
+        want = normalize(title).replace(" ", "")
+        best, best_score = None, 0.0
+        for r in data.get("results", [])[:10]:
+            if r.get("original_language") != "ar":
+                continue
+            names = {normalize(r.get("name", "")).replace(" ", ""),
+                     normalize(r.get("original_name", "")).replace(" ", "")}
+            if want in names:
+                score = 1.0
+            elif any(want and n and (want in n or n in want) for n in names):
+                score = 0.6
+            else:
+                continue
+            origin = set(r.get("origin_country") or [])
+            if countries and origin & set(countries):
+                score += 0.3
+            elif origin and not origin & ARAB_COUNTRIES:
+                score -= 0.5
+            year = (r.get("first_air_date") or "")[:4]
+            if year_hint and year.isdigit() and abs(int(year) - year_hint) <= 1:
+                score += 0.2
+            if score > best_score:
+                best, best_score = r, score
+        if not best or best_score < 0.8:
+            return None
+        return self.details(best["id"])
+
+    def details(self, tv_id: int) -> dict | None:
+        d = self._get(f"tv/{tv_id}", language="ar", append_to_response="aggregate_credits,translations")
+        if not d:
+            return None
+        en_name = None
+        for tr in (d.get("translations") or {}).get("translations", []):
+            if tr.get("iso_639_1") == "en":
+                en_name = (tr.get("data") or {}).get("name") or None
+        overview = d.get("overview") or ""
+        if not overview:
+            for tr in (d.get("translations") or {}).get("translations", []):
+                if tr.get("iso_639_1") == "en":
+                    overview = (tr.get("data") or {}).get("overview") or ""
+        credits = d.get("aggregate_credits") or {}
+        cast = []
+        for c in sorted(credits.get("cast", []), key=lambda c: c.get("order", 999))[:15]:
+            name = c.get("original_name") if has_arabic(c.get("original_name", "")) else c.get("name")
+            if name:
+                cast.append(name)
+        directors = []
+        for c in credits.get("crew", []):
+            jobs = {j.get("job") for j in c.get("jobs", [])}
+            if "Director" in jobs:
+                name = c.get("original_name") if has_arabic(c.get("original_name", "")) else c.get("name")
+                if name and name not in directors:
+                    directors.append(name)
+        if not en_name and not has_arabic(d.get("original_name", "")):
+            en_name = d.get("original_name")
+        return {
+            "tmdbId": d["id"],
+            "name": d.get("name"),
+            "nameEn": en_name,
+            "overview": overview,
+            "poster": IMG + "w342" + d["poster_path"] if d.get("poster_path") else None,
+            "backdrop": IMG + "w780" + d["backdrop_path"] if d.get("backdrop_path") else None,
+            "firstAirDate": d.get("first_air_date") or None,
+            "genreIds": [g["id"] for g in d.get("genres", [])],
+            "countries": d.get("origin_country") or [],
+            "rating": round(d.get("vote_average") or 0, 1) or None,
+            "status": d.get("status"),
+            "episodeCount": d.get("number_of_episodes"),
+            "cast": cast,
+            "directors": directors[:3],
+        }
