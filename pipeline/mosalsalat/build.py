@@ -98,6 +98,9 @@ class Fetcher:
         state.setdefault("channelCheckedAt", {})
         self.report: list[str] = []
 
+    def resolve_cached(self, cfg: dict) -> dict | None:
+        return self.state["channels"].get(cfg.get("id") or cfg.get("handle") or cfg.get("username"))
+
     def resolve_channel(self, cfg: dict) -> dict | None:
         key = cfg.get("id") or cfg.get("handle") or cfg.get("username")
         cached = self.state["channels"].get(key)
@@ -162,6 +165,8 @@ class Fetcher:
     def refresh_extra_playlists(self, wanted: dict[str, dict]) -> None:
         """Hand-picked and discovered playlists: re-fetch the ones whose size changed
         (1 unit per 50 playlists to check)."""
+        if not wanted:
+            return
         for pl in self.yt.playlists_by_id(sorted(wanted)):
             pid = pl["id"]
             old = self.state["playlists"].get(pid)
@@ -490,6 +495,55 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
 
 
 # ---------------------------------------------------------------------------
+def fetch_all(fetcher: Fetcher, discovery: Discovery, entries: list[dict], playlists_cfg: list[dict],
+              today: dt.date) -> tuple[dict[str, dict], list, bool, int]:
+    """Spend today's quota on discovery and refreshing. Running out of quota at any
+    point must never drop known channels from the catalog, so channels already
+    resolved earlier are always included (that needs no API call)."""
+    quota_hit = False
+    queued = 0
+    if discovery.enabled:
+        try:
+            queued = discovery.search(today)
+        except QuotaExhausted as exc:
+            quota_hit = True
+            log.warning("quota reached during discovery: %s", exc)
+
+    entries = entries + [c for cid, c in discovery.promoted_channels().items()
+                         if cid not in {e.get("id") for e in entries}]
+    channel_cfg: dict[str, dict] = {}
+    resolved = []
+    for c in entries:
+        ch = fetcher.resolve_cached(c)
+        if ch is None and not quota_hit:
+            try:
+                ch = fetcher.resolve_channel(c)
+            except QuotaExhausted as exc:
+                quota_hit = True
+                log.warning("quota reached while resolving channels: %s", exc)
+        if ch and ch["id"] not in channel_cfg:
+            channel_cfg[ch["id"]] = c
+            resolved.append((ch, c))
+
+    if not quota_hit:
+        try:
+            # least recently refreshed first, so an exhausted budget rotates fairly
+            for ch, c in sorted(resolved, key=lambda p: fetcher.state["channelCheckedAt"].get(p[0]["id"], "")):
+                if fetcher.state["channelCheckedAt"].get(ch["id"]) == today.isoformat():
+                    continue
+                log.info("refreshing %s (%s)", ch["title"], ch["id"])
+                fetcher.refresh_channel(ch, c.get("mode", "playlists"))
+            extra = {p["id"]: {"origin": "config", "countries": p.get("countries", [])}
+                     for p in playlists_cfg if p.get("id")}
+            extra.update({k: v for k, v in discovery.discovered_playlists().items() if k not in extra})
+            fetcher.refresh_extra_playlists(extra)
+            fetcher.fetch_video_details()
+        except QuotaExhausted as exc:
+            quota_hit = True
+            log.warning("quota budget reached: %s", exc)
+    return channel_cfg, resolved, quota_hit, queued
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--channels", default="channels.yaml")
@@ -515,39 +569,12 @@ def main(argv: list[str] | None = None) -> int:
     fetcher = Fetcher(yt, state)
     today = _today()
 
-    channel_cfg: dict[str, dict] = {}
     entries = [c for c in cfg.get("channels") or [] if c.get("enabled", True)]
     blocked_channels = set(cfg.get("blocked_channels") or [])
     blocked_playlists = set(cfg.get("blocked_playlists") or [])
     discovery = Discovery(fetcher, cfg.get("discovery") or {}, blocked_channels, blocked_playlists)
-    resolved = []
-    quota_hit = False
-    queued = 0
-    try:
-        if discovery.enabled:
-            queued = discovery.search(today)
-        entries += [c for cid, c in discovery.promoted_channels().items()
-                    if cid not in {e.get("id") for e in entries}]
-        for c in entries:
-            ch = fetcher.resolve_channel(c)
-            if ch:
-                channel_cfg[ch["id"]] = c
-                resolved.append((ch, c))
-        # least recently refreshed first, so an exhausted budget rotates fairly
-        resolved.sort(key=lambda p: state["channelCheckedAt"].get(p[0]["id"], ""))
-        for ch, c in resolved:
-            if state["channelCheckedAt"].get(ch["id"]) == today.isoformat():
-                continue
-            log.info("refreshing %s (%s)", ch["title"], ch["id"])
-            fetcher.refresh_channel(ch, c.get("mode", "playlists"))
-        extra = {p["id"]: {"origin": "config", "countries": p.get("countries", [])}
-                 for p in cfg.get("playlists") or [] if p.get("id")}
-        extra.update({k: v for k, v in discovery.discovered_playlists().items() if k not in extra})
-        fetcher.refresh_extra_playlists(extra)
-        fetcher.fetch_video_details()
-    except QuotaExhausted as exc:
-        quota_hit = True
-        log.warning("quota budget reached: %s", exc)
+    channel_cfg, resolved, quota_hit, queued = fetch_all(fetcher, discovery, entries,
+                                                         cfg.get("playlists") or [], today)
 
     accepted: list[str] = []
     if not quota_hit:  # needs video durations to judge, otherwise try again next run

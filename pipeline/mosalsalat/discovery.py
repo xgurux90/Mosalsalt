@@ -13,6 +13,7 @@ import datetime as dt
 import logging
 
 from .parsing import looks_like_clip
+from .youtube import RateLimited
 
 log = logging.getLogger(__name__)
 
@@ -74,7 +75,12 @@ class Discovery:
             token = tokens.get(q["q"])
             if token == END:
                 continue
-            data = self.yt.search_playlists(q["q"], token)
+            try:
+                data = self.yt.search_playlists(q["q"], token)
+            except RateLimited:
+                log.info("discovery: daily search limit reached")
+                i -= 1  # retry this query next run
+                break
             done += 1
             tokens[q["q"]] = data.get("nextPageToken") or END
             for item in data.get("items", []):
