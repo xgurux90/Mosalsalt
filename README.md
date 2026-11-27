@@ -9,6 +9,7 @@ them with YouTube's official player. Everything runs on free services.
 | | |
 |---|---|
 | **Catalog** | Built every day from a curated list of official channels ([`pipeline/channels.yaml`](pipeline/channels.yaml)). Each playlist (or a channel's uploads) becomes a series. Episode numbers are read from titles such as "الحلقة 12", "الحلقة الثانية عشر", "ح 12" and "Episode 12", so episodes appear in the right order even when the playlist is out of order. Promos and clips are skipped. |
+| **Auto-discovery** | Each day the job also runs about 25 YouTube searches (such as "مسلسل سوري كامل", "مسلسل صعيدي كامل" or "مسلسل بدوي أردني") and moves further through the results on each run. Every playlist it finds is checked, and only real series are kept: numbered, full-length episodes, no clips or promos. A channel with 3 or more real series is then scanned completely. |
 | **Details** | Posters, story, cast, directors, year and rating come from TMDB. Cast is also read from "بطولة: …" lines in video descriptions. |
 | **Categories** | Country (Syria / Egypt / Jordan first), genre (social, comedy, Levantine period/شامي, Bedouin, historical, crime …), **Ramadan season** (Ramadan 2024, 2025 …), era/decade, channel, actor/director, airing vs. complete. Sort by recently updated, newest, oldest, rating, A–Z or most episodes. |
 | **Search** | Arabic-aware: ignores diacritics and أ/إ/آ/ا, ة/ه, ى/ي differences, tolerates typos, and understands English letters and Arabizi (`bab al hara`, `day3a day3a`). Searches titles, actors, directors and channels, and can be combined with the filters above. |
@@ -55,11 +56,18 @@ The app downloads `catalog.json` from the `catalog` branch. If this repository i
 
 Each APK also contains a copy of the catalog from the time it was built, so the app works even before this step.
 
-## Adding or removing channels
-Edit [`pipeline/channels.yaml`](pipeline/channels.yaml). Each entry takes an `id` (UC…), a `handle` (@name)
-or a legacy `username`, plus the `countries` to use when TMDB has no data. Entries marked
-`# unverified handle` are best guesses. The daily report shows whether each one resolved.
-Prefer official broadcaster or production-company channels.
+## Adding, removing and hiding series
+Everything is in [`pipeline/channels.yaml`](pipeline/channels.yaml):
+
+* `channels`: channels to scan completely. Each entry takes an `id` (UC…), a `handle` (@name) or a legacy
+  `username`, plus the `countries` to use when TMDB has no data. Entries marked `# unverified handle` are
+  best guesses; the daily report shows whether each one resolved.
+* `playlists`: individual series playlists.
+* `discovery`: the search phrases used to find new series automatically, and how many searches to run per day.
+* `blocked_channels` / `blocked_playlists`: hide anything you don't want. Discovery can also pick up
+  unofficial re-uploads, and the report lists every channel it found, so these lists are how you remove one.
+
+When the same series appears in several places, the app prefers the copy from your own channel list, and then the one with the most episodes.
 
 ## Project layout
 

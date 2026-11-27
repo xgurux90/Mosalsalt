@@ -1,0 +1,83 @@
+import datetime as dt
+
+from mosalsalat.build import Fetcher, assemble, season_candidates_from_playlist
+from mosalsalat.discovery import Discovery
+
+T0 = int(dt.datetime(2023, 7, 1, tzinfo=dt.timezone.utc).timestamp())
+
+
+def _iso(ts):
+    return dt.datetime.fromtimestamp(ts, dt.timezone.utc).isoformat()
+
+
+class FakeYT:
+    used = 0
+
+    # playlist id -> (channelId, channelTitle, playlist title, [(video id, title, duration)])
+    PLAYLISTS = {
+        **{f"PLs{i}": ("UCa", "قناة دراما", f"مسلسل {name} كامل",
+                       [(f"s{i}v{n}", f"مسلسل {name} الحلقة {n}", "PT40M") for n in range(1, 8)])
+           for i, name in enumerate(["الخربة", "الندم", "الهيبة"])},
+        "PLclips": ("UCb", "مقاطع", "أجمل لقطات", [(f"c{n}", f"لقطة {n}", "PT3M") for n in range(1, 8)]),
+        "PLblocked": ("UCbad", "قرصنة", "مسلسل نسخة مقرصنة كامل",
+                      [(f"b{n}", f"مسلسل نسخة الحلقة {n}", "PT40M") for n in range(1, 8)]),
+        "PLtiny": ("UCa", "قناة دراما", "مسلسل قصير", [("t1", "مسلسل قصير الحلقة 1", "PT40M")]),
+    }
+
+    def __init__(self):
+        self.searches = []
+
+    def search_playlists(self, q, token=None):
+        self.searches.append((q, token))
+        if token:
+            return {"items": []}
+        return {"items": [{"id": {"playlistId": pid}, "snippet": {"channelId": ch, "title": t}}
+                          for pid, (ch, _, t, _) in self.PLAYLISTS.items()], "nextPageToken": "p2"}
+
+    def playlists_by_id(self, ids):
+        for pid in ids:
+            ch, cht, title, items = self.PLAYLISTS[pid]
+            yield {"id": pid, "snippet": {"channelId": ch, "channelTitle": cht, "title": title, "description": ""},
+                   "contentDetails": {"itemCount": len(items)}}
+
+    def playlist_items(self, pid, stop_at=None):
+        return [{"snippet": {"title": t, "position": n, "description": "", "publishedAt": _iso(T0 + n * 86400)},
+                 "contentDetails": {"videoId": v}, "status": {"privacyStatus": "public"}}
+                for n, (v, t, _) in enumerate(self.PLAYLISTS[pid][3])]
+
+    def videos(self, ids):
+        durations = {v: d for (_, _, _, items) in self.PLAYLISTS.values() for v, _, d in items}
+        for v in ids:
+            yield {"id": v, "contentDetails": {"duration": durations[v]}, "status": {"embeddable": True},
+                   "snippet": {"publishedAt": None}}
+
+
+def test_discovery_finds_validates_and_promotes():
+    yt = FakeYT()
+    state: dict = {}
+    f = Fetcher(yt, state)
+    cfg = {"searches_per_run": 2, "queries": [{"q": "مسلسل سوري كامل", "countries": ["SY"]}]}
+    d = Discovery(f, cfg, blocked_channels={"UCbad"}, blocked_playlists=set())
+    today = dt.date(2024, 1, 1)
+
+    queued = d.search(today)
+    assert queued == 4                      # 3 series + clips; tiny (<5 items) and blocked skipped
+    assert yt.searches == [("مسلسل سوري كامل", None), ("مسلسل سوري كامل", "p2")]
+    f.fetch_video_details()
+    accepted = d.validate(lambda pid, pl: bool(season_candidates_from_playlist(pid, pl, state["videos"])))
+    assert sorted(accepted) == ["PLs0", "PLs1", "PLs2"]
+    assert "PLclips" in state["discovery"]["rejected"]
+    assert "PLclips" not in state["playlists"]
+
+    # Channel with 3 accepted series gets promoted to a full channel scan
+    promoted = d.promoted_channels()
+    assert list(promoted) == ["UCa"] and promoted["UCa"]["countries"] == ["SY"]
+
+    cat = assemble(state, {}, None, today, [])
+    titles = sorted(s["title"] for s in cat["series"])
+    assert titles == ["الخربة", "الندم", "الهيبة"]
+    assert all(s["countries"] == ["SY"] for s in cat["series"])
+    assert cat["channels"] == [{"id": "UCa", "title": "قناة دراما", "thumb": None, "countries": []}]
+
+    # Next run: same results are not queued again; exhausted queries are skipped
+    assert d.search(today) == 0

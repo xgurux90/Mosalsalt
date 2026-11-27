@@ -28,6 +28,7 @@ import yaml
 
 from .arabic import has_arabic, normalize
 from .classify import detect_ramadan, detect_status, merge_genres
+from .discovery import Discovery
 from .parsing import (
     extract_series_title,
     looks_like_clip,
@@ -127,16 +128,7 @@ class Fetcher:
                 old = self.state["playlists"].get(pid)
                 if old and old["itemCount"] == count and old.get("title") == title:
                     continue
-                items = self.yt.playlist_items(pid)
-                self.state["playlists"][pid] = {
-                    "channelId": cid,
-                    "title": title,
-                    "description": (pl["snippet"].get("description") or "")[:600],
-                    "itemCount": count,
-                    "items": [self._item(i) for i in items if self._item(i)],
-                    "starring": next((s for s in (extract_starring(i["snippet"].get("description", ""))
-                                                  for i in items[:3]) if s), []),
-                }
+                self.store_playlist(pl, channelId=cid, channelTitle=ch["title"])
         if mode in ("uploads", "both"):
             known = self.state["uploads"].get(cid, [])
             known_ids = {i[0] for i in known}
@@ -144,6 +136,38 @@ class Fetcher:
             new = [self._item(i) for i in items if self._item(i) and i["contentDetails"]["videoId"] not in known_ids]
             self.state["uploads"][cid] = new + known
         self.state["channelCheckedAt"][cid] = _today().isoformat()
+
+    def store_playlist(self, pl: dict, **extra) -> None:
+        """Fetch a playlist's items and keep them in the state."""
+        pid = pl["id"]
+        items = self.yt.playlist_items(pid)
+        old = self.state["playlists"].get(pid, {})
+        rec = {
+            "channelId": pl["snippet"].get("channelId", ""),
+            "channelTitle": pl["snippet"].get("channelTitle", ""),
+            "title": pl["snippet"]["title"],
+            "description": (pl["snippet"].get("description") or "")[:600],
+            "itemCount": pl["contentDetails"]["itemCount"],
+            "items": [self._item(i) for i in items if self._item(i)],
+            "starring": next((s for s in (extract_starring(i["snippet"].get("description", ""))
+                                          for i in items[:3]) if s), []),
+        }
+        for k in ("origin", "countries"):
+            if k in old:
+                rec[k] = old[k]
+        rec.update(extra)
+        self.state["playlists"][pid] = rec
+
+    def refresh_extra_playlists(self, wanted: dict[str, dict]) -> None:
+        """Hand-picked and discovered playlists: re-fetch the ones whose size changed
+        (1 unit per 50 playlists to check)."""
+        for pl in self.yt.playlists_by_id(sorted(wanted)):
+            pid = pl["id"]
+            old = self.state["playlists"].get(pid)
+            if old and old["itemCount"] == pl["contentDetails"]["itemCount"]:
+                old.update({k: v for k, v in wanted[pid].items()})
+                continue
+            self.store_playlist(pl, **wanted[pid])
 
     @staticmethod
     def _item(i: dict) -> list | None:
@@ -312,23 +336,42 @@ def _series_id(key: str) -> str:
 
 
 def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today: dt.date,
-             report: list[str]) -> dict:
+             report: list[str], blocked_channels: set[str] = frozenset(),
+             blocked_playlists: set[str] = frozenset()) -> dict:
     videos = state["videos"]
+    pending = set(state.get("discovery", {}).get("pending", []))
     candidates: list[dict] = []
+    channel_titles: dict[str, str] = {}
     for pid, pl in state["playlists"].items():
-        if pl["channelId"] in channel_cfg:
-            candidates.extend(season_candidates_from_playlist(pid, pl, videos))
+        if pid in blocked_playlists or pid in pending or pl["channelId"] in blocked_channels:
+            continue
+        cfg = channel_cfg.get(pl["channelId"])
+        if cfg is not None:
+            countries, curated = list(cfg.get("countries", [])), not cfg.get("auto")
+        elif pl.get("origin") in ("config", "discovered"):
+            countries, curated = list(pl.get("countries", [])), pl.get("origin") == "config"
+        else:
+            continue
+        if pl.get("channelTitle"):
+            channel_titles.setdefault(pl["channelId"], pl["channelTitle"])
+        for c in season_candidates_from_playlist(pid, pl, videos):
+            c["countries"], c["curated"] = countries, curated
+            candidates.append(c)
     for cid, items in state["uploads"].items():
-        if cid in channel_cfg:
-            candidates.extend(season_candidates_from_uploads(cid, items, videos))
+        if cid in channel_cfg and cid not in blocked_channels:
+            for c in season_candidates_from_uploads(cid, items, videos):
+                c["countries"] = list(channel_cfg[cid].get("countries", []))
+                c["curated"] = not channel_cfg[cid].get("auto")
+                candidates.append(c)
 
-    # Pick the best source for every (series, season)
+    # Pick the best source for every (series, season): official list first, then most episodes.
+    def score(c: dict) -> tuple:
+        return c["curated"], len(c["episodes"]), c["source"] == "playlist"
+
     best: dict[tuple[str, int], dict] = {}
     for c in candidates:
         k = (c["key"], c["season"])
-        cur = best.get(k)
-        score = (len(c["episodes"]), c["source"] == "playlist")
-        if not cur or score > (len(cur["episodes"]), cur["source"] == "playlist"):
+        if k not in best or score(c) > score(best[k]):
             best[k] = c
 
     by_series: dict[str, list[dict]] = collections.defaultdict(list)
@@ -340,8 +383,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     for key, seasons in by_series.items():
         seasons.sort(key=lambda c: c["season"])
         first = seasons[0]
-        ch_cfg = channel_cfg[first["channelId"]]
-        countries = list(ch_cfg.get("countries", []))
+        countries = list(first["countries"])
         all_eps = [e for s in seasons for e in s["episodes"]]
         uploads = sorted(e["p"] for e in all_eps if e["p"])
         first_upload = _date(uploads[0]) if uploads else None
@@ -424,11 +466,12 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
 
     series_out.sort(key=lambda s: -s["updatedAt"])
     channels_out = []
-    for cid, cfg in channel_cfg.items():
-        rec = next((c for c in state["channels"].values() if c["id"] == cid), None)
-        if rec:
-            channels_out.append({"id": cid, "title": cfg.get("name") or rec["title"],
-                                 "thumb": rec.get("thumb"), "countries": cfg.get("countries", [])})
+    for cid in sorted({s["channelId"] for s in series_out}):
+        cfg = channel_cfg.get(cid, {})
+        rec = next((c for c in state["channels"].values() if c["id"] == cid), {})
+        title = cfg.get("name") or rec.get("title") or channel_titles.get(cid) or cid
+        channels_out.append({"id": cid, "title": title, "thumb": rec.get("thumb"),
+                             "countries": cfg.get("countries", [])})
     return {
         "version": CATALOG_VERSION,
         "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
@@ -461,10 +504,18 @@ def main(argv: list[str] | None = None) -> int:
     today = _today()
 
     channel_cfg: dict[str, dict] = {}
-    entries = [c for c in cfg["channels"] if c.get("enabled", True)]
+    entries = [c for c in cfg.get("channels") or [] if c.get("enabled", True)]
+    blocked_channels = set(cfg.get("blocked_channels") or [])
+    blocked_playlists = set(cfg.get("blocked_playlists") or [])
+    discovery = Discovery(fetcher, cfg.get("discovery") or {}, blocked_channels, blocked_playlists)
     resolved = []
     quota_hit = False
+    queued = 0
     try:
+        if discovery.enabled:
+            queued = discovery.search(today)
+        entries += [c for cid, c in discovery.promoted_channels().items()
+                    if cid not in {e.get("id") for e in entries}]
         for c in entries:
             ch = fetcher.resolve_channel(c)
             if ch:
@@ -477,14 +528,23 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             log.info("refreshing %s (%s)", ch["title"], ch["id"])
             fetcher.refresh_channel(ch, c.get("mode", "playlists"))
+        extra = {p["id"]: {"origin": "config", "countries": p.get("countries", [])}
+                 for p in cfg.get("playlists") or [] if p.get("id")}
+        extra.update({k: v for k, v in discovery.discovered_playlists().items() if k not in extra})
+        fetcher.refresh_extra_playlists(extra)
         fetcher.fetch_video_details()
     except QuotaExhausted as exc:
         quota_hit = True
         log.warning("quota budget reached: %s", exc)
 
+    accepted: list[str] = []
+    if not quota_hit:  # needs video durations to judge, otherwise try again next run
+        accepted = discovery.validate(
+            lambda pid, pl: bool(season_candidates_from_playlist(pid, pl, state["videos"])))
+
     tmdb = Tmdb(tmdb_key) if tmdb_key else None
     report = list(fetcher.report)
-    catalog = assemble(state, channel_cfg, tmdb, today, report)
+    catalog = assemble(state, channel_cfg, tmdb, today, report, blocked_channels, blocked_playlists)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -506,6 +566,17 @@ def main(argv: list[str] | None = None) -> int:
     for ch, c in resolved:
         lines.append(f"| {c.get('name') or ch['title']} ([{ch['id']}](https://www.youtube.com/channel/{ch['id']})) "
                      f"| {', '.join(c.get('countries', []))} | {per_channel.get(ch['id'], 0)} |")
+    dst = state.get("discovery", {})
+    disc_channels = collections.Counter(dst.get("accepted", {}).values())
+    lines += ["", "## Discovery", "",
+              f"* New playlists checked this run: {queued}, accepted as series: {len(accepted)}",
+              f"* Discovered series playlists in total: {len(dst.get('accepted', {}))}",
+              f"* Rejected (not series): {len(dst.get('rejected', []))}", "",
+              "Channels found by discovery (add an id to `blocked_channels` in channels.yaml to hide one):", "",
+              "| Channel | Series playlists |", "|---|---|"]
+    for cid, n in disc_channels.most_common(60):
+        title = next((p.get("channelTitle") for p in state["playlists"].values() if p["channelId"] == cid), cid)
+        lines.append(f"| {title} ([{cid}](https://www.youtube.com/channel/{cid})) | {n} |")
     lines += ["", "## Notes", ""] + (report or ["- none"])
     (out / "REPORT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     log.info("wrote %d series", len(catalog["series"]))

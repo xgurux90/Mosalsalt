@@ -23,13 +23,13 @@ class YouTube:
         self.used = 0
         self.http = session or requests.Session()
 
-    # Every list call we use costs 1 unit.
-    def _get(self, endpoint: str, **params) -> dict:
-        if self.used + 1 > self.budget:
+    # list calls cost 1 unit, search costs 100.
+    def _get(self, endpoint: str, cost: int = 1, **params) -> dict:
+        if self.used + cost > self.budget:
             raise QuotaExhausted(f"quota budget {self.budget} reached")
         params["key"] = self.key
         for attempt in range(4):
-            self.used += 1
+            self.used += cost
             r = self.http.get(API + endpoint, params=params, timeout=30)
             if r.status_code == 200:
                 return r.json()
@@ -91,6 +91,19 @@ class YouTube:
             if not token:
                 break
         return out
+
+    def playlists_by_id(self, ids: list[str]) -> Iterator[dict]:
+        for i in range(0, len(ids), 50):
+            data = self._get("playlists", part="snippet,contentDetails", id=",".join(ids[i:i + 50]), maxResults=50)
+            yield from data.get("items", [])
+
+    def search_playlists(self, query: str, page_token: str | None = None) -> dict:
+        """One page (up to 50) of playlists matching ``query``. Costs 100 units."""
+        params = {"part": "snippet", "q": query, "type": "playlist", "maxResults": 50,
+                  "relevanceLanguage": "ar"}
+        if page_token:
+            params["pageToken"] = page_token
+        return self._get("search", cost=100, **params)
 
     def videos(self, ids: list[str]) -> Iterator[dict]:
         for i in range(0, len(ids), 50):
