@@ -28,9 +28,12 @@ from pathlib import Path
 import yaml
 
 from .arabic import has_arabic, normalize
-from .classify import detect_ramadan, detect_status, merge_genres
+from .classify import clean_description, country_hints, detect_ramadan, detect_status, merge_genres
 from .discovery import Discovery
 from .parsing import (
+    is_non_series,
+    split_trailing_season,
+    title_variant,
     extract_series_title,
     looks_like_clip,
     parse_episode_number,
@@ -50,6 +53,7 @@ MIN_MEDIAN_SECONDS = 15 * 60
 PLAYLIST_RECHECK_DAYS = 1
 TMDB_FOUND_TTL = 30
 TMDB_MISSING_TTL = 10
+TMDB_CACHE_VERSION = 2
 
 
 def _today() -> dt.date:
@@ -294,6 +298,12 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict) -> list[di
         display = extract_series_title(pl["title"]) or display
     if not display:
         return []
+    display, trailing_season = split_trailing_season(display)
+    if trailing_season and len(groups) == 1 and None in groups:
+        groups = {trailing_season: groups[None]}
+    # Hand-picked playlists (origin "config") are always trusted.
+    if pl.get("origin") != "config" and is_non_series(display):
+        return []
 
     out = []
     for season, srows in groups.items():
@@ -302,6 +312,7 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict) -> list[di
         out.append({
             "key": series_key(display), "title": display, "season": season or 1,
             "playlistId": pid, "channelId": pl["channelId"], "source": "playlist",
+            "variant": title_variant(pl["title"], display),
             "texts": [pl["title"], pl.get("description", "")], "starring": pl.get("starring", []),
             "episodes": _order_episodes(srows),
         })
@@ -319,7 +330,7 @@ def season_candidates_from_uploads(channel_id: str, items: list, videos: dict) -
         if (dur and dur < MIN_EPISODE_SECONDS) or videos.get(vid) == [0, 0, 0]:
             continue
         name = extract_series_title(title)
-        if not name or not has_arabic(name):
+        if not name or not has_arabic(name) or is_non_series(name):
             continue
         k = series_key(name)
         titles.setdefault(k, name)
@@ -337,9 +348,44 @@ def season_candidates_from_uploads(channel_id: str, items: list, videos: dict) -
             r["pos"] = r["p"]
         out.append({
             "key": k, "title": titles[k], "season": s, "playlistId": None, "channelId": channel_id,
-            "source": "uploads", "texts": [], "starring": [], "episodes": _order_episodes(rows),
+            "source": "uploads", "variant": "", "texts": [], "starring": [], "episodes": _order_episodes(rows),
         })
     return out
+
+
+def _same_production(a: dict, b: dict) -> bool:
+    """Two uploads of one series, or two different series sharing a name?"""
+    va, vb = normalize(a.get("variant", "")), normalize(b.get("variant", ""))
+    if va and vb and va != vb and va not in vb and vb not in va:
+        return False
+    return True
+
+
+def pick_sources(candidates: list[dict], score) -> dict[tuple[str, int], dict]:
+    """Best copy of every (series, season). Same-named but different productions are
+    kept apart and labelled with their cast or year instead of being dropped."""
+    groups: dict[tuple[str, int], list[dict]] = collections.defaultdict(list)
+    for c in candidates:
+        groups[(c["key"], c["season"])].append(c)
+    best: dict[tuple[str, int], dict] = {}
+    for (key, season), cands in groups.items():
+        clusters: list[list[dict]] = []
+        for c in sorted(cands, key=score, reverse=True):
+            for cl in clusters:
+                if _same_production(cl[0], c):
+                    cl.append(c)
+                    break
+            else:
+                clusters.append([c])
+        for i, cl in enumerate(clusters):
+            top = cl[0]
+            if i == 0:
+                best[(key, season)] = top
+                continue
+            label = top.get("variant") or str(i + 1)
+            variant = dict(top, key=f"{key}#{normalize(label)}", title=f"{top['title']} ({label})")
+            best[(variant["key"], season)] = variant
+    return best
 
 
 def _series_id(key: str) -> str:
@@ -379,22 +425,22 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     def score(c: dict) -> tuple:
         return c["curated"], len(c["episodes"]), c["source"] == "playlist"
 
-    best: dict[tuple[str, int], dict] = {}
-    for c in candidates:
-        k = (c["key"], c["season"])
-        if k not in best or score(c) > score(best[k]):
-            best[k] = c
+    best = pick_sources(candidates, score)
 
     by_series: dict[str, list[dict]] = collections.defaultdict(list)
     for (key, _), c in best.items():
         by_series[key].append(c)
 
     series_out = []
+    people: dict[str, str] = {}
     tmdb_cache = state["tmdb"]
     for key, seasons in by_series.items():
         seasons.sort(key=lambda c: c["season"])
         first = seasons[0]
         countries = list(first["countries"])
+        hinted = country_hints(*[t for s in seasons for t in s["texts"][:1]], first["title"])
+        if hinted:
+            countries = hinted
         all_eps = [e for s in seasons for e in s["episodes"]]
         uploads = sorted(e["p"] for e in all_eps if e["p"])
         first_upload = _date(uploads[0]) if uploads else None
@@ -403,6 +449,9 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         meta = None
         if tmdb:
             cached = tmdb_cache.get(key)
+            if cached and cached.get("v") != TMDB_CACHE_VERSION:
+                # recorded by older code (worse matching, no actor photos): look it up again
+                cached = None
             ttl = TMDB_FOUND_TTL if cached and cached.get("data") else TMDB_MISSING_TTL
             if cached and (today - dt.date.fromisoformat(cached["at"])).days < ttl:
                 meta = cached.get("data")
@@ -415,11 +464,13 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                 except Exception as exc:  # network hiccups must not kill the run
                     log.warning("TMDB lookup failed for %s: %s", first["title"], exc)
                     meta = cached.get("data") if cached else None
-                tmdb_cache[key] = {"at": today.isoformat(), "data": meta}
+                tmdb_cache[key] = {"at": today.isoformat(), "data": meta, "v": TMDB_CACHE_VERSION}
         elif tmdb_cache.get(key):
             meta = tmdb_cache[key].get("data")
 
         meta = meta or {}
+        for name, img in (meta.get("profiles") or {}).items():
+            people.setdefault(name, img)
         if meta.get("countries"):
             arab = [c for c in meta["countries"] if c in {"SY", "EG", "JO", "LB", "PS", "IQ", "SA",
                                                            "KW", "AE", "QA", "BH", "OM", "MA", "TN", "DZ"}]
@@ -452,7 +503,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             "id": _series_id(key),
             "title": first["title"],
             "titleEn": meta.get("nameEn"),
-            "overview": meta.get("overview") or None,
+            "overview": meta.get("overview") or next(
+                (d for d in (clean_description(t) for s in seasons for t in s["texts"][1:]) if d), None),
             "poster": meta.get("poster"),
             "backdrop": meta.get("backdrop"),
             "thumb": f"https://i.ytimg.com/vi/{thumb_vid}/hqdefault.jpg",
@@ -490,6 +542,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         "version": CATALOG_VERSION,
         "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "channels": channels_out,
+        "people": dict(sorted(people.items())),
         "series": series_out,
     }
 

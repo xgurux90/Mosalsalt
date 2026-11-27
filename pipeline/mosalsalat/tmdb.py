@@ -89,10 +89,13 @@ class Tmdb:
                     overview = (tr.get("data") or {}).get("overview") or ""
         credits = d.get("aggregate_credits") or {}
         cast = []
+        profiles = {}
         for c in sorted(credits.get("cast", []), key=lambda c: c.get("order", 999))[:15]:
             name = c.get("original_name") if has_arabic(c.get("original_name", "")) else c.get("name")
             if name:
                 cast.append(name)
+                if c.get("profile_path"):
+                    profiles[name] = IMG + "w185" + c["profile_path"]
         directors = []
         for c in credits.get("crew", []):
             jobs = {j.get("job") for j in c.get("jobs", [])}
@@ -100,6 +103,8 @@ class Tmdb:
                 name = c.get("original_name") if has_arabic(c.get("original_name", "")) else c.get("name")
                 if name and name not in directors:
                     directors.append(name)
+                    if c.get("profile_path"):
+                        profiles[name] = IMG + "w185" + c["profile_path"]
         if not en_name and not has_arabic(d.get("original_name", "")):
             en_name = d.get("original_name")
         return {
@@ -117,4 +122,5 @@ class Tmdb:
             "episodeCount": d.get("number_of_episodes"),
             "cast": cast,
             "directors": directors[:3],
+            "profiles": profiles,
         }
