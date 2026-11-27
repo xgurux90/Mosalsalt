@@ -211,7 +211,7 @@ _QUOTED = re.compile(r'["«]\s*([^"«»|]{2,60}?)\s*["»]')
 _DESCRIPTOR = re.compile(
     rf"^(?:{_A}?ل)?(?:بدوي|سوري|مصري|{_A}ردني|كويتي|سعودي|خليجي|لبن{_A}ني|عر{_A}قي|كوميدي|ت{_A}ريخي|ديني|"
     rf"توعوي|{_A}جتم{_A}عي|ن{_A}در|قديم|رمض{_A}ني|ش{_A}مي|صعيدي|تر{_A}ثي|در{_A}مي|{_A}طف{_A}ل|{_A}لجديد|جديد|"
-    rf"ر{_A}ئع|جميل|شهير|مميز|عظيم|ممتع|خليجي|مغربي|جز{_A}ئري|تونسي|فلسطيني|يمني|سود{_A}ني)"
+    rf"ر{_A}ئع|جميل|شهير|مميز|عظيم|ممتع|خليجي|مغربي|جز{_A}ئري|تونسي|فلسطيني|يمني|سود{_A}ني|كرتوني|مدبلج)"
     rf"(?:{_H})?\s+"
 )
 _CHANNEL_SUFFIX = re.compile(
@@ -334,13 +334,73 @@ _GENERIC = {"مسلسلات", "مسلسل", "دراما", "drama", "series", "م
 
 
 def is_non_series(title: str) -> bool:
-    """Talk shows, programmes, clip compilations and placeholder names."""
+    """Not a drama series: programmes, cartoons, clip compilations or junk."""
+    return classify_kind(title) != KIND_SERIES
+
+
+KIND_SERIES = "series"
+KIND_SHOW = "show"
+KIND_CARTOON = "cartoon"
+
+_NEWS = re.compile(rf"news|{_A}خب{_A}ر|نشر{_H}|موجز|عاجل|بث\s+مب{_A}شر|live", re.IGNORECASE)
+_CARTOON = re.compile(
+    rf"كرتون|ك{_A}رتون|رسوم\s+متحرك{_H}|{_A}نمي|{_A}نمى|سبيستون|spacetoon|cartoon|anime|"
+    rf"ك{_A}بتن\s+م{_A}جد|عدن{_A}ن\s+ولين{_A}|جريند{_A}يزر|غريند{_A}يزر|{_A}لك{_A}بتن\s+ر{_A}بح|{_A}لنمر\s+{_A}لمقنع|"
+    rf"م{_A}وكلي|س{_A}ندي\s+بل|بسم{_H}\s+وعبدو|زين{_H}\s+ونحول|فلون{_H}|مغ{_A}مر{_A}ت\s+سن{_A}ن|حك{_A}ي{_A}ت\s+ع{_A}لمي{_H}|"
+    rf"{_A}لسن{_A}فر|توم\s+وجيري|سندب{_A}د|ليدي\s+{_A}وسك{_A}ر|{_A}لمح{_A}قق\s+كون{_A}ن|"
+    rf"دروب\s+ريمي|ه{_A}ي\s+ك{_A}بتن|{_A}بط{_A}ل\s+{_A}لديجيت{_A}ل|ك{_A}بتن\s+تسوب{_A}س{_A}",
+    re.IGNORECASE,
+)
+# programme sub-genre -> pattern (first match wins)
+_SHOW_GENRES: list[tuple[str, re.Pattern]] = [(g, re.compile(p, re.IGNORECASE)) for g, p in [
+    ("religious", rf"ديني|{_A}لشيخ|فضيل{_H}|{_A}لشعر{_A}وي|خو{_A}طر|تفسير|{_A}لقر{_A}ن|قر{_A}ن|دروس|{_A}لسير{_H}|فت{_A}وى|"
+                  rf"دع{_A}ء|قصص\s+{_A}ل{_A}نبي{_A}ء|{_A}لإم{_A}م|{_A}لام{_A}م|{_A}لدكتور\s+علي\s+جمع{_H}|مصطفى\s+حسني|عمرو\s+خ{_A}لد|"
+                  rf"رمض{_A}ني{_A}ت|{_A}لصي{_A}م"),
+    ("fawazir", rf"فو{_A}زير|فزور{_H}"),
+    ("cooking", rf"مطبخ|{_A}لشيف|طبخ|{_A}كل{_A}ت|وصف{_A}ت|حلوي{_A}ت"),
+    ("competition", rf"مس{_A}بق{_A}ت|مس{_A}بق{_H}|ك{_A}مير{_A}\s+خفي{_H}|{_A}لك{_A}مير{_A}\s+{_A}لخفي{_H}|مق{_A}لب|ر{_A}مز\s"),
+    ("sports", rf"كور{_H}\s|ري{_A}ضي|ري{_A}ض{_H}|{_A}لملعب|{_A}لدوري"),
+    ("documentary", rf"وث{_A}ئقي|وث{_A}ئقي{_H}"),
+    ("kidsshow", rf"{_A}فتح\s+ي{_A}\s+سمسم|برن{_A}مج\s+{_A}ل?{_A}طف{_A}ل|{_A}طف{_A}ل"),
+    ("talk", rf"^مع\s|توك\s*شو|talk\s*show|حو{_A}ر|لق{_A}ء|{_A}لإعلامي|{_A}لاعلامي|{_A}علامي{_H}?\s|ستوديو|سهر{_A}?{_H}|"
+             rf"{_A}لحي{_A}{_H}\s+{_A}ليوم|{_A}لس{_A}ع{_H}\s+\d|برن{_A}مج|{_A}لعاشر{_H}\s+مس{_A}ء|يحدث\s+في"),
+]]
+
+
+def show_genre(*texts: str) -> str | None:
+    """Sub-genre of a TV programme ("talk", "religious", ...), or None if it doesn't look like one."""
+    blob = " ".join(t for t in texts if t)
+    for genre, rx in _SHOW_GENRES:
+        if rx.search(blob):
+            return genre
+    return None
+
+
+def is_cartoon(*texts: str) -> bool:
+    return any(_CARTOON.search(t or "") for t in texts)
+
+
+def classify_kind(title: str, *context: str, default: str = KIND_SERIES) -> str | None:
+    """series / show / cartoon for a title (plus playlist title and description as
+    context), or None for things that should not be listed at all (news, clip
+    compilations, placeholders)."""
     t = (title or "").strip()
-    if not t or not has_arabic(t):
-        return True
-    if normalize(t) in _GENERIC or looks_like_clip(t) or _NON_SERIES.search(t):
-        return True
-    return len(t.split()) > 8
+    if not t or not has_arabic(t) or normalize(t) in _GENERIC or len(t.split()) > 10:
+        return None
+    if looks_like_clip(t) or _NEWS.search(t):
+        return None
+    if is_cartoon(t, *context[:1]):
+        return KIND_CARTOON
+    # Whatever a playlist / video calls "مسلسل" is a drama series.
+    if "مسلسل" in " ".join((t,) + context[:1]):
+        return KIND_SERIES
+    if show_genre(t) or default == KIND_SHOW:
+        return KIND_SHOW
+    if default == KIND_CARTOON:
+        return KIND_CARTOON
+    if len(t.split()) > 8:
+        return None
+    return KIND_SERIES
 
 
 _TRAILING_SEASON = re.compile(r"^(.*\S)\s+(\d{1,2})$")
@@ -371,3 +431,19 @@ def title_variant(raw_title: str, display: str) -> str:
             continue
         return cand
     return ""
+
+
+_MONTHS = (
+    rf"ين{_A}ير|فبر{_A}ير|م{_A}رس|{_A}بريل|م{_A}يو|يونيو|يوليو|{_A}غسطس|سبتمبر|{_A}كتوبر|نوفمبر|ديسمبر|"
+    rf"ك{_A}نون\s+{_A}لث{_A}ني|شب{_A}ط|{_A}ذ{_A}ر|نيس{_A}ن|{_A}ي{_A}ر|حزير{_A}ن|تموز|{_A}ب|{_A}يلول|تشرين\s+{_A}ل{_A}ول|تشرين\s+{_A}لث{_A}ني|ك{_A}نون\s+{_A}ل{_A}ول"
+)
+_SHOW_NOISE = re.compile(
+    rf"^برن{_A}مج\s+|\b(?:{_MONTHS})\b|لع{_A}م\s+\d+|\b\d{{4}}\b|حلق{_A}ت|{_A}لحلق{_H}\s+ك{_A}مل{_H}",
+)
+
+
+def clean_show_title(title: str) -> str:
+    """"برنامج الحياة اليوم أغسطس" -> "الحياة اليوم"; programmes come in monthly playlists."""
+    t = _SHOW_NOISE.sub(" ", title or "")
+    t = _finalize(_SPACES.sub(" ", t).strip())
+    return t if has_arabic(t) else (title or "")

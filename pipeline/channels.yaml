@@ -108,6 +108,33 @@ channels:
     handle: "@ArabTelemedia"         # unverified handle
     countries: [JO]
 
+  # ---------------------------------------------------------------- TV programmes
+  # kind: show  -> talk shows, religious programmes, cooking, فوازير, competitions ...
+  - name: Al Nahar TV
+    username: alnahareg
+    countries: [EG]
+    kind: show
+
+  - name: CBC Egypt
+    handle: "@CBCEgypt"              # unverified handle
+    countries: [EG]
+    kind: show
+
+  - name: Roya TV
+    handle: "@RoyaTV"                # unverified handle
+    countries: [JO]
+    kind: show
+
+  # ---------------------------------------------------------------- Cartoons
+  # kind: cartoon -> Arabic-dubbed cartoons and anime
+  - name: Spacetoon
+    handle: "@spacetoon"             # unverified handle
+    kind: cartoon
+
+  - name: Spacetoon Go
+    handle: "@SpacetoonGo"           # unverified handle
+    kind: cartoon
+
 # Individual series playlists (found by web search).
 playlists:
   - id: PLV1vrGQ1ODck_AauoVUyjtVyiEpMAN9Dv   # حارة نسيها الزمن
@@ -128,7 +155,7 @@ playlists:
 # scanned completely. The daily REPORT.md lists what was found.
 discovery:
   enabled: true
-  searches_per_run: 25
+  searches_per_run: 30
   queries:
     # Syria
     - {q: "مسلسل سوري كامل", countries: [SY]}
@@ -156,6 +183,47 @@ discovery:
     - {q: "مسلسل أردني كوميدي", countries: [JO]}
     - {q: "مسلسل أردني قديم", countries: [JO]}
     - {q: "مسلسل تاريخي أردني", countries: [JO]}
+    # TV programmes
+    - {q: "برنامج ديني الحلقة كاملة", kind: show}
+    - {q: "خواطر الشعراوي", kind: show, countries: [EG]}
+    - {q: "برنامج مصطفى حسني الحلقة", kind: show, countries: [EG]}
+    - {q: "قصص الأنبياء برنامج كامل", kind: show}
+    - {q: "برنامج حواري الحلقة كاملة", kind: show}
+    - {q: "توك شو الحلقة كاملة", kind: show, countries: [EG]}
+    - {q: "فوازير رمضان كاملة", kind: show, countries: [EG]}
+    - {q: "فوازير نيللي", kind: show, countries: [EG]}
+    - {q: "فوازير شريهان", kind: show, countries: [EG]}
+    - {q: "برنامج مقالب رمضان الحلقة", kind: show}
+    - {q: "برنامج مسابقات قديم", kind: show}
+    - {q: "برنامج طبخ الحلقة كاملة", kind: show}
+    - {q: "برنامج أطفال قديم الحلقة", kind: show}
+    - {q: "افتح يا سمسم الحلقة", kind: show}
+    - {q: "برنامج أردني الحلقة كاملة", kind: show, countries: [JO]}
+    - {q: "برنامج سوري قديم", kind: show, countries: [SY]}
+    # Arabic-dubbed cartoons
+    - {q: "كرتون مدبلج قديم كامل", kind: cartoon}
+    - {q: "كرتون قديم الحلقة 1 مدبلج", kind: cartoon}
+    - {q: "رسوم متحركة مدبلجة قديمة", kind: cartoon}
+    - {q: "انمي مدبلج عربي كامل", kind: cartoon}
+    - {q: "كرتون سبيستون الحلقة 1", kind: cartoon}
+    - {q: "كابتن ماجد الحلقة 1", kind: cartoon}
+    - {q: "عدنان ولينا الحلقة 1", kind: cartoon}
+    - {q: "جريندايزر مدبلج", kind: cartoon}
+    - {q: "النمر المقنع مدبلج", kind: cartoon}
+    - {q: "الكابتن رابح الحلقة 1", kind: cartoon}
+    - {q: "ماوكلي فتى الأدغال مدبلج", kind: cartoon}
+    - {q: "سندباد مدبلج الحلقة 1", kind: cartoon}
+    - {q: "جزيرة الكنز كرتون مدبلج", kind: cartoon}
+    - {q: "بسمة وعبدو", kind: cartoon}
+    - {q: "زينة ونحول", kind: cartoon}
+    - {q: "ساندي بل مدبلج", kind: cartoon}
+    - {q: "فلونة الحلقة 1", kind: cartoon}
+    - {q: "مغامرات سنان", kind: cartoon}
+    - {q: "دروب ريمي مدبلج", kind: cartoon}
+    - {q: "هايدي كرتون مدبلج", kind: cartoon}
+    - {q: "سالي كرتون مدبلج", kind: cartoon}
+    - {q: "المحقق كونان مدبلج", kind: cartoon}
+    - {q: "حكايات عالمية مدبلجة", kind: cartoon}
 
 # Hide anything you don't want (channel ids UC... / playlist ids PL...).
 blocked_channels: []

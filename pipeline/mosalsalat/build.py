@@ -31,7 +31,14 @@ from .arabic import has_arabic, normalize
 from .classify import clean_description, country_hints, detect_ramadan, detect_status, merge_genres
 from .discovery import Discovery
 from .parsing import (
+    KIND_CARTOON,
+    KIND_SERIES,
+    KIND_SHOW,
+    classify_kind,
+    clean_show_title,
+    is_cartoon,
     is_non_series,
+    show_genre,
     split_trailing_season,
     title_variant,
     extract_series_title,
@@ -50,6 +57,8 @@ CATALOG_VERSION = 1
 MIN_EPISODES = 3
 MIN_EPISODE_SECONDS = 8 * 60          # shorter videos are clips / promos
 MIN_MEDIAN_SECONDS = 15 * 60
+# per kind: (shortest episode kept, minimum median episode length)
+KIND_SECONDS = {KIND_SERIES: (8 * 60, 15 * 60), "show": (5 * 60, 8 * 60), "cartoon": (3 * 60, 5 * 60)}
 PLAYLIST_RECHECK_DAYS = 1
 TMDB_FOUND_TTL = 30
 TMDB_MISSING_TTL = 10
@@ -160,7 +169,7 @@ class Fetcher:
             "starring": next((s for s in (extract_starring(i["snippet"].get("description", ""))
                                           for i in items[:3]) if s), []),
         }
-        for k in ("origin", "countries"):
+        for k in ("origin", "countries", "kind"):
             if k in old:
                 rec[k] = old[k]
         rec.update(extra)
@@ -251,11 +260,22 @@ def _order_episodes(rows: list[dict]) -> list[dict]:
     return ordered
 
 
-def season_candidates_from_playlist(pid: str, pl: dict, videos: dict) -> list[dict]:
+def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_kind: str = KIND_SERIES) -> list[dict]:
+    trusted = pl.get("origin") == "config"
+    default_kind = pl.get("kind") or default_kind
+    kind0 = classify_kind(extract_series_title(pl["title"]) or pl["title"], pl["title"], default=default_kind)
+    if kind0 != KIND_CARTOON and is_cartoon(*[i[1] for i in pl["items"][:5]]):
+        kind0 = KIND_CARTOON
+    if kind0 is None:
+        if not trusted:
+            return []
+        kind0 = default_kind
+    min_episode, min_median = KIND_SECONDS.get(kind0, KIND_SECONDS[KIND_SERIES])
+
     rows = []
     for vid, title, pos, published in pl["items"]:
         dur, embeddable, vpub = videos.get(vid, [0, 1, 0])
-        if dur and dur < MIN_EPISODE_SECONDS:
+        if dur and dur < min_episode:
             continue
         if videos.get(vid) == [0, 0, 0]:
             continue
@@ -269,16 +289,22 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict) -> list[di
     if len(rows) < MIN_EPISODES:
         return []
     durations = [r["d"] for r in rows if r["d"]]
-    if durations and statistics.median(durations) < MIN_MEDIAN_SECONDS:
+    if durations and statistics.median(durations) < min_median:
         return []
     numbered_share = sum(1 for r in rows if r["n"] is not None) / len(rows)
-    if numbered_share < 0.5 and "مسلسل" not in pl["title"]:
+    if kind0 == KIND_SHOW:
+        # Programmes are dated ("حلقة 12 مايو" is a date, not episode 12):
+        # always order them by air date and number them in that order.
+        for r in rows:
+            r["n"] = None
+            r["pos"] = r["p"] or r["pos"]
+    elif numbered_share < 0.5 and "مسلسل" not in pl["title"] and not (kind0 == KIND_CARTOON and is_cartoon(pl["title"])):
         # Try "Series 12" style titles before giving up.
         trailing = [parse_trailing_number(r["title"]) for r in rows]
         if sum(1 for t in trailing if t) / len(rows) >= 0.7:
             for r, t in zip(rows, trailing):
                 r["n"] = t
-        else:
+        elif not trusted:
             return []
 
     # A single playlist may contain several seasons.
@@ -301,16 +327,24 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict) -> list[di
     display, trailing_season = split_trailing_season(display)
     if trailing_season and len(groups) == 1 and None in groups:
         groups = {trailing_season: groups[None]}
-    # Hand-picked playlists (origin "config") are always trusted.
-    if pl.get("origin") != "config" and is_non_series(display):
-        return []
+    kind = classify_kind(display, pl["title"], default=kind0)
+    if kind is None:
+        if not trusted:
+            return []
+        kind = kind0
+    if kind == KIND_SHOW:
+        display = clean_show_title(display)
+        groups = {None: rows}   # programmes have no seasons; monthly playlists are merged later
+        for r in rows:
+            r["n"] = None
+            r["pos"] = r["p"] or r["pos"]
 
     out = []
     for season, srows in groups.items():
         if len(srows) < MIN_EPISODES:
             continue
         out.append({
-            "key": series_key(display), "title": display, "season": season or 1,
+            "key": series_key(display), "title": display, "season": season or 1, "kind": kind,
             "playlistId": pid, "channelId": pl["channelId"], "source": "playlist",
             "variant": title_variant(pl["title"], display),
             "texts": [pl["title"], pl.get("description", "")], "starring": pl.get("starring", []),
@@ -319,7 +353,7 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict) -> list[di
     return out
 
 
-def season_candidates_from_uploads(channel_id: str, items: list, videos: dict) -> list[dict]:
+def season_candidates_from_uploads(channel_id: str, items: list, videos: dict, default_kind: str = KIND_SERIES) -> list[dict]:
     groups: dict[tuple[str, int], list[dict]] = {}
     titles: dict[str, str] = {}
     for vid, title, pos, published in items:
@@ -327,17 +361,18 @@ def season_candidates_from_uploads(channel_id: str, items: list, videos: dict) -
         if n is None or looks_like_clip(title):
             continue
         dur, embeddable, vpub = videos.get(vid, [0, 1, 0])
-        if (dur and dur < MIN_EPISODE_SECONDS) or videos.get(vid) == [0, 0, 0]:
-            continue
         name = extract_series_title(title)
-        if not name or not has_arabic(name) or is_non_series(name):
+        kind = classify_kind(name, title, default=default_kind) if name else None
+        if kind is None or kind == KIND_SHOW:
+            continue   # programmes need their playlists (they are dated, not numbered)
+        if (dur and dur < KIND_SECONDS[kind][0]) or videos.get(vid) == [0, 0, 0]:
             continue
         k = series_key(name)
         titles.setdefault(k, name)
         s = parse_season_number(title) or 1
         groups.setdefault((k, s), []).append({
             "v": vid, "title": title, "pos": -(vpub or published), "d": dur, "e": embeddable,
-            "p": vpub or published, "n": n, "s": s, "t": name,
+            "p": vpub or published, "n": n, "s": s, "t": name, "kind": kind,
         })
     out = []
     for (k, s), rows in groups.items():
@@ -347,7 +382,8 @@ def season_candidates_from_uploads(channel_id: str, items: list, videos: dict) -
         for r in rows:
             r["pos"] = r["p"]
         out.append({
-            "key": k, "title": titles[k], "season": s, "playlistId": None, "channelId": channel_id,
+            "key": k, "title": titles[k], "season": s, "kind": _majority([r["kind"] for r in rows], 0.5) or KIND_SERIES,
+            "playlistId": None, "channelId": channel_id,
             "source": "uploads", "variant": "", "texts": [], "starring": [], "episodes": _order_episodes(rows),
         })
     return out
@@ -369,6 +405,9 @@ def pick_sources(candidates: list[dict], score) -> dict[tuple[str, int], dict]:
         groups[(c["key"], c["season"])].append(c)
     best: dict[tuple[str, int], dict] = {}
     for (key, season), cands in groups.items():
+        if all(c.get("kind") == KIND_SHOW for c in cands) and len(cands) > 1:
+            best[(key, season)] = _merge_programme(cands, score)
+            continue
         clusters: list[list[dict]] = []
         for c in sorted(cands, key=score, reverse=True):
             for cl in clusters:
@@ -386,6 +425,30 @@ def pick_sources(candidates: list[dict], score) -> dict[tuple[str, int], dict]:
             variant = dict(top, key=f"{key}#{normalize(label)}", title=f"{top['title']} ({label})")
             best[(variant["key"], season)] = variant
     return best
+
+
+def _genres_for(kind: str, meta: dict, texts: list[str]) -> list[str]:
+    if kind == KIND_SHOW:
+        return [show_genre(*texts) or "talk"]
+    genres = merge_genres(meta.get("genreIds", []), *texts)
+    if kind == KIND_CARTOON:
+        genres = ["animation"] + [g for g in genres if g not in ("animation", "drama", "soap")]
+    return genres
+
+
+def _merge_programme(cands: list[dict], score) -> dict:
+    """A programme is usually split into monthly playlists: join them, ordered by air date."""
+    top = max(cands, key=score)
+    seen, episodes = set(), []
+    for c in cands:
+        for e in c["episodes"]:
+            if e["v"] not in seen:
+                seen.add(e["v"])
+                episodes.append(dict(e))
+    episodes.sort(key=lambda e: e["p"] or 0)
+    for i, e in enumerate(episodes, 1):
+        e["n"] = i
+    return dict(top, episodes=episodes, playlistId=top["playlistId"] if len(cands) == 1 else None)
 
 
 def _series_id(key: str) -> str:
@@ -411,12 +474,13 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             continue
         if pl.get("channelTitle"):
             channel_titles.setdefault(pl["channelId"], pl["channelTitle"])
-        for c in season_candidates_from_playlist(pid, pl, videos):
+        default_kind = (cfg or {}).get("kind") or pl.get("kind") or KIND_SERIES
+        for c in season_candidates_from_playlist(pid, pl, videos, default_kind):
             c["countries"], c["curated"] = countries, curated
             candidates.append(c)
     for cid, items in state["uploads"].items():
         if cid in channel_cfg and cid not in blocked_channels:
-            for c in season_candidates_from_uploads(cid, items, videos):
+            for c in season_candidates_from_uploads(cid, items, videos, channel_cfg[cid].get("kind") or KIND_SERIES):
                 c["countries"] = list(channel_cfg[cid].get("countries", []))
                 c["curated"] = not channel_cfg[cid].get("auto")
                 candidates.append(c)
@@ -437,6 +501,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     for key, seasons in by_series.items():
         seasons.sort(key=lambda c: c["season"])
         first = seasons[0]
+        kind = _majority([c.get("kind", KIND_SERIES) for c in seasons], 0.5) or first.get("kind", KIND_SERIES)
         countries = list(first["countries"])
         hinted = country_hints(*[t for s in seasons for t in s["texts"][:1]], first["title"])
         if hinted:
@@ -447,7 +512,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         last_upload = _date(uploads[-1]) if uploads else None
 
         meta = None
-        if tmdb:
+        if tmdb and kind != KIND_SHOW:   # TMDB rarely knows Arabic TV programmes
             cached = tmdb_cache.get(key)
             if cached and cached.get("v") != TMDB_CACHE_VERSION:
                 # recorded by older code (worse matching, no actor photos): look it up again
@@ -460,7 +525,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             else:
                 try:
                     meta = tmdb.find_series(first["title"], countries,
-                                            first_upload.year if first_upload else None)
+                                            first_upload.year if first_upload else None,
+                                            any_language=kind == KIND_CARTOON)
                 except Exception as exc:  # network hiccups must not kill the run
                     log.warning("TMDB lookup failed for %s: %s", first["title"], exc)
                     meta = cached.get("data") if cached else None
@@ -510,7 +576,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             "thumb": f"https://i.ytimg.com/vi/{thumb_vid}/hqdefault.jpg",
             "year": year,
             "countries": countries,
-            "genres": merge_genres(meta.get("genreIds", []), *texts),
+            "genres": _genres_for(kind, meta, texts),
+            "kind": kind,
             "ramadan": ramadan,
             "status": status,
             "rating": meta.get("rating"),
@@ -586,7 +653,7 @@ def fetch_all(fetcher: Fetcher, discovery: Discovery, entries: list[dict], playl
                     continue
                 log.info("refreshing %s (%s)", ch["title"], ch["id"])
                 fetcher.refresh_channel(ch, c.get("mode", "playlists"))
-            extra = {p["id"]: {"origin": "config", "countries": p.get("countries", [])}
+            extra = {p["id"]: {"origin": "config", "countries": p.get("countries", []), "kind": p.get("kind", KIND_SERIES)}
                      for p in playlists_cfg if p.get("id")}
             extra.update({k: v for k, v in discovery.discovered_playlists().items() if k not in extra})
             fetcher.refresh_extra_playlists(extra)
