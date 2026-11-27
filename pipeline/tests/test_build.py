@@ -91,3 +91,10 @@ def test_merge_genres():
 
 def test_extract_starring():
     assert extract_starring("قصة..\nبطولة : عادل إمام - يسرا و محمود حميدة") == ["عادل إمام", "يسرا", "محمود حميدة"]
+
+
+def test_unnumbered_episode_gets_a_number():
+    from mosalsalat.build import _order_episodes
+    rows = [{"n": 2, "pos": 1}, {"n": None, "pos": 3}, {"n": 1, "pos": 0}, {"n": 3, "pos": 2}]
+    out = _order_episodes(rows)
+    assert [r["n"] for r in out] == [1, 2, 3, 4]

@@ -63,6 +63,11 @@ class SearchTest {
         assertEquals(listOf("1"), idx.browse(Filter(person = "عباس النوري")).map { it.id })
     }
 
+    @Test fun toleratesNullEpisodeNumbers() {
+        val c = Catalog.parse("""{"series":[{"id":"s","title":"t","seasons":[{"n":1,"episodes":[{"v":"a","n":null,"d":null}]}]}]}""")
+        assertEquals(0, c.series.single().seasons.single().episodes.single().n)
+    }
+
     @Test fun parsesPipelineJson() {
         val json = """{"version":1,"generatedAt":"x","channels":[{"id":"c","title":"t","thumb":null,"countries":["SY"]}],
             "series":[{"id":"s1","title":"الندم","titleEn":null,"year":null,"rating":null,"ramadan":2024,
