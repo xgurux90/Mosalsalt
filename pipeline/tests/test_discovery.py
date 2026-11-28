@@ -81,3 +81,20 @@ def test_discovery_finds_validates_and_promotes():
 
     # Next run: same results are not queued again; exhausted queries are skipped
     assert d.search(today) == 0
+
+
+def test_programmes_and_cartoons_are_kept_with_their_kind():
+    """A talk show (no episode numbers) and a dubbed cartoon (short episodes)."""
+    from mosalsalat.build import season_candidates_from_playlist
+    ts = lambda n: T0 + n * 86400
+    show = {"channelId": "UCs", "title": "برنامج مع ليلى عز العرب", "description": "", "origin": "discovered", "kind": "show",
+            "items": [[f"t{n}", f"مع ليلى عز العرب | حلقة {d} مايو", n, ts(10 - n)] for n, d in enumerate(range(1, 8))]}
+    cartoon = {"channelId": "UCc", "title": "كابتن ماجد مدبلج", "description": "", "origin": "discovered", "kind": "cartoon",
+               "items": [[f"c{n}", f"كابتن ماجد الحلقة {n}", n, ts(n)] for n in range(1, 8)]}
+    videos = {**{f"t{n}": [40 * 60, 1, ts(10 - n)] for n in range(7)}, **{f"c{n}": [9 * 60, 1, ts(n)] for n in range(1, 8)}}
+    s = season_candidates_from_playlist("PLshow", show, videos)
+    assert s and s[0]["kind"] == "show"
+    # dated programme: numbered by air date, oldest first
+    assert [e["v"] for e in s[0]["episodes"]][:2] == ["t6", "t5"]
+    c = season_candidates_from_playlist("PLcar", cartoon, videos)
+    assert c and c[0]["kind"] == "cartoon" and c[0]["title"] == "كابتن ماجد" and len(c[0]["episodes"]) == 7

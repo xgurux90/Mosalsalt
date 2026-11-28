@@ -90,7 +90,7 @@ class Discovery:
                     continue
                 if sn.get("channelId") in self.blocked_channels or looks_like_clip(sn.get("title", "")):
                     continue
-                found[pid] = {"countries": list(q.get("countries", []))}
+                found[pid] = {"countries": list(q.get("countries", [])), "kind": q.get("kind") or "series"}
         self.st["next"] = i % len(queries)
 
         # Download the candidates (playlists.list is 1 unit per 50).
@@ -100,7 +100,7 @@ class Discovery:
             if pl["contentDetails"]["itemCount"] < MIN_ITEMS:
                 self.st["rejected"].append(pid)
                 continue
-            self.f.store_playlist(pl, origin="discovered", countries=found[pid]["countries"])
+            self.f.store_playlist(pl, origin="discovered", countries=found[pid]["countries"], kind=found[pid]["kind"])
             self.st["pending"].append(pid)
             queued += 1
         log.info("discovery: %d searches, %d new playlists queued", done, queued)
@@ -137,11 +137,14 @@ class Discovery:
                 c for pid, ch in self.st["accepted"].items() if ch == cid
                 for c in playlists.get(pid, {}).get("countries", []))
             title = next((p.get("channelTitle") for p in playlists.values() if p["channelId"] == cid), cid)
+            kinds = collections.Counter(playlists.get(pid, {}).get("kind", "series")
+                                        for pid, ch in self.st["accepted"].items() if ch == cid)
             out[cid] = {"id": cid, "name": title, "countries": [c for c, _ in countries.most_common(2)],
-                        "mode": "playlists", "auto": True}
+                        "mode": "playlists", "auto": True, "kind": kinds.most_common(1)[0][0]}
         return out
 
     def discovered_playlists(self) -> dict[str, dict]:
         playlists = self.f.state["playlists"]
-        return {pid: {"origin": "discovered", "countries": playlists[pid].get("countries", [])}
+        return {pid: {"origin": "discovered", "countries": playlists[pid].get("countries", []),
+                      "kind": playlists[pid].get("kind", "series")}
                 for pid in self.st["accepted"] if pid in playlists}

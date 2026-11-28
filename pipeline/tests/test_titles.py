@@ -68,3 +68,39 @@ def test_clean_description():
     out = clean_description(d)
     assert out.startswith("تدور أحداث المسلسل") and "http" not in out and "#" not in out
     assert clean_description("اشترك الآن") is None
+
+
+from mosalsalat.parsing import KIND_CARTOON, KIND_SERIES, KIND_SHOW, classify_kind, show_genre
+
+
+@pytest.mark.parametrize("title,context,kind", [
+    ("باب الحارة", "مسلسل باب الحارة كامل", KIND_SERIES),
+    ("الإمام", "مسلسل الإمام الحلقة 1", KIND_SERIES),          # a drama, despite "الإمام"
+    ("حديث الصباح والمساء", "", KIND_SERIES),
+    ("مع ليلى عز العرب", "", KIND_SHOW),
+    ("خواطر الشعراوي", "", KIND_SHOW),
+    ("فوازير عمو فؤاد", "", KIND_SHOW),
+    ("مطبخ الحياة", "", KIND_SHOW),
+    ("كابتن ماجد", "كابتن ماجد الحلقة 1 مدبلج", KIND_CARTOON),
+    ("عدنان ولينا", "", KIND_CARTOON),
+    ("الحوت الأبيض", "كرتون قديم مدبلج", KIND_CARTOON),
+    ("موجز الأخبار", "", None),
+    ("أقوى مشاهد سوق العصر", "", None),
+])
+def test_classify_kind(title, context, kind):
+    assert classify_kind(title, context) == kind
+
+
+def test_default_kind_from_source():
+    # a channel / search marked as programmes
+    assert classify_kind("صباح الخير يا مصر", "", default=KIND_SHOW) == KIND_SHOW
+    assert classify_kind("الحوت الأبيض", "", default=KIND_CARTOON) == KIND_CARTOON
+
+
+@pytest.mark.parametrize("title,genre", [
+    ("خواطر الشعراوي", "religious"), ("فوازير نيللي", "fawazir"), ("مطبخ منال العالم", "cooking"),
+    ("برنامج المسابقات نعم صحيح", "competition"), ("كورة كل يوم", "sports"), ("مع عمرو الليثي", "talk"),
+    ("افتح يا سمسم", "kidsshow"),
+])
+def test_show_genre(title, genre):
+    assert show_genre(title) == genre

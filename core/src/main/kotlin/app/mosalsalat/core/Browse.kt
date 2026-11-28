@@ -12,6 +12,8 @@ data class Filter(
     val status: String? = null,
     val person: String? = null,
     val sort: SortOrder = SortOrder.RECENT,
+    /** Series / programme / cartoon; null = all. */
+    val kind: String? = null,
 ) {
     val isEmpty: Boolean
         get() = countries.isEmpty() && genres.isEmpty() && ramadan == null && decade == null &&
@@ -22,6 +24,7 @@ data class Filter(
             channelId != null, status != null, person != null).count { it }
 
     fun matches(s: Series): Boolean {
+        if (kind != null && s.kind != kind) return false
         if (countries.isNotEmpty() && s.countries.none { it in countries }) return false
         if (genres.isNotEmpty() && s.genres.none { it in genres }) return false
         if (ramadan != null && s.ramadan != ramadan) return false
@@ -49,6 +52,14 @@ class CatalogIndex(val catalog: Catalog) {
         .sortedByDescending { it.value }
     val channelFacets: List<Facet<String>> = facet(catalog.series.map { it.channelId })
     val people: List<Facet<String>> = facet(catalog.series.flatMap { it.cast })
+
+    /** Genres present among titles of one kind (all kinds when null). */
+    fun genresFor(kind: String?): List<Facet<String>> =
+        if (kind == null) genres else facet(catalog.series.filter { it.kind == kind }.flatMap { it.genres })
+
+    fun ofKind(kind: String): List<Series> = byKind[kind].orEmpty()
+
+    private val byKind: Map<String, List<Series>> by lazy { catalog.series.groupBy { it.kind } }
 
     fun browse(filter: Filter): List<Series> = sort(catalog.series.filter { filter.matches(it) }, filter.sort)
 

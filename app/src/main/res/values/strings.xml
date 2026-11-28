@@ -184,4 +184,15 @@
     <string name="widget_title">متابعة المشاهدة</string>
     <string name="widget_desc">الحلقة التالية من المسلسلات التي تتابعها</string>
     <string name="widget_empty">ابدأ مشاهدة مسلسل ليظهر هنا.</string>
+    <string name="tab_series">مسلسلات</string>
+    <string name="tab_shows">برامج</string>
+    <string name="tab_cartoons">كرتون</string>
+    <string name="kind_empty">لا يوجد شيء هنا بعد. يُضاف المزيد مع التحديث اليومي للكتالوج.</string>
+    <string name="row_cartoon_classics">كلاسيكيات الكرتون المدبلج</string>
+    <string name="genre_talk">برامج حوارية</string>
+    <string name="genre_cooking">طبخ</string>
+    <string name="genre_fawazir">فوازير</string>
+    <string name="genre_competition">مسابقات ومقالب</string>
+    <string name="genre_sports">رياضة</string>
+    <string name="genre_kidsshow">برامج أطفال</string>
 </resources>

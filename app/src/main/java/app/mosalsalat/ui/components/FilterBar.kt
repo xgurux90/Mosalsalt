@@ -99,9 +99,16 @@ fun FilterBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Labels.kinds.forEach { k ->
+            FilterChip(
+                selected = filter.kind == k,
+                onClick = { onChange(filter.copy(kind = if (filter.kind == k) null else k, genres = emptySet())) },
+                label = { Text(stringResource(Labels.kindRes(k))) },
+            )
+        }
         if (!filter.isEmpty) {
             AssistChip(
-                onClick = { onChange(Filter(sort = filter.sort)) },
+                onClick = { onChange(Filter(sort = filter.sort, kind = filter.kind)) },
                 label = { Text(stringResource(R.string.filter_clear)) },
                 leadingIcon = { Icon(Icons.Filled.Close, null, Modifier.size(18.dp)) },
             )
@@ -141,7 +148,7 @@ fun FilterBar(
         DropdownChip(
             label = stringResource(R.string.filter_genre),
             selected = filter.genres.firstOrNull(),
-            options = index.genres.map { it.value to genreLabel(it.value) + " (${it.count})" },
+            options = index.genresFor(filter.kind).map { it.value to genreLabel(it.value) + " (${it.count})" },
             onSelect = { onChange(filter.copy(genres = setOfNotNull(it))) },
         )
         if (index.ramadanSeasons.isNotEmpty()) {

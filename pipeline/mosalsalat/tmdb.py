@@ -43,14 +43,16 @@ class Tmdb:
             return None
         return None
 
-    def find_series(self, title: str, countries: list[str], year_hint: int | None) -> dict | None:
+    def find_series(self, title: str, countries: list[str], year_hint: int | None,
+                    any_language: bool = False) -> dict | None:
+        """Best TMDB match. Arabic originals only, unless [any_language] (dubbed cartoons)."""
         data = self._get("search/tv", query=title, language="ar", include_adult="false")
         if not data:
             return None
         want = normalize(title).replace(" ", "")
         best, best_score = None, 0.0
         for r in data.get("results", [])[:10]:
-            if r.get("original_language") != "ar":
+            if r.get("original_language") != "ar" and not any_language:
                 continue
             names = {normalize(r.get("name", "")).replace(" ", ""),
                      normalize(r.get("original_name", "")).replace(" ", "")}
@@ -61,7 +63,10 @@ class Tmdb:
             else:
                 continue
             origin = set(r.get("origin_country") or [])
-            if countries and origin & set(countries):
+            if any_language:
+                if 16 in (r.get("genre_ids") or []):
+                    score += 0.3   # animation
+            elif countries and origin & set(countries):
                 score += 0.3
             elif origin and not origin & ARAB_COUNTRIES:
                 score -= 0.5
