@@ -155,7 +155,7 @@ playlists:
 # scanned completely. The daily REPORT.md lists what was found.
 discovery:
   enabled: true
-  searches_per_run: 30
+  searches_per_run: 45
   queries:
     # Syria
     - {q: "مسلسل سوري كامل", countries: [SY]}
