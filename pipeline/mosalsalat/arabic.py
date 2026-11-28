@@ -8,6 +8,8 @@ _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890
 _LETTERS = str.maketrans({
     "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا",
     "ى": "ي", "ئ": "ي", "ؤ": "و", "ة": "ه",
+    # Persian / Urdu letter forms some uploaders use
+    "ی": "ي", "ی": "ي", "ک": "ك", "ہ": "ه", "ۀ": "ه",
 })
 _NON_WORD = re.compile(r"[^\w\s]", re.UNICODE)
 _SPACES = re.compile(r"\s+")

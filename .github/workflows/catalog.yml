@@ -2,7 +2,7 @@ name: Catalog
 
 on:
   schedule:
-    - cron: "23 2 * * *"   # every day at 02:23 UTC
+    - cron: "17 9 * * *"   # every day at 09:17 UTC, after the YouTube quota resets (08:00 UTC)
   workflow_dispatch:
   push:
     paths:

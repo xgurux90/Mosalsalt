@@ -104,3 +104,50 @@ def test_default_kind_from_source():
 ])
 def test_show_genre(title, genre):
     assert show_genre(title) == genre
+
+
+from mosalsalat.parsing import clean_cartoon_title
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("سالي في رحلة العجائب مدبلج", "سالي في رحلة العجائب"),
+    ("سالي في رحلة العجائب مدبلج عربى", "سالي في رحلة العجائب"),
+    ("انمي النهر الاحمر", "النهر الاحمر"),
+    ("كرتون جولي الزهرة البرية", "جولي الزهرة البرية"),
+    ("مغامرات عدنان ولينا", "مغامرات عدنان ولينا"),
+    ("كارتون ثمانينات وتسعينات", ""),
+    ("كرتون قديمه حلوه", ""),
+    ("سبيستون", ""),
+    ("فيلم توم وجيري القراصنة والكنز بالعربي", ""),
+    ("لعبة عدنان ولينا", ""),
+    ("كابتن ماجد كابتن ماجد كابتن ماجد", "كابتن ماجد"),
+    ("زينة ونحول حلقات جديده", "زينة ونحول"),
+    ("ريمي النسخة الاصلية", "ريمي"),
+])
+
+def test_clean_cartoon_title(raw, expected):
+    assert clean_cartoon_title(raw) == expected
+
+
+def test_persian_letters_merge():
+    from mosalsalat.parsing import series_key
+    assert series_key("هایدی") == series_key("هايدي")
+
+
+@pytest.mark.parametrize("t", ["عدنان ولينا موسيقى", "تعلم الانجليزية من فيلم", "جزيرة الكنز مراجعة وتلخيص"])
+def test_cartoon_side_content_is_skipped(t):
+    from mosalsalat.parsing import looks_like_clip
+    assert looks_like_clip(t)
+
+
+def test_cartoon_variants_share_a_key():
+    from mosalsalat.parsing import cartoon_key, clean_cartoon_title
+    keys = {cartoon_key(clean_cartoon_title(t)) for t in
+            ["الكابتن ماجد", "كابتن ماجد", "حلقات الكابتن ماجد", "كابتن ماجد كاامل"]}
+    assert len(keys) == 1
+
+
+@pytest.mark.parametrize("t", ["ا", "إسلامي", "دوبلاج", "ديزني", "مغامرات", "قصص اطفال", "بدون ترجمة", "كرتوني"])
+def test_generic_cartoon_titles_dropped(t):
+    from mosalsalat.parsing import clean_cartoon_title
+    assert clean_cartoon_title(t) == ""
