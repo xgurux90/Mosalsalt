@@ -34,7 +34,9 @@ from .parsing import (
     KIND_CARTOON,
     KIND_SERIES,
     KIND_SHOW,
+    cartoon_key,
     classify_kind,
+    clean_cartoon_title,
     clean_show_title,
     is_cartoon,
     is_non_series,
@@ -197,6 +199,22 @@ class Fetcher:
         return [i["contentDetails"]["videoId"], title, sn.get("position", 0),
                 _epoch(i["contentDetails"].get("videoPublishedAt") or sn.get("publishedAt"))]
 
+    def fetch_details_for(self, ids: list[str]) -> None:
+        """Look up length / embeddable for specific videos (1 unit per 50)."""
+        missing = sorted({v for v in ids if v not in self.state["videos"]})
+        log.info("fetching details for %d queued videos", len(missing))
+        found = set()
+        for v in self.yt.videos(missing):
+            found.add(v["id"])
+            self.state["videos"][v["id"]] = [
+                parse_duration(v["contentDetails"].get("duration")),
+                1 if v.get("status", {}).get("embeddable", True) else 0,
+                _epoch(v["snippet"].get("publishedAt")),
+            ]
+        for v in missing:
+            if v not in found:
+                self.state["videos"][v] = [0, 0, 0]
+
     def fetch_video_details(self) -> None:
         wanted = set()
         for pl in self.state["playlists"].values():
@@ -291,6 +309,12 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_ki
     durations = [r["d"] for r in rows if r["d"]]
     if durations and statistics.median(durations) < min_median:
         return []
+    if (kind0 == KIND_CARTOON and durations and statistics.median(durations) > 32 * 60
+            and not is_cartoon(pl["title"], *[r["title"] for r in rows[:5]])):
+        # "مسلسل … مدبلج" with 40-minute episodes is a dubbed drama, not a cartoon
+        kind0 = KIND_SERIES
+        if statistics.median(durations) < KIND_SECONDS[KIND_SERIES][1]:
+            return []
     numbered_share = sum(1 for r in rows if r["n"] is not None) / len(rows)
     if kind0 == KIND_SHOW:
         # Programmes are dated ("حلقة 12 مايو" is a date, not episode 12):
@@ -317,6 +341,13 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_ki
         groups[parse_season_number(pl["title"]) or _majority([r["s"] for r in rows], 0.6)] = rows
 
     title_from_items = _majority([series_key(r["t"]) for r in rows if r["t"]], 0.4)
+    if not title_from_items and kind0 != KIND_SHOW:
+        # A compilation ("روائع الكرتون القديم"): split it into one entry per title.
+        split = season_candidates_from_uploads(pl["channelId"], [i for i in pl["items"]], videos, kind0)
+        if split:
+            for c in split:
+                c.update(source="playlist", texts=[pl["title"], ""], starring=[])
+            return split
     display = None
     if title_from_items:
         display = next(r["t"] for r in rows if r["t"] and series_key(r["t"]) == title_from_items)
@@ -332,6 +363,10 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_ki
         if not trusted:
             return []
         kind = kind0
+    if kind == KIND_CARTOON:
+        display = clean_cartoon_title(display)
+        if not display:
+            return []
     if kind == KIND_SHOW:
         display = clean_show_title(display)
         groups = {None: rows}   # programmes have no seasons; monthly playlists are merged later
@@ -344,7 +379,8 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_ki
         if len(srows) < MIN_EPISODES:
             continue
         out.append({
-            "key": series_key(display), "title": display, "season": season or 1, "kind": kind,
+            "key": cartoon_key(display) if kind == KIND_CARTOON else series_key(display),
+            "title": display, "season": season or 1, "kind": kind,
             "playlistId": pid, "channelId": pl["channelId"], "source": "playlist",
             "variant": title_variant(pl["title"], display),
             "texts": [pl["title"], pl.get("description", "")], "starring": pl.get("starring", []),
@@ -365,9 +401,13 @@ def season_candidates_from_uploads(channel_id: str, items: list, videos: dict, d
         kind = classify_kind(name, title, default=default_kind) if name else None
         if kind is None or kind == KIND_SHOW:
             continue   # programmes need their playlists (they are dated, not numbered)
+        if kind == KIND_CARTOON:
+            name = clean_cartoon_title(name)
+            if not name:
+                continue
         if (dur and dur < KIND_SECONDS[kind][0]) or videos.get(vid) == [0, 0, 0]:
             continue
-        k = series_key(name)
+        k = cartoon_key(name) if kind == KIND_CARTOON else series_key(name)
         titles.setdefault(k, name)
         s = parse_season_number(title) or 1
         groups.setdefault((k, s), []).append({
@@ -535,6 +575,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             meta = tmdb_cache[key].get("data")
 
         meta = meta or {}
+        if kind == KIND_CARTOON and meta.get("tmdbId") and 16 not in meta.get("genreIds", []):
+            kind = KIND_SERIES   # TMDB knows it, and it isn't animation: a dubbed drama
         for name, img in (meta.get("profiles") or {}).items():
             people.setdefault(name, img)
         if meta.get("countries"):
@@ -622,9 +664,17 @@ def fetch_all(fetcher: Fetcher, discovery: Discovery, entries: list[dict], playl
     resolved earlier are always included (that needs no API call)."""
     quota_hit = False
     queued = 0
-    if discovery.enabled:
+    # 1. Finish judging playlists found earlier: their video lengths come first.
+    try:
+        fetcher.fetch_details_for(discovery.pending_video_ids())
+    except QuotaExhausted as exc:
+        quota_hit = True
+        log.warning("quota reached while checking queued playlists: %s", exc)
+    # 2. Look for more (paced: skipped while many playlists are still waiting).
+    if discovery.enabled and not quota_hit:
         try:
             queued = discovery.search(today)
+            fetcher.fetch_details_for(discovery.pending_video_ids())
         except QuotaExhausted as exc:
             quota_hit = True
             log.warning("quota reached during discovery: %s", exc)
@@ -696,10 +746,9 @@ def main(argv: list[str] | None = None) -> int:
     channel_cfg, resolved, quota_hit, queued = fetch_all(fetcher, discovery, entries,
                                                          cfg.get("playlists") or [], today)
 
-    accepted: list[str] = []
-    if not quota_hit:  # needs video durations to judge, otherwise try again next run
-        accepted = discovery.validate(
-            lambda pid, pl: bool(season_candidates_from_playlist(pid, pl, state["videos"])))
+    # Judge every waiting playlist whose video lengths are known (the rest wait).
+    accepted = discovery.validate(
+        lambda pid, pl: bool(season_candidates_from_playlist(pid, pl, state["videos"])))
 
     tmdb = Tmdb(tmdb_key) if tmdb_key else None
     report = list(fetcher.report)
@@ -716,7 +765,8 @@ def main(argv: list[str] | None = None) -> int:
     per_channel = collections.Counter(s["channelId"] for s in catalog["series"])
     lines = [
         f"# Catalog report — {catalog['generatedAt']}", "",
-        f"* Series: **{len(catalog['series'])}**",
+        f"* Titles: **{len(catalog['series'])}** — " + ", ".join(
+            f"{k}: {n}" for k, n in collections.Counter(x.get("kind", "series") for x in catalog["series"]).most_common()),
         f"* Episodes: **{sum(len(se['episodes']) for s in catalog['series'] for se in s['seasons'])}**",
         f"* YouTube quota used this run: {yt.used} / {args.budget}" + (" (stopped early to stay within the daily limits — continues next run)" if quota_hit else ""),
         f"* TMDB calls: {tmdb.calls if tmdb else 'disabled (no TMDB_API_KEY)'}", "",
@@ -731,6 +781,7 @@ def main(argv: list[str] | None = None) -> int:
     lines += ["", "## Discovery", "",
               f"* New playlists checked this run: {queued}, accepted as series: {len(accepted)}",
               f"* Discovered series playlists in total: {len(dst.get('accepted', {}))}",
+              f"* Waiting to be checked: {len(dst.get('pending', []))} downloaded, {len(dst.get('queue', {}))} queued",
               f"* Rejected (not series): {len(dst.get('rejected', []))}", "",
               "Channels found by discovery (add an id to `blocked_channels` in channels.yaml to hide one):", "",
               "| Channel | Series playlists |", "|---|---|"]

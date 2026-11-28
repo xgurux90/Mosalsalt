@@ -98,3 +98,22 @@ def test_programmes_and_cartoons_are_kept_with_their_kind():
     assert [e["v"] for e in s[0]["episodes"]][:2] == ["t6", "t5"]
     c = season_candidates_from_playlist("PLcar", cartoon, videos)
     assert c and c[0]["kind"] == "cartoon" and c[0]["title"] == "كابتن ماجد" and len(c[0]["episodes"]) == 7
+
+
+def test_compilation_playlist_is_split_per_cartoon():
+    from mosalsalat.build import season_candidates_from_playlist
+    names = ["كابتن ماجد", "عدنان ولينا", "الكابتن رابح"]
+    items = [[f"v{k}{n}", f"{name} الحلقة {n}", k * 10 + n, T0 + k * 1000 + n]
+             for k, name in enumerate(names) for n in range(1, 6)]
+    pl = {"channelId": "UCx", "title": "روائع الكرتون القديم وذكريات الطفولة", "description": "",
+          "origin": "discovered", "kind": "cartoon", "items": items}
+    videos = {i[0]: [20 * 60, 1, i[3]] for i in items}
+    out = season_candidates_from_playlist("PLmix", pl, videos)
+    assert sorted(c["title"] for c in out) == sorted(names)
+    assert all(c["kind"] == "cartoon" and len(c["episodes"]) == 5 for c in out)
+
+
+def test_song_playlists_are_skipped():
+    from mosalsalat.parsing import looks_like_clip
+    assert looks_like_clip("اغاني كرتون زمان")
+    assert looks_like_clip("شارات سبيستون")

@@ -21,6 +21,9 @@ END = "END"
 RESET_DAYS = 14
 PROMOTE_AFTER = 3          # accepted series from one channel before its whole channel is scanned
 MIN_ITEMS = 5
+MAX_NEW_PER_RUN = 300      # new playlists downloaded per run; the rest wait in a queue
+SEARCH_WHEN_PENDING_BELOW = 400   # don't search for more while plenty is still waiting to be checked
+DETAILS_SHARE = 0.9        # share of a playlist's videos whose length must be known to judge it
 
 
 def _queries(cfg: dict) -> list[dict]:
@@ -42,6 +45,7 @@ class Discovery:
         st.setdefault("tokens", {})
         st.setdefault("resetAt", dt.date.today().isoformat())
         st.setdefault("pending", [])
+        st.setdefault("queue", {})        # found but not downloaded yet: playlistId -> {countries, kind}
         st.setdefault("accepted", {})     # playlistId -> channelId
         st.setdefault("rejected", [])
         self.st = st
@@ -62,9 +66,13 @@ class Discovery:
             self.st["resetAt"] = today.isoformat()
 
         known = set(self.f.state["playlists"]) | set(self.st["rejected"]) | set(self.st["pending"]) | \
-            self.blocked_playlists
+            set(self.st["queue"]) | self.blocked_playlists
         found: dict[str, dict] = {}
         searches = int(self.cfg.get("searches_per_run", 20))
+        if len(self.st["pending"]) + len(self.st["queue"]) >= SEARCH_WHEN_PENDING_BELOW:
+            searches = 0   # check what we already found before looking for more
+            log.info("discovery: %d playlists waiting, not searching this run",
+                     len(self.st["pending"]) + len(self.st["queue"]))
         i = self.st["next"]
         done = 0
         tries = 0
@@ -93,7 +101,10 @@ class Discovery:
                 found[pid] = {"countries": list(q.get("countries", [])), "kind": q.get("kind") or "series"}
         self.st["next"] = i % len(queries)
 
-        # Download the candidates (playlists.list is 1 unit per 50).
+        # Queue what was found; download at most MAX_NEW_PER_RUN this run.
+        self.st["queue"].update(found)
+        take = sorted(self.st["queue"])[:MAX_NEW_PER_RUN]
+        found = {pid: self.st["queue"].pop(pid) for pid in take}
         queued = 0
         for pl in self.yt.playlists_by_id(sorted(found)):
             pid = pl["id"]
@@ -106,13 +117,30 @@ class Discovery:
         log.info("discovery: %d searches, %d new playlists queued", done, queued)
         return queued
 
+    def pending_video_ids(self) -> list[str]:
+        """Videos of waiting playlists whose length is still unknown (to look up first)."""
+        videos = self.f.state["videos"]
+        playlists = self.f.state["playlists"]
+        out: list[str] = []
+        for pid in self.st["pending"]:
+            out.extend(i[0] for i in playlists.get(pid, {}).get("items", []) if i[0] not in videos)
+        return out
+
     def validate(self, is_series) -> list[str]:
-        """Keep pending playlists that look like series; drop the rest. Returns accepted ids."""
+        """Judge waiting playlists whose video lengths are known: keep real series, drop
+        the rest. Playlists still missing details stay waiting. Returns accepted ids."""
         accepted = []
         playlists = self.f.state["playlists"]
+        videos = self.f.state["videos"]
+        still: list[str] = []
         for pid in self.st["pending"]:
             pl = playlists.get(pid)
             if pl is None:
+                continue
+            items = pl.get("items", [])
+            known = sum(1 for i in items if i[0] in videos)
+            if items and known / len(items) < DETAILS_SHARE:
+                still.append(pid)
                 continue
             if is_series(pid, pl):
                 self.st["accepted"][pid] = pl["channelId"]
@@ -120,7 +148,7 @@ class Discovery:
             else:
                 self.st["rejected"].append(pid)
                 playlists.pop(pid, None)
-        self.st["pending"] = []
+        self.st["pending"] = still
         # keep the rejected list bounded
         self.st["rejected"] = self.st["rejected"][-20000:]
         return accepted

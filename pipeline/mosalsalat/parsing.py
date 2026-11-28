@@ -300,7 +300,9 @@ def series_key(title: str) -> str:
 
 _CLIP_WORDS = re.compile(
     r"(?:برومو|اعلان|إعلان|تريلر|trailer|promo|teaser|مقطع|مقاطع|مشهد|مشاهد|كواليس|"
-    r"لقاء|حوار|ملخص|اغنيه|أغنية|اغنية|تتر|شارة|شاره|best scenes|shorts|#shorts|ريأكشن|reaction)",
+    r"لقاء|حوار|ملخص|اغنيه|أغنية|اغنية|اغاني|أغاني|اغانى|تتر|تترات|شارة|شاره|شارات|كليب|best scenes|shorts|#shorts|"
+    r"ريأكشن|reaction|songs?\b|opening|ending|اناشيد|أناشيد|نشيد|تختيم|walkthrough|gameplay|"
+    r"موسيقى|موسيقي|لتعلم|تعلم\s|مراجعة|مراجعه|تلخيص|نظريات|النظريات|تحليل|رسم\s+شخصي)",
     re.IGNORECASE,
 )
 
@@ -447,3 +449,45 @@ def clean_show_title(title: str) -> str:
     t = _SHOW_NOISE.sub(" ", title or "")
     t = _finalize(_SPACES.sub(" ", t).strip())
     return t if has_arabic(t) else (title or "")
+
+
+_CARTOON_NOISE = re.compile(
+    rf"\b(?:{_A}ل)?(?:كرتون|ك{_A}رتون|كرتونات|{_A}نمي|{_A}نمى|رسوم\s+متحرك{_H}|مدبلج{_H}?|ب{_A}لعربي{_H}?|ب{_A}لعربى|عربي{_H}?|عربى|"
+    rf"مترجم{_H}?|حقيقي|قديم{_H}?|ك{_A}مل{_H}?|{_A}لحلق{_A}ت|جميع|سبيستون(?:ي{_H})?|سبيس\s+تون|spacetoon|cartoon|anime|hd|"
+    rf"حلق{_A}ت\s+جديد{_H}|{_A}لنسخ{_H}\s+{_A}ل{_A}صلي{_H}|بجود{_H}\s+ع{_A}لي{_H}|{_A}لموسم(?:\s+\d+)?|حلق{_A}ت|ك{_A}+مل|تجميع|\d+)\b",
+    re.IGNORECASE,
+)
+_GENERIC_CARTOON = re.compile(
+    rf"^(?:(?:روائع|ذكري{_A}ت|{_A}لطفول{_H}|زم{_A}ن|ثم{_A}نين{_A}ت|تسعين{_A}ت|{_A}لثم{_A}نين{_A}ت|{_A}لتسعين{_A}ت|حلو{_H}?|{_A}لمفضل|"
+    rf"رومنسي|رومانسي|كوميدي|ري{_A}ضي|{_A}طف{_A}ل|للاطف{_A}ل|{_A}لزمن|{_A}لجميل|و|من|في|{_A}ل{_A}فضل|{_A}جمل|مجموع{_H}|روسي|ي{_A}ب{_A}ني|"
+    rf"{_A}مريكي|صيني|كوري|مدرسي|{_A}لم{_A}ني|{_A}سل{_A}مي|{_A}لفصحى|بدون|ترجم{_H}|دوبل{_A}ج|دبلج{_H}|ديزني|كرتوني|مغ{_A}مر{_A}ت|قصص|حك{_A}ي{_A}ت|"
+    rf"تعليم|{_A}لرسم|{_A}فل{_A}م|زكري{_A}ت|تجميع|بلعربي|ب{_A}لعربي|{_A}كبر|جذ{_A}ب|سكيتش|تون)\s*)+$"
+)
+_NOT_A_CARTOON_SERIES = re.compile(rf"^(?:فيلم|فلم|{_A}فل{_A}م|لعب{_H}\s)")
+
+
+def clean_cartoon_title(title: str) -> str:
+    """"سالي في رحلة العجائب مدبلج عربى" -> "سالي في رحلة العجائب"; "" for generic
+    compilation names ("كارتون ثمانينات وتسعينات"), films and games."""
+    t = (title or "").strip()
+    if _NOT_A_CARTOON_SERIES.search(t):
+        return ""
+    cleaned = _finalize(_SPACES.sub(" ", _CARTOON_NOISE.sub(" ", t)).strip(" .-"))
+    cleaned = re.sub(r"[.…]+", " ", cleaned).strip()
+    # "كابتن ماجد كابتن ماجد كابتن ماجد" -> "كابتن ماجد"
+    words = cleaned.split()
+    for size in range(1, len(words) // 2 + 1):
+        if len(words) % size == 0 and words == words[:size] * (len(words) // size):
+            cleaned = " ".join(words[:size])
+            break
+    if not cleaned or not has_arabic(cleaned) or _GENERIC_CARTOON.match(cleaned) or len(normalize(cleaned)) < 3:
+        return ""
+    return _SPACES.sub(" ", cleaned)
+
+
+def cartoon_key(title: str) -> str:
+    """Grouping key for cartoons: "الكابتن ماجد" and "كابتن ماجد" are the same show."""
+    words = normalize(title).split()
+    if words and words[0].startswith("ال") and len(words[0]) > 4:
+        words[0] = words[0][2:]
+    return "".join(words)
