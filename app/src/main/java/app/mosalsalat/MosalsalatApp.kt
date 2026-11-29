@@ -5,6 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import app.mosalsalat.data.CatalogRefreshWorker
 import app.mosalsalat.data.CatalogRepository
 import app.mosalsalat.data.Notifications
+import app.mosalsalat.data.ProfileStore
 import app.mosalsalat.data.Settings
 import app.mosalsalat.data.UserDataRepository
 import kotlinx.coroutines.CoroutineScope
@@ -36,7 +37,7 @@ class AppContainer(app: Application) {
         .build()
     val catalog = CatalogRepository(app, settings, http, scope)
     val userData = UserDataRepository(app, scope)
-    val profiles = app.mosalsalat.data.ProfileStore(app, userData)
+    val profiles = ProfileStore(app, userData)
 }
 
 val LocalContainer = staticCompositionLocalOf<AppContainer> { error("AppContainer not provided") }
