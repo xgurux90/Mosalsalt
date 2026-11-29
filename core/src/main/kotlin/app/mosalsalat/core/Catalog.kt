@@ -2,7 +2,10 @@ package app.mosalsalat.core
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import java.io.InputStream
 
 /** The catalog file produced by the pipeline (see pipeline/mosalsalat/build.py). */
 @Serializable
@@ -22,6 +25,10 @@ data class Catalog(
         }
 
         fun parse(text: String): Catalog = json.decodeFromString(serializer(), text)
+
+        /** Parses straight from a stream, without holding the whole (large) file as text. */
+        @OptIn(ExperimentalSerializationApi::class)
+        fun parse(input: InputStream): Catalog = json.decodeFromStream(serializer(), input)
     }
 }
 

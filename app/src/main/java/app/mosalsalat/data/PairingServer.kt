@@ -7,8 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.io.BufferedInputStream
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.ServerSocket
@@ -50,27 +49,29 @@ class PairingServer(private val container: AppContainer, private val scope: Coro
 
     private fun handle(client: Socket) = client.use { s ->
         s.soTimeout = 15_000
-        val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
-        val requestLine = reader.readLine() ?: return
+        // Read bytes, not characters: Content-Length counts bytes, and Arabic text
+        // (e.g. recent searches in a backup) takes more bytes than characters.
+        val input = BufferedInputStream(s.getInputStream())
+        val requestLine = readLine(input) ?: return
         val parts = requestLine.split(" ")
         if (parts.size < 2) return
         val method = parts[0]
         val target = parts[1]
         var length = 0
         while (true) {
-            val line = reader.readLine() ?: break
+            val line = readLine(input) ?: break
             if (line.isEmpty()) break
             if (line.lowercase().startsWith("content-length:")) length = line.substringAfter(':').trim().toIntOrNull() ?: 0
         }
         val body = if (length in 1..5_000_000) {
-            val buf = CharArray(length)
+            val buf = ByteArray(length)
             var read = 0
             while (read < length) {
-                val n = reader.read(buf, read, length - read)
+                val n = input.read(buf, read, length - read)
                 if (n < 0) break
                 read += n
             }
-            String(buf, 0, read)
+            String(buf, 0, read, Charsets.UTF_8)
         } else ""
         val path = target.substringBefore('?')
         val query = target.substringAfter('?', "").split('&').mapNotNull {
@@ -80,7 +81,8 @@ class PairingServer(private val container: AppContainer, private val scope: Coro
         val out = s.getOutputStream()
         fun reply(code: Int, type: String, text: String, extra: String = "") {
             val bytes = text.toByteArray(Charsets.UTF_8)
-            out.write(("HTTP/1.1 $code OK\r\nContent-Type: $type; charset=utf-8\r\nContent-Length: ${bytes.size}\r\n" +
+            val status = when (code) { 200 -> "OK"; 400 -> "Bad Request"; 403 -> "Forbidden"; else -> "Not Found" }
+            out.write(("HTTP/1.1 $code $status\r\nContent-Type: $type; charset=utf-8\r\nContent-Length: ${bytes.size}\r\n" +
                 "Cache-Control: no-store\r\n${extra}Connection: close\r\n\r\n").toByteArray())
             out.write(bytes)
             out.flush()
@@ -104,6 +106,18 @@ class PairingServer(private val container: AppContainer, private val scope: Coro
                 reply(if (ok) 200 else 400, "text/plain", if (ok) "OK" else "Not a Mosalsalat backup file")
             }
             else -> reply(404, "text/plain", "Not found")
+        }
+    }
+
+    /** One header line (ASCII), without the line break; null at end of stream. */
+    private fun readLine(input: BufferedInputStream): String? {
+        val sb = StringBuilder()
+        while (true) {
+            val b = input.read()
+            if (b < 0) return if (sb.isEmpty()) null else sb.toString()
+            if (b == '\n'.code) return sb.toString().trimEnd('\r')
+            if (sb.length > 8_000) return sb.toString()
+            sb.append(b.toChar())
         }
     }
 

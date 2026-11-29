@@ -51,18 +51,13 @@ class CatalogRepository(
     }
 
     private fun loadLocal() {
-        val text = when {
-            file.exists() -> runCatching { file.readText() }.getOrNull()
-            else -> null
-        } ?: runCatching {
-            context.assets.open("catalog.json").bufferedReader().use { it.readText() }
-        }.getOrNull()
-        if (text != null) {
-            runCatching { Catalog.parse(text) }
-                .onSuccess { cat ->
-                    _state.update { it.copy(index = CatalogIndex(cat), lastUpdated = settings.catalogFetchedAt) }
-                }
-                .onFailure { Log.w(TAG, "local catalog unreadable", it) }
+        // Stream-parse: the catalog is large (15+ MB), so never hold it as one string.
+        val catalog = (if (file.exists()) runCatching { file.inputStream().buffered().use { Catalog.parse(it) } }.getOrNull() else null)
+            ?: runCatching { context.assets.open("catalog.json").buffered().use { Catalog.parse(it) } }
+                .onFailure { Log.w(TAG, "no readable local catalog", it) }
+                .getOrNull()
+        if (catalog != null && _state.value.index == null) {
+            _state.update { it.copy(index = CatalogIndex(catalog), lastUpdated = settings.catalogFetchedAt) }
         }
     }
 
@@ -84,12 +79,13 @@ class CatalogRepository(
                             RefreshOutcome.UNCHANGED
                         }
                         resp.isSuccessful -> {
-                            val body = resp.body?.string() ?: throw IOException("empty response")
-                            val catalog = Catalog.parse(body)
+                            val body = resp.body ?: throw IOException("empty response")
+                            // Download to a temporary file, check it parses, then replace the old copy.
                             val tmp = File(file.path + ".tmp")
-                            tmp.writeText(body)
+                            tmp.outputStream().use { out -> body.byteStream().use { it.copyTo(out) } }
+                            val catalog = tmp.inputStream().buffered().use { Catalog.parse(it) }
                             if (!tmp.renameTo(file)) {
-                                file.writeText(body)
+                                tmp.copyTo(file, overwrite = true)
                                 tmp.delete()
                             }
                             settings.catalogEtag = resp.header("ETag")

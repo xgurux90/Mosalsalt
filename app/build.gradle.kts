@@ -61,6 +61,8 @@ android {
         // lifecycle 2.9's lint checks crash the lint bundled with this AGP version.
         checkReleaseBuilds = false
         abortOnError = false
+        textReport = true
+        textOutput = file("build/reports/lint-results-release.txt")
     }
 
     packaging {
