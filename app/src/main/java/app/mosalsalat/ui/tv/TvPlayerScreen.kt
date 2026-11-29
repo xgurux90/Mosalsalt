@@ -102,8 +102,18 @@ fun TvPlayerScreen(nav: TvNav, seriesId: String, videoId: String) {
     val container = LocalContainer.current
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val series = state.index?.byId?.get(seriesId)
+    val context = LocalContext.current
     if (series == null || series.allEpisodes.isEmpty()) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    } else if (container.settings.tvUseYouTubeApp) {
+        // Hand the episode to the YouTube app (native playback) and come back here afterwards.
+        LaunchedEffect(seriesId, videoId) {
+            val ref = series.find(videoId) ?: series.allEpisodes.first()
+            val start = container.userData.data.value.startSecondsFor(ref.episode.v)
+            container.userData.saveProgress(series.id, ref.episode.v, start.coerceAtLeast(1), ref.episode.d)
+            YouTubeLinks.open(context, ref.episode.v, ref.season.playlistId, ref.indexInSeason, start)
+            nav.back()
+        }
     } else {
         TvPlayer(nav, series, videoId)
     }
@@ -123,7 +133,8 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     val next = all.getOrNull(pos + 1)
     val prev = all.getOrNull(pos - 1)
 
-    var player by remember { mutableStateOf<YouTubePlayer?>(null) }
+    val host = LocalTvPlayerHost.current ?: return
+    val player = host.player
     var playing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<PlayerConstants.PlayerError?>(null) }
     var second by remember { mutableIntStateOf(0) }
@@ -137,7 +148,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     var autoplayStreak by remember { mutableIntStateOf(0) }
     var stillWatching by remember { mutableStateOf(false) }
     var introEnd by remember(series.id) { mutableIntStateOf(container.settings.introSeconds(series.id)) }
-    val tracker = remember { YouTubePlayerTracker() }
+    val tracker = host.tracker
     val rootFocus = remember { FocusRequester() }
     val controlsFocus = remember { FocusRequester() }
     val stillFocus = remember { FocusRequester() }
@@ -164,56 +175,42 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     val setDuration: (Int) -> Unit = { duration = it }
     val setPlaying: (Boolean) -> Unit = { playing = it }
 
-    val playerView = remember {
-        YouTubePlayerView(context).apply {
-            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            enableAutomaticInitialization = false
-            keepScreenOn = true
-            // The remote drives our own controls, never the web page inside the player.
-            isFocusable = false
-            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-            addYouTubePlayerListener(tracker)
-            initialize(object : AbstractYouTubePlayerListener() {
-                private var lastSaved = 0f
-                override fun onReady(youTubePlayer: YouTubePlayer) {
-                    player = youTubePlayer
-                }
+    // Receive the shared player's events while this screen is open.
+    DisposableEffect(host) {
+        host.listener = object : AbstractYouTubePlayerListener() {
+            private var lastSaved = 0f
 
-                override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
-                    when (state) {
-                        PlayerConstants.PlayerState.PLAYING -> {
-                            error = null; countdown = null; setPlaying(true)
-                            youTubePlayer.setPlaybackRate(rateFor(currentSpeed))
-                        }
-                        PlayerConstants.PlayerState.PAUSED -> { setPlaying(false); saveProgress(tracker.currentSecond) }
-                        PlayerConstants.PlayerState.ENDED -> { setPlaying(false); onEnded() }
-                        else -> Unit
+            override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
+                when (state) {
+                    PlayerConstants.PlayerState.PLAYING -> {
+                        error = null; countdown = null; setPlaying(true)
+                        youTubePlayer.setPlaybackRate(rateFor(currentSpeed))
                     }
+                    PlayerConstants.PlayerState.PAUSED -> { setPlaying(false); saveProgress(tracker.currentSecond) }
+                    PlayerConstants.PlayerState.ENDED -> { setPlaying(false); onEnded() }
+                    else -> Unit
                 }
+            }
 
-                override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
-                    setSecond(second.toInt())
-                    if (abs(second - lastSaved) >= 5f) {
-                        lastSaved = second
-                        saveProgress(second)
-                    }
+            override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
+                setSecond(second.toInt())
+                if (abs(second - lastSaved) >= 5f) {
+                    lastSaved = second
+                    saveProgress(second)
                 }
+            }
 
-                override fun onVideoDuration(youTubePlayer: YouTubePlayer, duration: Float) = setDuration(duration.toInt())
+            override fun onVideoDuration(youTubePlayer: YouTubePlayer, duration: Float) = setDuration(duration.toInt())
 
-                override fun onError(youTubePlayer: YouTubePlayer, e: PlayerConstants.PlayerError) {
-                    error = e
-                    overlay = true
-                }
-            }, true, IFramePlayerOptions.Builder(context).controls(0).rel(0).ivLoadPolicy(3).build())
+            override fun onError(youTubePlayer: YouTubePlayer, e: PlayerConstants.PlayerError) {
+                error = e
+                overlay = true
+            }
         }
-    }
-    DisposableEffect(lifecycleOwner) {
-        lifecycleOwner.lifecycle.addObserver(playerView)
         onDispose {
             saveProgress(tracker.currentSecond)
-            lifecycleOwner.lifecycle.removeObserver(playerView)
-            playerView.release()
+            host.listener = null
+            host.player?.pause()
         }
     }
 
@@ -297,7 +294,6 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
             .onPreviewKeyEvent { e ->
                 lastInput = System.currentTimeMillis()
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -332,14 +328,6 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
             .focusRequester(rootFocus)
             .focusable(),
     ) {
-        AndroidView(
-            factory = {
-                (playerView.parent as? ViewGroup)?.removeView(playerView)
-                playerView
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
-
         if (blocked) {
             Column(
                 Modifier.fillMaxSize().background(Color(0xE6000000)).padding(64.dp),

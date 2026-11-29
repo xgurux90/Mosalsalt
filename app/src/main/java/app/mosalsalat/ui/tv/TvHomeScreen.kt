@@ -1,5 +1,9 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.MutableState
 import app.mosalsalat.ui.theme.titleLettering
 import app.mosalsalat.ui.components.rememberImageColor
 import app.mosalsalat.ui.components.EmptyIllustration
@@ -118,28 +122,71 @@ fun TvArt(urls: List<String>, modifier: Modifier, contentScale: ContentScale = C
 @Composable
 fun TvBackdrop(series: Series?, strong: Boolean) {
     val zoom = rememberInfiniteTransition(label = "kenburns")
-    val scale by zoom.animateFloat(
-        1f, 1.1f, infiniteRepeatable(tween(26_000, easing = LinearEasing), RepeatMode.Reverse), label = "zoom",
+    // Read only inside graphicsLayer: the zoom redraws on the GPU without recomposing.
+    val scale = zoom.animateFloat(
+        1f, 1.08f, infiniteRepeatable(tween(30_000, easing = LinearEasing), RepeatMode.Reverse), label = "zoom",
     )
-    val dim by animateFloatAsState(if (strong) 1f else 0.45f, tween(500), label = "dim")
+    val dim = animateFloatAsState(if (strong) 1f else 0.45f, tween(500), label = "dim")
     val bg = MaterialTheme.colorScheme.background
+    val tint = rememberImageColor(series?.let { it.poster ?: it.thumb }, bg)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(Modifier.fillMaxSize().background(bg)) {
-        Crossfade(series, animationSpec = tween(700), label = "backdrop") { s ->
+        Crossfade(series, animationSpec = tween(600), label = "backdrop") { s ->
             if (s != null) {
-                TvArt(remember(s.id) { backdropsOf(s) }, Modifier.fillMaxSize().scale(scale).alpha(dim))
+                TvArt(
+                    remember(s.id) { backdropsOf(s) },
+                    Modifier.fillMaxSize().graphicsLayer {
+                        scaleX = scale.value
+                        scaleY = scale.value
+                        alpha = dim.value
+                    },
+                )
             }
         }
-        // Readability: dark towards the bottom and towards the text side.
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to bg.copy(alpha = 0.15f), 0.45f to bg.copy(alpha = 0.55f), 0.75f to bg.copy(alpha = 0.92f), 1f to bg,
-        )))
-        // A wash of the series' own colour.
-        val tint by animateColorAsState(series?.let { rememberImageColor(it.poster ?: it.thumb, bg) } ?: bg, tween(700), label = "tint")
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(tint.copy(alpha = 0.35f), Color.Transparent))))
-        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-        val side = listOf(bg.copy(alpha = 0.9f), Color.Transparent)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(if (rtl) side.reversed() else side)))
+        // Readability and a wash of the series' colour, drawn in one pass.
+        Box(
+            Modifier.fillMaxSize().drawWithCache {
+                val down = Brush.verticalGradient(
+                    0f to bg.copy(alpha = 0.15f), 0.45f to bg.copy(alpha = 0.55f), 0.75f to bg.copy(alpha = 0.92f), 1f to bg,
+                )
+                val wash = Brush.radialGradient(listOf(tint.copy(alpha = 0.35f), Color.Transparent))
+                val sideColors = listOf(bg.copy(alpha = 0.9f), Color.Transparent)
+                val side = Brush.horizontalGradient(if (rtl) sideColors.reversed() else sideColors)
+                onDrawBehind {
+                    drawRect(down)
+                    drawRect(wash)
+                    drawRect(side)
+                }
+            },
+        )
     }
+}
+
+/** What Home is showing: the banner slide, whether the banner has focus, and the focused card. */
+private class HomeFocus {
+    var slide by mutableIntStateOf(0)
+    var bannerFocused by mutableStateOf(false)
+    var card by mutableStateOf<Series?>(null)
+}
+
+/**
+ * The background follows focus only once it rests (~⅓ s), so holding the remote
+ * doesn't load and fade a full-screen image for every card passed.
+ */
+@Composable
+private fun HomeBackdrop(focus: HomeFocus, featured: List<Series>, accent: MutableState<Color>) {
+    val current = featured.getOrNull(focus.slide.mod(featured.size.coerceAtLeast(1)))
+    val target = if (focus.bannerFocused || focus.card == null) current else focus.card
+    var shown by remember { mutableStateOf(target) }
+    LaunchedEffect(target) {
+        if (target != shown) {
+            delay(350)
+            shown = target
+        }
+    }
+    val color = rememberImageColor(shown?.let { it.poster ?: it.thumb }, MaterialTheme.colorScheme.primary, vivid = true)
+    SideEffect { accent.value = color }
+    TvBackdrop(shown, strong = focus.bannerFocused || focus.card == null)
 }
 
 /** Home (kind = null) or one section. */
@@ -172,31 +219,24 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
     val continueItems = remember(index, user.lastWatched, user.watched, kind, kids) {
         user.continueWatching(index).filter { (kind == null || it.series.kind == kind) && (!kids || it.series.isForKids()) }
     }
-    var slide by remember(kind) { mutableIntStateOf(0) }
-    var bannerFocused by remember { mutableStateOf(false) }
-    var cardSeries by remember(kind) { mutableStateOf<Series?>(null) }
+    // Focus state lives in a holder that only the backdrop and banner read, so moving
+    // between cards doesn't recompose the whole screen.
+    val focus = remember(kind) { HomeFocus() }
+    val primary = MaterialTheme.colorScheme.primary
+    val accent = remember { mutableStateOf(primary) }
     val bannerFocus = remember { FocusRequester() }
-    val current = featured.getOrNull(slide.mod(featured.size.coerceAtLeast(1)))
-    val backdrop = if (bannerFocused || cardSeries == null) current else cardSeries
 
     LaunchedEffect(kind) { memory.restoreFocus(bannerFocus) }
-    // Rotate the banner while it isn't being looked at closely.
-    LaunchedEffect(featured, bannerFocused, slide) {
-        if (featured.size > 1) {
-            delay(if (bannerFocused) SLIDE_MS * 2 else SLIDE_MS)
-            slide = (slide + 1) % featured.size
-        }
-    }
     // Back: start of row → top of page → side menu.
     BackHandler(enabled = !chrome.railHasFocus) {
         val row = memory.focusedRow
         when {
-            !bannerFocused && row != null && memory.focusedIndex > 0 -> scope.launch {
+            !focus.bannerFocused && row != null && memory.focusedIndex > 0 -> scope.launch {
                 memory.row(row).scrollToItem(0)
                 delay(30)
                 runCatching { memory.rowStart(row).requestFocus() }
             }
-            !bannerFocused -> scope.launch {
+            !focus.bannerFocused -> scope.launch {
                 memory.column.scrollToItem(0)
                 delay(30)
                 runCatching { bannerFocus.requestFocus() }
@@ -205,68 +245,64 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
         }
     }
 
-    val accent = rememberImageColor(backdrop?.let { it.poster ?: it.thumb }, MaterialTheme.colorScheme.primary, vivid = true)
     CompositionLocalProvider(LocalTvAccent provides accent) {
-    Box(Modifier.fillMaxSize()) {
-        TvBackdrop(backdrop, strong = bannerFocused || cardSeries == null)
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val bannerHeight = maxHeight * 0.62f
-            TvPivot(fraction = 0.12f) {
-                LazyColumn(state = memory.column, contentPadding = PaddingValues(bottom = 60.dp)) {
-                    item(key = "banner") {
-                        FeaturedBanner(
-                            items = featured,
-                            slide = slide,
-                            onSlide = { slide = it },
-                            focused = bannerFocused,
-                            onFocus = { bannerFocused = it; if (it) cardSeries = null },
-                            onOpen = { nav.go(TvDest.Detail(it.id)) },
-                            modifier = Modifier.fillMaxWidth().height(bannerHeight).focusRequester(bannerFocus),
-                        )
-                    }
-                    if (continueItems.isNotEmpty()) {
-                        item(key = "continue") {
-                            TvRowFrame(stringResource(R.string.row_continue)) {
-                                LazyRow(
-                                    state = memory.row("continue"),
-                                    contentPadding = PaddingValues(horizontal = TvPadH, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                                ) {
-                                    itemsIndexed(continueItems, key = { _, it -> it.series.id }) { i, item ->
-                                        TvWideCard(
-                                            image = YouTubeLinks.thumbnail(item.ref.episode.v, "hqdefault"),
-                                            title = item.series.title,
-                                            subtitle = stringResource(R.string.episode_n, item.ref.episode.n),
-                                            progress = item.fraction,
-                                            onClick = { nav.go(TvDest.Play(item.series.id, item.ref.episode.v)) },
-                                            onFocus = {
-                                                if (it) {
-                                                    cardSeries = item.series
-                                                    memory.onFocused("continue", item.series.id, i)
-                                                }
-                                            },
-                                            onLongClick = { chrome.quickMenu = item.series },
-                                            focusModifier = memory.modifierFor("continue", item.series.id, i),
-                                        )
+        Box(Modifier.fillMaxSize()) {
+            HomeBackdrop(focus, featured, accent)
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val bannerHeight = maxHeight * 0.62f
+                TvPivot(fraction = 0.12f) {
+                    LazyColumn(state = memory.column, contentPadding = PaddingValues(bottom = 60.dp)) {
+                        item(key = "banner") {
+                            FeaturedBanner(
+                                items = featured,
+                                focus = focus,
+                                onOpen = { nav.go(TvDest.Detail(it.id)) },
+                                modifier = Modifier.fillMaxWidth().height(bannerHeight).focusRequester(bannerFocus),
+                            )
+                        }
+                        if (continueItems.isNotEmpty()) {
+                            item(key = "continue") {
+                                TvRowFrame(stringResource(R.string.row_continue)) {
+                                    LazyRow(
+                                        state = memory.row("continue"),
+                                        contentPadding = PaddingValues(horizontal = TvPadH, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                    ) {
+                                        itemsIndexed(continueItems, key = { _, it -> it.series.id }) { i, item ->
+                                            TvWideCard(
+                                                image = YouTubeLinks.thumbnail(item.ref.episode.v, "hqdefault"),
+                                                title = item.series.title,
+                                                subtitle = stringResource(R.string.episode_n, item.ref.episode.n),
+                                                progress = item.fraction,
+                                                onClick = { nav.go(TvDest.Play(item.series.id, item.ref.episode.v)) },
+                                                onFocus = {
+                                                    if (it) {
+                                                        focus.card = item.series
+                                                        memory.onFocused("continue", item.series.id, i)
+                                                    }
+                                                },
+                                                onLongClick = { chrome.quickMenu = item.series },
+                                                focusModifier = memory.modifierFor("continue", item.series.id, i),
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    rows.forEach { row ->
-                        item(key = row.key) {
-                            TvSeriesRow(
-                                row.title, row.key, row.items, memory,
-                                onFocus = { cardSeries = it },
-                                onOpen = { nav.go(TvDest.Detail(it.id)) },
-                                newEpisodes = { user.newEpisodes(it) },
-                            )
+                        rows.forEach { row ->
+                            item(key = row.key) {
+                                TvSeriesRow(
+                                    row.title, row.key, row.items, memory,
+                                    onFocus = { focus.card = it },
+                                    onOpen = { nav.go(TvDest.Detail(it.id)) },
+                                    newEpisodes = { user.newEpisodes(it) },
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-    }
     }
 }
 
@@ -274,10 +310,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
 @Composable
 private fun FeaturedBanner(
     items: List<Series>,
-    slide: Int,
-    onSlide: (Int) -> Unit,
-    focused: Boolean,
-    onFocus: (Boolean) -> Unit,
+    focus: HomeFocus,
     onOpen: (Series) -> Unit,
     modifier: Modifier,
 ) {
@@ -285,11 +318,22 @@ private fun FeaturedBanner(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var held by remember { mutableStateOf(false) }
     if (items.isEmpty()) return
-    val i = slide.mod(items.size)
+    val focused = focus.bannerFocused
+    // Rotate slides; slower while the banner has focus.
+    LaunchedEffect(items, focused, focus.slide) {
+        if (items.size > 1) {
+            delay(if (focused) SLIDE_MS * 2 else SLIDE_MS)
+            focus.slide = (focus.slide + 1) % items.size
+        }
+    }
+    val i = focus.slide.mod(items.size)
     val s = items[i]
     Box(
         modifier
-            .onFocusChanged { onFocus(it.isFocused) }
+            .onFocusChanged {
+                focus.bannerFocused = it.isFocused
+                if (it.isFocused) focus.card = null
+            }
             .onKeyEvent { e ->
                 val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
                 if (ok && e.type == KeyEventType.KeyUp) {
@@ -300,8 +344,8 @@ private fun FeaturedBanner(
                 val forward = if (rtl) Key.DirectionLeft else Key.DirectionRight
                 val backward = if (rtl) Key.DirectionRight else Key.DirectionLeft
                 when (e.key) {
-                    forward -> if (i < items.size - 1) { onSlide(i + 1); true } else false
-                    backward -> if (i > 0) { onSlide(i - 1); true } else false
+                    forward -> if (i < items.size - 1) { focus.slide = i + 1; true } else false
+                    backward -> if (i > 0) { focus.slide = i - 1; true } else false
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                         if (!held && e.nativeKeyEvent.repeatCount >= 1) { held = true; chrome.quickMenu = s }
                         true

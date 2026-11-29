@@ -226,4 +226,6 @@
     <string name="theme_cream">كريمي فاتح</string>
     <string name="ep_up_next">التالية لك</string>
     <string name="ep_minutes_left">متبقٍ %1$d د</string>
+    <string name="tv_use_youtube_app">التشغيل في تطبيق يوتيوب</string>
+    <string name="tv_use_youtube_app_help">إذا كان التشغيل بطيئاً أو متقطعاً على تلفازك، فعّل هذا لتُفتح الحلقات في تطبيق يوتيوب للتلفاز (تشغيل أسلس). يُحفظ مكانك في متابعة المشاهدة.</string>
 </resources>

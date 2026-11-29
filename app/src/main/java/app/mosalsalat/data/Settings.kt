@@ -65,6 +65,11 @@ class Settings(context: Context) {
         get() = prefs.getFloat("speed", 1f)
         set(v) = prefs.edit { putFloat("speed", v) }
 
+    /** TV: open episodes in the YouTube app instead of the built-in player (smoother on slow TVs). */
+    var tvUseYouTubeApp: Boolean
+        get() = prefs.getBoolean("tv_youtube_app", false)
+        set(v) = prefs.edit { putBoolean("tv_youtube_app", v) }
+
     var askedNotificationPermission: Boolean
         get() = prefs.getBoolean("asked_notif", false)
         set(v) = prefs.edit { putBoolean("asked_notif", v) }

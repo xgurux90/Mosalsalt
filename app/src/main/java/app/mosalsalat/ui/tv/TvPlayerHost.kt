@@ -1,0 +1,70 @@
+package app.mosalsalat.ui.tv
+
+import android.content.Context
+import android.view.ViewGroup
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFramePlayerOptions
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.utils.YouTubePlayerTracker
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
+
+/**
+ * One YouTube player for the whole TV app, created and warmed up at start.
+ *
+ * Making a new player for every episode meant starting a WebView and downloading
+ * YouTube's player each time (several seconds on a TV). Now the player is ready
+ * before the first episode is chosen, and switching episodes only loads the video.
+ */
+class TvPlayerHost(context: Context) {
+    val tracker = YouTubePlayerTracker()
+
+    /** Set once YouTube's player has loaded. */
+    var player by mutableStateOf<YouTubePlayer?>(null)
+        private set
+
+    /** The screen currently using the player; it receives the player's events. */
+    var listener: AbstractYouTubePlayerListener? = null
+
+    val view: YouTubePlayerView = YouTubePlayerView(context).apply {
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        enableAutomaticInitialization = false
+        keepScreenOn = true
+        // The remote drives our own controls, never the web page inside the player.
+        isFocusable = false
+        descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        addYouTubePlayerListener(tracker)
+        initialize(
+            object : AbstractYouTubePlayerListener() {
+                override fun onReady(youTubePlayer: YouTubePlayer) {
+                    player = youTubePlayer
+                    listener?.onReady(youTubePlayer)
+                }
+
+                override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
+                    listener?.onStateChange(youTubePlayer, state)
+                }
+
+                override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
+                    listener?.onCurrentSecond(youTubePlayer, second)
+                }
+
+                override fun onVideoDuration(youTubePlayer: YouTubePlayer, duration: Float) {
+                    listener?.onVideoDuration(youTubePlayer, duration)
+                }
+
+                override fun onError(youTubePlayer: YouTubePlayer, error: PlayerConstants.PlayerError) {
+                    listener?.onError(youTubePlayer, error)
+                }
+            },
+            true,
+            IFramePlayerOptions.Builder(context).controls(0).rel(0).ivLoadPolicy(3).build(),
+        )
+    }
+}
+
+val LocalTvPlayerHost = staticCompositionLocalOf<TvPlayerHost?> { null }

@@ -90,8 +90,8 @@ class MainActivity : AppCompatActivity() {
                 enableEdgeToEdge(
                     statusBarStyle = if (light) SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                     else SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-                    navigationBarStyle = if (light) SystemBarStyle.light(0xE6F8F2E7.toInt(), 0x801B1B1B)
-                    else SystemBarStyle.dark(0x801B1B1B),
+                    navigationBarStyle = if (light) SystemBarStyle.light(0xE6F8F2E7.toInt(), 0x801B1B1B.toInt())
+                    else SystemBarStyle.dark(0x801B1B1B.toInt()),
                 )
             }
             MosalsalatTheme(theme) {

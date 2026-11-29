@@ -268,6 +268,7 @@ fun TvSettingsScreen(nav: TvNav) {
     val kids = LocalKids.current
     val state by container.catalog.state.collectAsStateWithLifecycle()
     var autoplay by remember { mutableStateOf(settings.autoplayNext) }
+    var youtubeApp by remember { mutableStateOf(settings.tvUseYouTubeApp) }
     val lang = currentLocale().language
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
@@ -306,6 +307,12 @@ fun TvSettingsScreen(nav: TvNav) {
                 TvButton(stringResource(R.string.settings_autoplay), if (autoplay) Icons.Filled.Check else Icons.Filled.Close,
                     primary = autoplay, onClick = { autoplay = !autoplay; settings.autoplayNext = autoplay })
             }
+            Row(Modifier.padding(horizontal = TvPadH)) {
+                TvButton(stringResource(R.string.tv_use_youtube_app), if (youtubeApp) Icons.Filled.Check else Icons.Filled.Close,
+                    primary = youtubeApp, onClick = { youtubeApp = !youtubeApp; settings.tvUseYouTubeApp = youtubeApp })
+            }
+            Text(stringResource(R.string.tv_use_youtube_app_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = TvPadH))
             if (!kids) {
                 Section(stringResource(R.string.settings_catalog))
                 val count = state.index?.catalog?.series?.size ?: 0

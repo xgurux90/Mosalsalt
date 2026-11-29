@@ -2,6 +2,11 @@
 
 package app.mosalsalat.ui.components
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -38,24 +43,35 @@ fun Modifier.sharedPoster(key: String?): Modifier {
 
 /** Animated grey placeholder shown behind images while they load. */
 fun Modifier.shimmer(): Modifier = composed {
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val progress by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart),
-        label = "shimmer-x",
-    )
+    // Animate only briefly while the image loads; a never-ending shimmer behind every
+    // card kept the whole screen redrawing (slow scrolling, especially on TVs).
+    var running by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(2500)
+        running = false
+    }
     val base = MaterialTheme.colorScheme.surfaceVariant
-    val highlight = MaterialTheme.colorScheme.surfaceContainerHighest
-    drawBehind {
-        val w = size.width
-        val start = -w + 2 * w * progress
-        drawRect(
-            Brush.linearGradient(
-                colors = listOf(base, highlight, base),
-                start = Offset(start, 0f),
-                end = Offset(start + w, size.height),
-            ),
+    if (!running) {
+        drawBehind { drawRect(base) }
+    } else {
+        val transition = rememberInfiniteTransition(label = "shimmer")
+        val progress = transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart),
+            label = "shimmer-x",
         )
+        val highlight = MaterialTheme.colorScheme.surfaceContainerHighest
+        drawBehind {
+            val w = size.width
+            val start = -w + 2 * w * progress.value
+            drawRect(
+                Brush.linearGradient(
+                    colors = listOf(base, highlight, base),
+                    start = Offset(start, 0f),
+                    end = Offset(start + w, size.height),
+                ),
+            )
+        }
     }
 }

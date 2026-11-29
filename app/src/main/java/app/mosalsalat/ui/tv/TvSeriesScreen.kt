@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,7 +93,9 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
     LaunchedEffect(series.id) { memory.restoreFocus(playFocus) }
     val inList = series.id in user.myList
 
-    val accent = rememberImageColor(series.poster ?: series.thumb, MaterialTheme.colorScheme.primary, vivid = true)
+    val accent = rememberUpdatedState(
+        rememberImageColor(series.poster ?: series.thumb, MaterialTheme.colorScheme.primary, vivid = true),
+    )
     CompositionLocalProvider(LocalTvAccent provides accent) {
     Box(Modifier.fillMaxSize()) {
         TvBackdrop(series, strong = true)

@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -82,7 +83,9 @@ class TvChrome {
 val LocalTvChrome = staticCompositionLocalOf { TvChrome() }
 
 /** Colour taken from the series on screen; the focus glow and tints follow it. */
-val LocalTvAccent = compositionLocalOf { androidx.compose.ui.graphics.Color(0xFFE8A93A) }
+val LocalTvAccent = staticCompositionLocalOf<State<androidx.compose.ui.graphics.Color>> {
+    mutableStateOf(androidx.compose.ui.graphics.Color(0xFFE8A93A))
+}
 
 /** True while a kids profile is active. */
 val LocalKids = compositionLocalOf { false }

@@ -40,7 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -83,17 +83,25 @@ fun Modifier.tvFocus(
 ): Modifier {
     var focused by remember { mutableStateOf(false) }
     var longPressed by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (focused) scale else 1f, label = "tv-focus")
-    val elevation by animateDpAsState(if (focused && glow) 22.dp else 0.dp, label = "tv-glow")
+    // Animated values are read inside graphicsLayer / draw only, so focus moves don't
+    // recompose the card; only the focused card reads the series colour.
+    val s = animateFloatAsState(if (focused) scale else 1f, label = "tv-focus")
+    val elevation = animateFloatAsState(if (focused && glow) 1f else 0f, label = "tv-glow")
+    val accentState = LocalTvAccent.current
+    val accent = if (focused) accentState.value else Color.Transparent
     val interaction = remember { MutableInteractionSource() }
-    val accent by animateColorAsState(LocalTvAccent.current, label = "tv-accent")
     return this
-        .scale(s)
-        .shadow(elevation, shape, clip = false, ambientColor = accent, spotColor = accent)
-        .border(
-            if (focused) BorderStroke(3.dp, accent) else BorderStroke(0.dp, Color.Transparent),
-            shape,
-        )
+        .graphicsLayer {
+            scaleX = s.value
+            scaleY = s.value
+            val e = elevation.value
+            shadowElevation = 22.dp.toPx() * e
+            this.shape = shape
+            clip = false
+            ambientShadowColor = accent
+            spotShadowColor = accent
+        }
+        .border(if (focused) BorderStroke(3.dp, accent) else BorderStroke(0.dp, Color.Transparent), shape)
         .clip(shape)
         .onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }
         .onPreviewKeyEvent { e ->
@@ -114,6 +122,14 @@ fun Modifier.tvFocus(
             }
         }
         .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+}
+
+/** Dims a card while another row has focus, without recomposing it. */
+@Composable
+private fun Modifier.rowDim(focused: Boolean): Modifier {
+    val active = LocalRowActive.current || focused
+    val a = animateFloatAsState(if (active) 1f else 0.55f, label = "row-dim")
+    return graphicsLayer { alpha = a.value }
 }
 
 /** Soft dark glow behind text that sits on artwork. */
@@ -143,9 +159,7 @@ fun TvPosterCard(
 ) {
     val chrome = LocalTvChrome.current
     var focused by remember { mutableStateOf(false) }
-    val active = LocalRowActive.current || focused
-    val alpha by animateFloatAsState(if (active) 1f else 0.55f, label = "row-dim")
-    Column((if (width > 0.dp) modifier.width(width) else modifier.fillMaxWidth()).alpha(alpha)) {
+    Column((if (width > 0.dp) modifier.width(width) else modifier.fillMaxWidth()).rowDim(focused)) {
         Box(
             focusModifier.tvFocus(
                 onFocus = { focused = it; if (it) onFocus(series) },
@@ -194,9 +208,7 @@ fun TvWideCard(
     onLongClick: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val active = LocalRowActive.current || focused
-    val alpha by animateFloatAsState(if (active) 1f else 0.55f, label = "row-dim")
-    Column(Modifier.width(width).alpha(alpha)) {
+    Column(Modifier.width(width).rowDim(focused)) {
         Box(
             focusModifier
                 .fillMaxWidth()

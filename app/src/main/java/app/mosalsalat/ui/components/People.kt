@@ -93,13 +93,19 @@ fun PeopleRow(names: List<String>, photos: Map<String, String>, onClick: (String
     }
 }
 
+/** Colours already worked out, so moving back and forth doesn't redo the work. */
+private val colorCache = object : LinkedHashMap<String, Color>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Color>?) = size > 300
+}
+
 /** Main colour of an image (for tinting a screen), animated when it arrives. */
 @Composable
 fun rememberImageColor(url: String?, fallback: Color, vivid: Boolean = false): Color {
     val context = LocalContext.current
-    var color by remember(url, vivid) { mutableStateOf(fallback) }
+    val cacheKey = "$url|$vivid"
+    var color by remember(url, vivid) { mutableStateOf(colorCache[cacheKey] ?: fallback) }
     LaunchedEffect(url, vivid) {
-        if (url == null) return@LaunchedEffect
+        if (url == null || colorCache.containsKey(cacheKey)) return@LaunchedEffect
         val request = ImageRequest.Builder(context).data(url).allowHardware(false).size(96).build()
         val bitmap = (context.imageLoader.execute(request).drawable as? BitmapDrawable)?.bitmap ?: return@LaunchedEffect
         val palette = withContext(Dispatchers.Default) { Palette.from(bitmap).generate() }
@@ -108,7 +114,10 @@ fun rememberImageColor(url: String?, fallback: Color, vivid: Boolean = false): C
         } else {
             palette.darkVibrantSwatch ?: palette.darkMutedSwatch ?: palette.dominantSwatch
         }
-        swatch?.let { color = Color(it.rgb) }
+        swatch?.let {
+            color = Color(it.rgb)
+            colorCache[cacheKey] = color
+        }
     }
     return animateColorAsState(color, tween(600), label = "image-color").value
 }

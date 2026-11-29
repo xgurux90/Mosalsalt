@@ -224,4 +224,6 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="theme_cream">Cream (light)</string>
     <string name="ep_up_next">Up next</string>
     <string name="ep_minutes_left">%1$d min left</string>
+    <string name="tv_use_youtube_app">Play in the YouTube app</string>
+    <string name="tv_use_youtube_app_help">If playback is slow or stutters on your TV, turn this on to open episodes in the YouTube TV app (smoother playback). Your place is kept in Continue watching.</string>
 </resources>

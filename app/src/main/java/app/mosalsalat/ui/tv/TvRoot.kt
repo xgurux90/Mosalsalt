@@ -1,5 +1,9 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.DisposableEffect
 import app.mosalsalat.ui.theme.titleLettering
 import app.mosalsalat.ui.components.arabesque
 import android.app.UiModeManager
@@ -146,6 +150,17 @@ fun TvRoot() {
     val profile by container.profiles.current.collectAsStateWithLifecycle()
     val nav = remember { TvNav(if (container.profiles.profiles.value.size > 1) TvDest.Profiles else TvDest.Section(null)) }
     val chrome = remember { TvChrome() }
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // One player for the whole app, warmed up now so episodes start quickly.
+    val host = remember { TvPlayerHost(context) }
+    DisposableEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.addObserver(host.view)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(host.view)
+            host.view.release()
+        }
+    }
     var splash by rememberSaveable { mutableStateOf(true) }
     val current = nav.current
 
@@ -157,6 +172,7 @@ fun TvRoot() {
             LocalTvChrome provides chrome,
             LocalKids provides profile.kids,
             LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+            LocalTvPlayerHost provides host,
         ) {
             val topLevel = current is TvDest.Section || current is TvDest.Search || current is TvDest.MyList || current is TvDest.Settings
             // Back on the menu: go Home (from Home, Back leaves the app).
@@ -170,6 +186,16 @@ fun TvRoot() {
             BackHandler(enabled = nav.stack.size > 1) { nav.back() }
 
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                // The video sits underneath everything; it only takes the screen while playing.
+                val playing = current is TvDest.Play
+                LaunchedEffect(playing) { if (!playing) host.player?.pause() }
+                AndroidView(
+                    factory = {
+                        (host.view.parent as? android.view.ViewGroup)?.removeView(host.view)
+                        host.view
+                    },
+                    modifier = if (playing) Modifier.fillMaxSize() else Modifier.size(1.dp),
+                )
                 if (topLevel) {
                     Row(Modifier.fillMaxSize()) {
                         Rail(current, profile, profiles.size > 1, chrome, onSelect = { nav.top(it) })
