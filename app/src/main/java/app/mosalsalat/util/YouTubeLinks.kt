@@ -7,6 +7,7 @@ import android.net.Uri
 
 object YouTubeLinks {
     private const val YOUTUBE_PACKAGE = "com.google.android.youtube"
+    private const val YOUTUBE_TV_PACKAGE = "com.google.android.youtube.tv"
 
     fun thumbnail(videoId: String, quality: String = "mqdefault") = "https://i.ytimg.com/vi/$videoId/$quality.jpg"
 
@@ -27,13 +28,12 @@ object YouTubeLinks {
     fun open(context: Context, videoId: String, playlistId: String? = null, indexInPlaylist: Int? = null,
              startSeconds: Int = 0) {
         val uri = Uri.parse(watchUrl(videoId, playlistId, indexInPlaylist, startSeconds))
-        val app = Intent(Intent.ACTION_VIEW, uri).setPackage(YOUTUBE_PACKAGE)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            context.startActivity(app)
-        } catch (_: ActivityNotFoundException) {
+        for (pkg in listOf(YOUTUBE_PACKAGE, YOUTUBE_TV_PACKAGE, null)) {
+            val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (pkg != null) intent.setPackage(pkg)
             try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                context.startActivity(intent)
+                return
             } catch (_: ActivityNotFoundException) {
             }
         }
