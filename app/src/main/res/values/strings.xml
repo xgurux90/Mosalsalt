@@ -195,4 +195,12 @@
     <string name="genre_competition">مسابقات ومقالب</string>
     <string name="genre_sports">رياضة</string>
     <string name="genre_kidsshow">برامج أطفال</string>
+    <string name="tv_link_title">ربط الهاتف</string>
+    <string name="tv_link_body">امسح الرمز بكاميرا هاتفك (على نفس شبكة الواي فاي) لإرسال رمز GitHub ونقل تقدّم المشاهدة بين الهاتف والتلفاز.</string>
+    <string name="tv_link_no_network">التلفاز غير متصل بشبكة محلية.</string>
+    <string name="tv_link_hint">لا يوجد كتالوج بعد. افتح الإعدادات وامسح رمز "ربط الهاتف" لإرسال رمز GitHub من هاتفك.</string>
+    <string name="tv_token_missing">لم يُضَف رمز GitHub بعد — استخدم "ربط الهاتف".</string>
+    <string name="tv_token_set">رمز GitHub مُضاف ✓</string>
+    <string name="tv_play">تشغيل</string>
+    <string name="tv_pause">إيقاف مؤقت</string>
 </resources>

@@ -193,4 +193,12 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="genre_competition">Games &amp; pranks</string>
     <string name="genre_sports">Sports</string>
     <string name="genre_kidsshow">Kids\' programmes</string>
+    <string name="tv_link_title">Link with phone</string>
+    <string name="tv_link_body">Scan with your phone camera (same Wi-Fi) to send the GitHub token and move watch progress between phone and TV.</string>
+    <string name="tv_link_no_network">The TV is not connected to a local network.</string>
+    <string name="tv_link_hint">No catalog yet. Open Settings and scan the "Link with phone" code to send the GitHub token from your phone.</string>
+    <string name="tv_token_missing">No GitHub token yet — use "Link with phone".</string>
+    <string name="tv_token_set">GitHub token added ✓</string>
+    <string name="tv_play">Play</string>
+    <string name="tv_pause">Pause</string>
 </resources>

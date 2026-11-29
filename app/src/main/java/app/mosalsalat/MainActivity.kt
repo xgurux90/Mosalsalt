@@ -20,6 +20,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.lifecycleScope
 import app.mosalsalat.ui.AppRoot
+import app.mosalsalat.ui.tv.TvRoot
+import app.mosalsalat.ui.tv.isTelevision
 import app.mosalsalat.widget.ContinueWidget
 import kotlinx.coroutines.launch
 import app.mosalsalat.ui.theme.MosalsalatTheme
@@ -74,14 +76,19 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) readIntent(intent)
 
+        val television = isTelevision(this)
         setContent {
             val theme by container.settings.theme.collectAsStateWithLifecycle()
             MosalsalatTheme(theme) {
                 CompositionLocalProvider(LocalContainer provides container, LocalPipMode provides inPip) {
-                    AppRoot(openSeriesId, openMyList, openPlay) {
-                        openSeriesId = null
-                        openMyList = false
-                        openPlay = null
+                    if (television) {
+                        TvRoot()
+                    } else {
+                        AppRoot(openSeriesId, openMyList, openPlay) {
+                            openSeriesId = null
+                            openMyList = false
+                            openPlay = null
+                        }
                     }
                 }
             }

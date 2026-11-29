@@ -98,6 +98,7 @@ dependencies {
     implementation(libs.youtube.player)
     implementation(libs.androidx.palette)
     implementation(libs.androidx.glance)
+    implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
 }
