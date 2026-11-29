@@ -26,7 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -144,7 +144,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                             resume?.let { r ->
                                 TvButton(
                                     text = stringResource(R.string.open_youtube),
-                                    icon = Icons.Filled.OpenInNew,
+                                    icon = Icons.AutoMirrored.Filled.OpenInNew,
                                     onClick = {
                                         YouTubeLinks.open(context, r.ref.episode.v, r.ref.season.playlistId, r.ref.indexInSeason, r.startSeconds)
                                     },

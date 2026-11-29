@@ -136,7 +136,7 @@ fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
             )
         },
     ) { padding ->
-        if (series == null || index == null) {
+        if (index == null || series == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }

@@ -32,7 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -388,7 +388,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                     ) {
                         item {
                             if (blocked) {
-                                TvButton(stringResource(R.string.open_youtube), Icons.Filled.OpenInNew, onClick = ::openInYouTube,
+                                TvButton(stringResource(R.string.open_youtube), Icons.AutoMirrored.Filled.OpenInNew, onClick = ::openInYouTube,
                                     primary = true, modifier = Modifier.focusRequester(controlsFocus))
                             } else {
                                 TvButton(
@@ -447,7 +447,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                                     },
                                 )
                             }
-                            item { TvButton(stringResource(R.string.open_youtube), Icons.Filled.OpenInNew, onClick = ::openInYouTube) }
+                            item { TvButton(stringResource(R.string.open_youtube), Icons.AutoMirrored.Filled.OpenInNew, onClick = ::openInYouTube) }
                         }
                     }
                     // Episodes of this season.
