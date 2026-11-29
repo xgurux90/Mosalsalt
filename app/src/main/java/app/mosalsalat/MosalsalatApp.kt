@@ -36,6 +36,7 @@ class AppContainer(app: Application) {
         .build()
     val catalog = CatalogRepository(app, settings, http, scope)
     val userData = UserDataRepository(app, scope)
+    val profiles = app.mosalsalat.data.ProfileStore(app, userData)
 }
 
 val LocalContainer = staticCompositionLocalOf<AppContainer> { error("AppContainer not provided") }

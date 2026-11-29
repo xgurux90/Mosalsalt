@@ -48,8 +48,11 @@ data class ContinueItem(val series: Series, val ref: EpisodeRef, val fraction: F
 data class ResumePoint(val ref: EpisodeRef, val startSeconds: Int, val isContinue: Boolean)
 
 /** Watch progress, My List and history, stored as a small JSON file. */
+const val MAIN_PROFILE = "main"
+
 class UserDataRepository(context: Context, private val scope: CoroutineScope) {
-    private val file = File(context.filesDir, "user_data.json")
+    private val dir = context.filesDir
+    @Volatile private var file = fileFor(MAIN_PROFILE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val _data = MutableStateFlow(load())
     val data: StateFlow<UserData> = _data.asStateFlow()
@@ -80,6 +83,23 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
                 file.writeText(tmp.readText()); tmp.delete()
             }
         }.onFailure { Log.w("UserData", "could not save", it) }
+    }
+
+    private fun fileFor(profileId: String) =
+        File(dir, if (profileId == MAIN_PROFILE) "user_data.json" else "user_data_$profileId.json")
+
+    /** Switches to another profile's list and progress (TV profiles). */
+    fun switchTo(profileId: String) {
+        val next = fileFor(profileId)
+        if (next == file) return
+        write(_data.value)
+        file = next
+        _data.value = load()
+    }
+
+    /** Deletes a profile's saved data. */
+    fun deleteProfileData(profileId: String) {
+        if (profileId != MAIN_PROFILE) runCatching { fileFor(profileId).delete() }
     }
 
     fun flush() {

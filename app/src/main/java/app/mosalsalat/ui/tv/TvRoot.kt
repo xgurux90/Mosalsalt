@@ -6,6 +6,10 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
@@ -31,21 +36,42 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
 import app.mosalsalat.core.Series
+import app.mosalsalat.data.Profile
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** True on Android TV / Google TV devices. */
 fun isTelevision(context: Context): Boolean {
@@ -60,49 +86,94 @@ sealed interface TvDest {
     data object Search : TvDest
     data object MyList : TvDest
     data object Settings : TvDest
+    data object Profiles : TvDest
     data class Detail(val id: String) : TvDest
     data class Person(val name: String) : TvDest
     data class Play(val seriesId: String, val videoId: String) : TvDest
 }
 
-/** Simple back stack for the TV screens. */
-class TvNav {
-    val stack = mutableStateListOf<TvDest>(TvDest.Section(null))
+/** Simple back stack for the TV screens, plus what each screen remembers. */
+class TvNav(start: TvDest) {
+    val stack = mutableStateListOf(start)
     val current: TvDest get() = stack.last()
+    private val memories = mutableMapOf<TvDest, TvScreenMemory>()
+    fun memoryFor(dest: TvDest): TvScreenMemory = memories.getOrPut(dest) { TvScreenMemory() }
+    fun forgetAll() = memories.clear()
     fun go(dest: TvDest) { stack.add(dest) }
     fun top(dest: TvDest) { stack.clear(); stack.add(dest) }
     fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
-    fun replaceTop(dest: TvDest) { stack[stack.lastIndex] = dest }
 }
 
-private data class RailItem(val dest: TvDest, val label: Int, val icon: ImageVector)
+private data class RailItem(val dest: TvDest, val label: Int, val icon: ImageVector, val forKids: Boolean)
 
 private val railItems = listOf(
-    RailItem(TvDest.Search, R.string.nav_search, Icons.Filled.Search),
-    RailItem(TvDest.Section(null), R.string.nav_home, Icons.Filled.Home),
-    RailItem(TvDest.Section(Series.KIND_SERIES), R.string.tab_series, Icons.Filled.Movie),
-    RailItem(TvDest.Section(Series.KIND_SHOW), R.string.tab_shows, Icons.Filled.LiveTv),
-    RailItem(TvDest.Section(Series.KIND_CARTOON), R.string.tab_cartoons, Icons.Filled.ChildCare),
-    RailItem(TvDest.MyList, R.string.nav_mylist, Icons.Filled.Bookmarks),
-    RailItem(TvDest.Settings, R.string.settings, Icons.Filled.Settings),
+    RailItem(TvDest.Search, R.string.nav_search, Icons.Filled.Search, true),
+    RailItem(TvDest.Section(null), R.string.nav_home, Icons.Filled.Home, true),
+    RailItem(TvDest.Section(Series.KIND_SERIES), R.string.tab_series, Icons.Filled.Movie, false),
+    RailItem(TvDest.Section(Series.KIND_SHOW), R.string.tab_shows, Icons.Filled.LiveTv, false),
+    RailItem(TvDest.Section(Series.KIND_CARTOON), R.string.tab_cartoons, Icons.Filled.ChildCare, true),
+    RailItem(TvDest.MyList, R.string.nav_mylist, Icons.Filled.Bookmarks, true),
+    RailItem(TvDest.Settings, R.string.settings, Icons.Filled.Settings, true),
 )
 
-/** The whole TV app: a left menu (top-level screens) and full-screen detail / player. */
+/** Larger type for viewing from the sofa. */
+@Composable
+private fun tvTypography(base: Typography): Typography {
+    fun TextStyle.up(f: Float) = copy(
+        fontSize = if (fontSize.isSpecified) fontSize * f else fontSize,
+        lineHeight = if (lineHeight.isSpecified) lineHeight * f else lineHeight,
+    )
+    return base.copy(
+        titleLarge = base.titleLarge.up(1.12f),
+        titleMedium = base.titleMedium.up(1.15f),
+        titleSmall = base.titleSmall.up(1.15f),
+        bodyLarge = base.bodyLarge.up(1.15f),
+        bodyMedium = base.bodyMedium.up(1.15f),
+        bodySmall = base.bodySmall.up(1.15f),
+        labelLarge = base.labelLarge.up(1.15f),
+        labelMedium = base.labelMedium.up(1.15f),
+    )
+}
+
+/** The whole TV app: a side menu (top-level screens) and full-screen detail / player. */
 @Composable
 fun TvRoot() {
-    val nav = remember { TvNav() }
+    val container = LocalContainer.current
+    val profiles by container.profiles.profiles.collectAsStateWithLifecycle()
+    val profile by container.profiles.current.collectAsStateWithLifecycle()
+    val nav = remember { TvNav(if (container.profiles.profiles.value.size > 1) TvDest.Profiles else TvDest.Section(null)) }
+    val chrome = remember { TvChrome() }
+    var splash by rememberSaveable { mutableStateOf(true) }
     val current = nav.current
-    BackHandler(enabled = nav.stack.size > 1) { nav.back() }
 
-    val topLevel = current is TvDest.Section || current is TvDest.Search || current is TvDest.MyList || current is TvDest.Settings
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (topLevel) {
-            Row(Modifier.fillMaxSize()) {
-                Rail(current, onSelect = { nav.top(it) })
-                Box(Modifier.weight(1f).fillMaxHeight()) { Screen(nav, current) }
+    // Switching profile starts fresh on Home.
+    LaunchedEffect(profile.id) { nav.forgetAll() }
+
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme, typography = tvTypography(MaterialTheme.typography), shapes = MaterialTheme.shapes) {
+        CompositionLocalProvider(LocalTvChrome provides chrome, LocalKids provides profile.kids) {
+            val topLevel = current is TvDest.Section || current is TvDest.Search || current is TvDest.MyList || current is TvDest.Settings
+            // Back on the menu: go Home (from Home, Back leaves the app).
+            BackHandler(enabled = nav.stack.size == 1 && topLevel && chrome.railHasFocus && current != TvDest.Section(null)) {
+                nav.top(TvDest.Section(null))
             }
-        } else {
-            Screen(nav, current)
+            // Back inside a top-level screen (Home handles its own): go to the menu.
+            BackHandler(enabled = nav.stack.size == 1 && topLevel && !chrome.railHasFocus && current !is TvDest.Section) {
+                runCatching { chrome.railFocus.requestFocus() }
+            }
+            BackHandler(enabled = nav.stack.size > 1) { nav.back() }
+
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                if (topLevel) {
+                    Row(Modifier.fillMaxSize()) {
+                        Rail(current, profile, profiles.size > 1, chrome, onSelect = { nav.top(it) })
+                        Box(Modifier.weight(1f).fillMaxHeight()) { Screen(nav, current) }
+                    }
+                } else {
+                    Screen(nav, current)
+                }
+                chrome.quickMenu?.let { s -> TvQuickMenu(s, nav, onDismiss = { chrome.quickMenu = null }) }
+                if (splash) TvSplash(onDone = { splash = false })
+            }
         }
     }
 }
@@ -113,50 +184,60 @@ private fun Screen(nav: TvNav, dest: TvDest) {
         is TvDest.Section -> TvHomeScreen(nav, dest.kind)
         TvDest.Search -> TvSearchScreen(nav)
         TvDest.MyList -> TvMyListScreen(nav)
-        TvDest.Settings -> TvSettingsScreen()
+        TvDest.Settings -> TvSettingsScreen(nav)
+        TvDest.Profiles -> TvProfilesScreen(nav)
         is TvDest.Detail -> TvSeriesScreen(nav, dest.id)
         is TvDest.Person -> TvPersonScreen(nav, dest.name)
         is TvDest.Play -> TvPlayerScreen(nav, dest.seriesId, dest.videoId)
     }
 }
 
-/** Left menu: icons only, expanding with labels while it has focus. */
+/** Side menu: icons only, expanding with labels while it has focus. */
 @Composable
-private fun Rail(current: TvDest, onSelect: (TvDest) -> Unit) {
+private fun Rail(current: TvDest, profile: Profile, showProfile: Boolean, chrome: TvChrome, onSelect: (TvDest) -> Unit) {
     val focusedItems = remember { mutableStateListOf<Int>() }
     val expanded = focusedItems.isNotEmpty()
+    LaunchedEffect(expanded) { chrome.railHasFocus = expanded }
+    val kids = LocalKids.current
+    val items = railItems.filter { !kids || it.forKids }
     Column(
         Modifier
             .fillMaxHeight()
             .animateContentSize()
-            .width(if (expanded) 230.dp else 84.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .width(if (expanded) 240.dp else 88.dp)
+            .background(if (expanded) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.8f))
             .padding(vertical = 24.dp, horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
-        Text(
-            if (expanded) stringResource(R.string.app_name) else "م",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 14.dp, bottom = 24.dp),
-        )
-        railItems.forEachIndexed { i, item ->
-            val selected = item.dest == current
+        Row(Modifier.padding(start = 10.dp, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(44.dp))
+            if (expanded) {
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp))
+            }
+        }
+        val entries = buildList {
+            if (showProfile) add(null)
+            addAll(items)
+        }
+        entries.forEachIndexed { i, item ->
+            val dest = item?.dest ?: TvDest.Profiles
+            val selected = dest == current
             var focused by remember { mutableStateOf(false) }
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .then(if (selected || (current !in items.map { it.dest } && item?.dest == TvDest.Section(null))) Modifier.focusRequester(chrome.railFocus) else Modifier)
                     .onFocusChanged {
                         focused = it.isFocused
                         if (it.isFocused) { if (i !in focusedItems) focusedItems.add(i) } else focusedItems.remove(i)
                     }
-                    .tvFocus(RoundedCornerShape(14.dp), scale = 1.03f, onClick = { onSelect(item.dest) })
+                    .tvFocus(RoundedCornerShape(14.dp), scale = 1.03f, glow = false, onClick = { onSelect(dest) })
                     .background(
                         when {
                             focused -> MaterialTheme.colorScheme.primary
                             selected -> MaterialTheme.colorScheme.primaryContainer
-                            else -> MaterialTheme.colorScheme.surfaceContainer
+                            else -> Color.Transparent
                         },
                         RoundedCornerShape(14.dp),
                     )
@@ -164,13 +245,80 @@ private fun Rail(current: TvDest, onSelect: (TvDest) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val tint = if (focused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                Icon(item.icon, null, tint = tint, modifier = Modifier.size(24.dp))
+                if (item == null) {
+                    ProfileAvatar(profile, 28.dp)
+                } else {
+                    Icon(item.icon, null, tint = tint, modifier = Modifier.size(26.dp))
+                }
                 if (expanded) {
                     Spacer(Modifier.width(14.dp))
-                    Text(stringResource(item.label), color = tint, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                    Text(
+                        if (item == null) profileName(profile) else stringResource(item.label),
+                        color = tint, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                    )
                 }
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** Start-up animation: the TV in the icon switches on. */
+@Composable
+private fun TvSplash(onDone: () -> Unit) {
+    val iconAlpha = remember { Animatable(0f) }
+    val lineWidth = remember { Animatable(0f) }
+    val open = remember { Animatable(0f) }
+    val flash = remember { Animatable(0f) }
+    val textAlpha = remember { Animatable(0f) }
+    val all = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        iconAlpha.animateTo(1f, tween(300))
+        lineWidth.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+        launch { flash.animateTo(1f, tween(120)); flash.animateTo(0f, tween(380)) }
+        open.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+        textAlpha.animateTo(1f, tween(350))
+        delay(500)
+        all.animateTo(0f, tween(400))
+        onDone()
+    }
+    Box(Modifier.fillMaxSize().alpha(all.value).background(Color(0xFF0B0B0F)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(220.dp).alpha(iconAlpha.value).scale(0.9f + 0.1f * open.value)) {
+                Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize())
+                // The screen area of the icon: dark until the "power on" line opens it.
+                Box(Modifier.fillMaxSize().drawWithContent {
+                    val l = size.width * 0.322f
+                    val r = size.width * 0.678f
+                    val t = size.height * 0.392f
+                    val b = size.height * 0.645f
+                    val cy = (t + b) / 2
+                    val half = (b - t) / 2 * open.value
+                    // Black covers above and below the opening.
+                    drawRect(Color(0xFF141010), Offset(l, t), Size(r - l, (cy - half) - t))
+                    drawRect(Color(0xFF141010), Offset(l, cy + half), Size(r - l, b - (cy + half)))
+                    if (open.value < 1f) {
+                        val w = (r - l) * lineWidth.value
+                        drawRect(Color.White.copy(alpha = 1f - open.value), Offset((l + r) / 2 - w / 2, cy - 1.5f), Size(w, 3f))
+                    }
+                    drawRect(Color.White.copy(alpha = flash.value * 0.85f), Offset(l, t), Size(r - l, b - t))
+                })
+            }
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold,
+                color = Color(0xFFF3C76A), modifier = Modifier.alpha(textAlpha.value).padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+fun profileName(p: Profile): String = p.name.ifBlank { stringResource(R.string.tv_profile_main) }
+
+@Composable
+fun ProfileAvatar(p: Profile, size: Dp) {
+    Box(
+        Modifier.size(size).background(Color(Profile.COLORS[p.avatar.mod(Profile.COLORS.size)]), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(p.emoji, style = TextStyle(fontSize = (size.value * 0.55f).sp))
     }
 }

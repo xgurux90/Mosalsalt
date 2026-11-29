@@ -203,4 +203,24 @@
     <string name="tv_token_set">رمز GitHub مُضاف ✓</string>
     <string name="tv_play">تشغيل</string>
     <string name="tv_pause">إيقاف مؤقت</string>
+    <string name="tv_add_profile">إضافة ملف</string>
+    <string name="tv_continue_watching">متابعة</string>
+    <string name="tv_delete_profile">حذف ملف %1$s مع قائمته وسجل مشاهدته؟</string>
+    <string name="tv_details">التفاصيل</string>
+    <string name="tv_featured">مختارات</string>
+    <string name="tv_featured_hint">◀ ▶ للتنقل • اضغط مطولاً للخيارات</string>
+    <string name="tv_kids">أطفال</string>
+    <string name="tv_kids_profile">ملف أطفال (كرتون وبرامج أطفال فقط)</string>
+    <string name="tv_press_ok">اضغط OK للتشغيل</string>
+    <string name="tv_profile_main">أنا</string>
+    <string name="tv_profile_name">الاسم</string>
+    <string name="tv_profiles">الملفات الشخصية</string>
+    <string name="tv_remove_continue">إزالة من متابعة المشاهدة</string>
+    <string name="tv_screensaver">شاشة التوقف</string>
+    <string name="tv_screensaver_help">يمكن اختيار \"مسلسلات\" كشاشة توقف تعرض صور مسلسلات قائمتك: إعدادات التلفاز ← النظام/العرض ← شاشة التوقف (حسب نوع التلفاز).</string>
+    <string name="tv_starts_in">تبدأ خلال %1$d ث</string>
+    <string name="tv_still_watching">هل ما زلت تشاهد؟</string>
+    <string name="tv_stop">إيقاف</string>
+    <string name="tv_switch_profile">تبديل الملف</string>
+    <string name="tv_who_watching">من يشاهد؟</string>
 </resources>

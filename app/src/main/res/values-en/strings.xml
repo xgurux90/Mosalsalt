@@ -201,4 +201,24 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="tv_token_set">GitHub token added ✓</string>
     <string name="tv_play">Play</string>
     <string name="tv_pause">Pause</string>
+    <string name="tv_add_profile">Add profile</string>
+    <string name="tv_continue_watching">Continue</string>
+    <string name="tv_delete_profile">Delete %1$s with their list and history?</string>
+    <string name="tv_details">Details</string>
+    <string name="tv_featured">Featured</string>
+    <string name="tv_featured_hint">◀ ▶ to browse • hold OK for options</string>
+    <string name="tv_kids">Kids</string>
+    <string name="tv_kids_profile">Kids profile (cartoons and kids\' shows only)</string>
+    <string name="tv_press_ok">Press OK to play</string>
+    <string name="tv_profile_main">Me</string>
+    <string name="tv_profile_name">Name</string>
+    <string name="tv_profiles">Profiles</string>
+    <string name="tv_remove_continue">Remove from Continue watching</string>
+    <string name="tv_screensaver">Screensaver</string>
+    <string name="tv_screensaver_help">You can pick \"Mosalsalat\" as the screensaver to show artwork from your list: TV Settings → System/Display → Screen saver (depends on the TV).</string>
+    <string name="tv_starts_in">Starts in %1$d s</string>
+    <string name="tv_still_watching">Are you still watching?</string>
+    <string name="tv_stop">Stop</string>
+    <string name="tv_switch_profile">Switch profile</string>
+    <string name="tv_who_watching">Who\'s watching?</string>
 </resources>
