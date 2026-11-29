@@ -19,7 +19,7 @@ import app.mosalsalat.MosalsalatApp
 import app.mosalsalat.R
 import app.mosalsalat.core.Discover
 import app.mosalsalat.core.Series
-import app.mosalsalat.ui.tv.backdropOf
+import app.mosalsalat.ui.tv.backdropsOf
 import coil.load
 
 /**
@@ -98,16 +98,28 @@ class BackdropDream : DreamService() {
         front = 1 - front
         incoming.scaleX = 1f
         incoming.scaleY = 1f
-        incoming.load(backdropOf(s)) {
-            listener(onSuccess = { _, _ ->
-                incoming.animate().alpha(1f).setDuration(1500).start()
-                incoming.animate().scaleX(1.12f).scaleY(1.12f).setDuration(SLIDE_MS + 2000).start()
-                outgoing.animate().alpha(0f).setDuration(1500).start()
-                title.text = s.title
-                meta.text = listOfNotNull(s.year?.toString(), s.titleEn).joinToString("  •  ")
-            })
+        loadFirstWorking(incoming, backdropsOf(s), 0) {
+            incoming.animate().alpha(1f).setDuration(1500).start()
+            incoming.animate().scaleX(1.12f).scaleY(1.12f).setDuration(SLIDE_MS + 2000).start()
+            outgoing.animate().alpha(0f).setDuration(1500).start()
+            title.text = s.title
+            meta.text = listOfNotNull(s.year?.toString(), s.titleEn).joinToString("  •  ")
         }
         handler.postDelayed(::showNext, SLIDE_MS)
+    }
+
+    /** Tries each URL in turn; YouTube's small grey "no image" stand-in counts as missing. */
+    private fun loadFirstWorking(view: ImageView, urls: List<String>, i: Int, onReady: () -> Unit) {
+        if (i > urls.lastIndex) return
+        view.load(urls[i]) {
+            listener(
+                onError = { _, _ -> loadFirstWorking(view, urls, i + 1, onReady) },
+                onSuccess = { _, result ->
+                    if (result.drawable.intrinsicWidth in 1..130 && i < urls.lastIndex) loadFirstWorking(view, urls, i + 1, onReady)
+                    else onReady()
+                },
+            )
+        }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
