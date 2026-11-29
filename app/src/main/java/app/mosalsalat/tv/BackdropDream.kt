@@ -69,16 +69,19 @@ class BackdropDream : DreamService() {
 
     override fun onDreamingStarted() {
         super.onDreamingStarted()
-        val container = (application as MosalsalatApp).container
-        val catalog = container.catalog.state.value.index
-        val user = container.userData.data.value
-        items = if (catalog == null) emptyList() else {
-            val mine = (user.myList.keys + user.lastWatched.keys).mapNotNull { catalog.byId[it] }
-            val featured = Discover.featured(catalog.catalog.series.filter { it.backdrop != null }, System.currentTimeMillis() / 1000, 20)
-            (mine + featured).distinctBy { it.id }.shuffled()
-        }
+        items = buildItems()
         index = 0
         showNext()
+    }
+
+    /** Series for the slideshow: My List and recently watched first, then featured titles. */
+    private fun buildItems(): List<Series> {
+        val container = (application as MosalsalatApp).container
+        val catalog = container.catalog.state.value.index ?: return emptyList()
+        val user = container.userData.data.value
+        val mine = (user.myList.keys + user.lastWatched.keys).mapNotNull { catalog.byId[it] }
+        val featured = Discover.featured(catalog.catalog.series.filter { it.backdrop != null }, System.currentTimeMillis() / 1000, 20)
+        return (mine + featured).distinctBy { it.id }.shuffled()
     }
 
     override fun onDreamingStopped() {
@@ -88,8 +91,13 @@ class BackdropDream : DreamService() {
 
     private fun showNext() {
         if (items.isEmpty()) {
+            // The catalog may still be loading (e.g. right after the TV starts): try again shortly.
             title.text = getString(R.string.app_name)
-            return
+            items = buildItems()
+            if (items.isEmpty()) {
+                handler.postDelayed(::showNext, 3_000)
+                return
+            }
         }
         val s = items[index % items.size]
         index++
