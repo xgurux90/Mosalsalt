@@ -11,34 +11,33 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,9 +45,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,6 +60,7 @@ import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
 import app.mosalsalat.data.PairingServer
 import app.mosalsalat.data.continueWatching
+import app.mosalsalat.data.isForKids
 import app.mosalsalat.ui.currentLocale
 import app.mosalsalat.util.YouTubeLinks
 import app.mosalsalat.util.qrCode
@@ -65,125 +69,197 @@ import kotlinx.coroutines.delay
 @Composable
 private fun ScreenTitle(text: String) {
     Text(text, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 56.dp, top = 40.dp, bottom = 8.dp))
+        modifier = Modifier.padding(start = TvPadH, top = TvPadV + 8.dp, bottom = 8.dp))
 }
 
+private val ARABIC_KEYS = listOf("ا ب ت ث ج ح خ", "د ذ ر ز س ش ص", "ض ط ظ ع غ ف ق", "ك ل م ن ه و ي", "ء ة ى أ إ آ ئ")
+private val LATIN_KEYS = listOf("a b c d e f g", "h i j k l m n", "o p q r s t u", "v w x y z 0 1", "2 3 4 5 6 7 8", "9")
+
+/** Search with an on-screen Arabic / English keyboard and live results. */
 @Composable
 fun TvSearchScreen(nav: TvNav) {
     val container = LocalContainer.current
+    val kids = LocalKids.current
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val user by container.userData.data.collectAsStateWithLifecycle()
     val index = state.index
-    var query by rememberSaveable { mutableStateOf("") }
+    val memory = nav.memoryFor(TvDest.Search)
+    var query by remember { mutableStateOf(memory.text) }
+    var latin by remember { mutableStateOf(memory.latin) }
     var debounced by remember { mutableStateOf(query) }
-    LaunchedEffect(query) { delay(300); debounced = query }
-    val fieldFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { fieldFocus.requestFocus() } }
-    val result = remember(index, debounced) {
+    LaunchedEffect(query) { memory.text = query; delay(250); debounced = query }
+    LaunchedEffect(latin) { memory.latin = latin }
+    val firstKey = remember { FocusRequester() }
+    LaunchedEffect(Unit) { memory.restoreFocus(firstKey) }
+
+    val result = remember(index, debounced, kids) {
         if (index == null || debounced.isBlank()) null else index.search.search(debounced)
     }
-    val suggestion = remember(index, debounced, result) {
-        if (index != null && result != null && result.series.isEmpty()) index.search.didYouMean(debounced) else null
+    val series = remember(result, kids) { result?.series?.map { it.series }?.filter { !kids || it.isForKids() } ?: emptyList() }
+    val people = if (kids) emptyList() else result?.people?.take(10)?.map { it.name } ?: emptyList()
+    val suggestions = remember(index, debounced) {
+        if (index == null || debounced.length < 2) emptyList() else index.search.suggest(debounced, 6).filter { it != debounced }
     }
+    val didYouMean = remember(index, debounced, series) {
+        if (index != null && result != null && series.isEmpty()) index.search.didYouMean(debounced) else null
+    }
+    fun type(text: String) { query = text }
+    fun open() { if (query.isNotBlank()) container.userData.addRecentSearch(query) }
 
-    Column(Modifier.fillMaxSize()) {
-        ScreenTitle(stringResource(R.string.nav_search))
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            singleLine = true,
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
-            placeholder = { Text(stringResource(R.string.search_hint)) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { container.userData.addRecentSearch(query) }),
-            modifier = Modifier.padding(horizontal = 56.dp).widthIn(max = 720.dp).fillMaxWidth().focusRequester(fieldFocus),
-        )
-        when {
-            result == null -> {
-                if (user.recentSearches.isNotEmpty()) {
-                    Text(stringResource(R.string.search_recent), style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(start = 56.dp, top = 24.dp))
-                    ChipRow(user.recentSearches) { query = it; debounced = it }
-                } else {
-                    Text(stringResource(R.string.search_tip), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 56.dp, top = 24.dp))
-                }
+    Row(Modifier.fillMaxSize()) {
+        // Keyboard.
+        Column(Modifier.width(400.dp).fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(top = TvPadV)) {
+            Row(
+                Modifier.padding(horizontal = 24.dp).fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    query.ifEmpty { stringResource(R.string.search_hint) } + if (query.isNotEmpty()) "▏" else "",
+                    style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (query.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(start = 10.dp),
+                )
             }
-            result.series.isEmpty() && result.people.isEmpty() -> {
-                Text(stringResource(R.string.search_no_results), style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 56.dp, top = 24.dp))
-                suggestion?.let { s -> ChipRow(listOf(s)) { query = it; debounced = it } }
-            }
-            else -> {
-                if (result.people.isNotEmpty()) {
-                    ChipRow(result.people.take(12).map { it.name }) {
-                        container.userData.addRecentSearch(query)
-                        nav.go(TvDest.Person(it))
+            val rows = if (latin) LATIN_KEYS else ARABIC_KEYS
+            CompositionLocalProvider(LocalLayoutDirection provides if (latin) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEachIndexed { r, line ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            line.split(" ").forEachIndexed { c, k ->
+                                Key(k, null, 42.dp, onClick = { type(query + k) },
+                                    modifier = if (r == 0 && c == 0) Modifier.focusRequester(firstKey) else Modifier)
+                            }
+                        }
                     }
                 }
-                TvGrid(result.series.map { it.series }, nav, null, Modifier.weight(1f))
+            }
+            Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Key(null, Icons.Filled.SpaceBar, 92.dp, onClick = { if (query.isNotEmpty() && !query.endsWith(" ")) type("$query ") })
+                Key(null, Icons.AutoMirrored.Filled.Backspace, 66.dp, onClick = { type(query.dropLast(1)) })
+                Key(stringResource(R.string.filter_clear), null, 76.dp, onClick = { type("") })
+                Key(if (latin) "أبج" else "ABC", null, 66.dp, onClick = { latin = !latin })
+            }
+        }
+        // Results.
+        Column(Modifier.weight(1f).fillMaxSize()) {
+            ScreenTitle(stringResource(R.string.nav_search))
+            when {
+                result == null -> {
+                    if (user.recentSearches.isNotEmpty()) {
+                        SubTitle(stringResource(R.string.search_recent))
+                        ChipRow(user.recentSearches) { type(it) }
+                    } else {
+                        Text(stringResource(R.string.search_tip), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = TvPadH, vertical = 12.dp))
+                    }
+                }
+                series.isEmpty() && people.isEmpty() -> {
+                    SubTitle(stringResource(R.string.search_no_results))
+                    didYouMean?.let { s -> ChipRow(listOf(stringResource(R.string.did_you_mean, s))) { type(s) } }
+                }
+                else -> {
+                    if (suggestions.isNotEmpty()) ChipRow(suggestions) { type(it) }
+                    if (people.isNotEmpty()) ChipRow(people) { open(); nav.go(TvDest.Person(it)) }
+                    TvGrid(series, nav, memory, "search", null, Modifier.weight(1f), onOpen = { open() })
+                }
             }
         }
     }
 }
 
 @Composable
+private fun Key(label: String?, icon: ImageVector?, width: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier.width(width).height(42.dp)
+            .tvFocus(RoundedCornerShape(10.dp), scale = 1.15f, onFocus = { focused = it }, onClick = onClick)
+            .background(
+                if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                RoundedCornerShape(10.dp),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        val fg = if (focused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+        if (icon != null) Icon(icon, null, tint = fg)
+        if (label != null) Text(label, color = fg, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun SubTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = TvPadH, top = 12.dp))
+}
+
+@Composable
 private fun ChipRow(items: List<String>, onClick: (String) -> Unit) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 56.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = TvPadH, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(items, key = { it }) { text -> TvButton(text, null, onClick = { onClick(text) }) }
+        itemsIndexed(items, key = { _, it -> it }) { _, text -> TvButton(text, null, onClick = { onClick(text) }) }
     }
 }
 
 @Composable
 fun TvMyListScreen(nav: TvNav) {
     val container = LocalContainer.current
+    val chrome = LocalTvChrome.current
+    val kids = LocalKids.current
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val user by container.userData.data.collectAsStateWithLifecycle()
     val index = state.index ?: return
-    val mine = remember(index, user.myList) {
-        user.myList.entries.sortedByDescending { it.value }.mapNotNull { index.byId[it.key] }
+    val memory = nav.memoryFor(TvDest.MyList)
+    val mine = remember(index, user.myList, kids) {
+        user.myList.entries.sortedByDescending { it.value }.mapNotNull { index.byId[it.key] }.filter { !kids || it.isForKids() }
     }
-    val history = remember(index, user.lastWatched, user.watched) { user.continueWatching(index) }
+    val history = remember(index, user.lastWatched, user.watched, kids) {
+        user.continueWatching(index).filter { !kids || it.series.isForKids() }
+    }
     val first = remember { FocusRequester() }
-    LaunchedEffect(mine.isNotEmpty() || history.isNotEmpty()) { runCatching { first.requestFocus() } }
+    LaunchedEffect(mine.isNotEmpty() || history.isNotEmpty()) { memory.restoreFocus(first) }
 
     Column(Modifier.fillMaxSize()) {
         ScreenTitle(stringResource(R.string.nav_mylist))
         if (mine.isEmpty() && history.isEmpty()) {
             Text(stringResource(R.string.mylist_empty), style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(56.dp).tvFocusTrap())
+                modifier = Modifier.padding(TvPadH).tvFocusTrap())
         }
         if (history.isNotEmpty()) {
-            Text(stringResource(R.string.row_continue), style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(start = 56.dp, top = 12.dp))
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 56.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                items(history, key = { it.series.id }) { item ->
-                    TvWideCard(
-                        image = YouTubeLinks.thumbnail(item.ref.episode.v, "hqdefault"),
-                        title = item.series.title,
-                        subtitle = stringResource(R.string.episode_n, item.ref.episode.n),
-                        progress = item.fraction,
-                        onClick = { nav.go(TvDest.Play(item.series.id, item.ref.episode.v)) },
-                        width = 240.dp,
-                        focusModifier = if (item == history.first()) Modifier.focusRequester(first) else Modifier,
-                    )
+            TvRowFrame(stringResource(R.string.row_continue)) {
+                LazyRow(
+                    state = memory.row("continue"),
+                    contentPadding = PaddingValues(horizontal = TvPadH, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    itemsIndexed(history, key = { _, it -> it.series.id }) { i, item ->
+                        TvWideCard(
+                            image = YouTubeLinks.thumbnail(item.ref.episode.v, "hqdefault"),
+                            title = item.series.title,
+                            subtitle = stringResource(R.string.episode_n, item.ref.episode.n),
+                            progress = item.fraction,
+                            onClick = { nav.go(TvDest.Play(item.series.id, item.ref.episode.v)) },
+                            onFocus = { if (it) memory.onFocused("continue", item.series.id, i) },
+                            onLongClick = { chrome.quickMenu = item.series },
+                            width = 240.dp,
+                            focusModifier = memory.modifierFor("continue", item.series.id, i)
+                                .then(if (i == 0) Modifier.focusRequester(first) else Modifier),
+                        )
+                    }
                 }
             }
         }
-        if (mine.isNotEmpty()) TvGrid(mine, nav, if (history.isEmpty()) first else null, Modifier.weight(1f))
+        if (mine.isNotEmpty()) TvGrid(mine, nav, memory, "mylist", if (history.isEmpty()) first else null, Modifier.weight(1f))
     }
 }
 
 @Composable
-fun TvSettingsScreen() {
+fun TvSettingsScreen(nav: TvNav) {
     val container = LocalContainer.current
     val settings = container.settings
+    val kids = LocalKids.current
     val state by container.catalog.state.collectAsStateWithLifecycle()
     var autoplay by remember { mutableStateOf(settings.autoplayNext) }
     val lang = currentLocale().language
@@ -195,7 +271,7 @@ fun TvSettingsScreen() {
     val server = remember { PairingServer(container, scope) }
     var link by remember { mutableStateOf<String?>(null) }
     DisposableEffect(server) {
-        link = server.start()
+        link = if (kids) null else server.start()
         onDispose { server.stop() }
     }
     val qr = remember(link) { link?.let { qrCode(it, 400) } }
@@ -206,62 +282,74 @@ fun TvSettingsScreen() {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ScreenTitle(stringResource(R.string.settings))
-            Section(stringResource(R.string.settings_language))
-            Row(Modifier.padding(horizontal = 56.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                TvButton(stringResource(R.string.lang_ar), if (lang == "ar") Icons.Filled.Check else null, primary = lang == "ar",
-                    onClick = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("ar")) },
+            Section(stringResource(R.string.tv_profiles))
+            Row(Modifier.padding(horizontal = TvPadH)) {
+                TvButton(stringResource(R.string.tv_switch_profile), null, onClick = { nav.top(TvDest.Profiles) },
                     modifier = Modifier.focusRequester(first))
+            }
+            if (!kids) TvProfilesSettings()
+            Section(stringResource(R.string.settings_language))
+            Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                TvButton(stringResource(R.string.lang_ar), if (lang == "ar") Icons.Filled.Check else null, primary = lang == "ar",
+                    onClick = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("ar")) })
                 TvButton(stringResource(R.string.lang_en), if (lang == "en") Icons.Filled.Check else null, primary = lang == "en",
                     onClick = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en")) })
             }
             Section(stringResource(R.string.settings_playback))
-            Row(Modifier.padding(horizontal = 56.dp)) {
+            Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 TvButton(stringResource(R.string.settings_autoplay), if (autoplay) Icons.Filled.Check else Icons.Filled.Close,
                     primary = autoplay, onClick = { autoplay = !autoplay; settings.autoplayNext = autoplay })
             }
-            Section(stringResource(R.string.settings_catalog))
-            val count = state.index?.catalog?.series?.size ?: 0
-            val updated = if (state.lastUpdated > 0) DateUtils.getRelativeTimeSpanString(state.lastUpdated).toString()
-            else stringResource(R.string.catalog_never)
-            Text(stringResource(R.string.catalog_info, count, updated), modifier = Modifier.padding(horizontal = 56.dp))
-            state.error?.let {
-                Text(stringResource(R.string.catalog_error, it), color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 56.dp))
+            if (!kids) {
+                Section(stringResource(R.string.settings_catalog))
+                val count = state.index?.catalog?.series?.size ?: 0
+                val updated = if (state.lastUpdated > 0) DateUtils.getRelativeTimeSpanString(state.lastUpdated).toString()
+                else stringResource(R.string.catalog_never)
+                Text(stringResource(R.string.catalog_info, count, updated), modifier = Modifier.padding(horizontal = TvPadH))
+                state.error?.let {
+                    Text(stringResource(R.string.catalog_error, it), color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = TvPadH))
+                }
+                Row(Modifier.padding(horizontal = TvPadH)) {
+                    TvButton(stringResource(if (state.refreshing) R.string.refreshing else R.string.refresh), Icons.Filled.Refresh,
+                        onClick = { container.catalog.refreshAsync() })
+                }
+                Text(
+                    stringResource(if (settings.githubToken.isBlank()) R.string.tv_token_missing else R.string.tv_token_set),
+                    color = if (settings.githubToken.isBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(horizontal = TvPadH),
+                )
             }
-            Row(Modifier.padding(horizontal = 56.dp)) {
-                TvButton(stringResource(if (state.refreshing) R.string.refreshing else R.string.refresh), Icons.Filled.Refresh,
-                    onClick = { container.catalog.refreshAsync() })
-            }
-            Text(
-                stringResource(if (settings.githubToken.isBlank()) R.string.tv_token_missing else R.string.tv_token_set),
-                color = if (settings.githubToken.isBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.padding(horizontal = 56.dp),
-            )
+            Section(stringResource(R.string.tv_screensaver))
+            Text(stringResource(R.string.tv_screensaver_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = TvPadH))
             Section(stringResource(R.string.settings_about))
-            Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), modifier = Modifier.padding(horizontal = 56.dp),
+            Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), modifier = Modifier.padding(horizontal = TvPadH),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        // Link with phone.
-        Column(
-            Modifier
-                .width(460.dp)
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(stringResource(R.string.tv_link_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.tv_link_body), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
-            if (qr != null && link != null) {
-                Box(Modifier.background(Color.White, RoundedCornerShape(12.dp)).padding(10.dp)) {
-                    Image(qr, null, filterQuality = FilterQuality.None, modifier = Modifier.size(240.dp))
+        if (!kids) {
+            // Link with phone.
+            Column(
+                Modifier
+                    .width(440.dp)
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(stringResource(R.string.tv_link_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.tv_link_body), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
+                if (qr != null && link != null) {
+                    Box(Modifier.background(Color.White, RoundedCornerShape(12.dp)).padding(10.dp)) {
+                        Image(qr, null, filterQuality = FilterQuality.None, modifier = Modifier.size(230.dp))
+                    }
+                    Text(link!!, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+                } else {
+                    Text(stringResource(R.string.tv_link_no_network), color = MaterialTheme.colorScheme.error)
                 }
-                Text(link!!, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-            } else {
-                Text(stringResource(R.string.tv_link_no_network), color = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -270,5 +358,5 @@ fun TvSettingsScreen() {
 @Composable
 private fun Section(text: String) {
     Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 56.dp, top = 18.dp))
+        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = TvPadH, top = 18.dp))
 }

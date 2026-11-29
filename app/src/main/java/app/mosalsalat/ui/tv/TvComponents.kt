@@ -1,5 +1,8 @@
 package app.mosalsalat.ui.tv
 
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -22,76 +25,157 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.mosalsalat.R
 import app.mosalsalat.core.Series
 import app.mosalsalat.ui.components.PosterImage
+import app.mosalsalat.ui.components.flagOf
 import app.mosalsalat.ui.components.shimmer
 import coil.compose.AsyncImage
 
-/** Remote-friendly focus look: grows and gets a bright border when selected. */
+private val Gold = Color(0xFFE8A93A)
+
+/**
+ * Remote-friendly focus look: the item lifts, grows and glows gold. Holding OK
+ * calls [onLongClick] (quick menu) instead of [onClick].
+ */
 @Composable
 fun Modifier.tvFocus(
     shape: RoundedCornerShape = RoundedCornerShape(12.dp),
     scale: Float = 1.08f,
+    glow: Boolean = true,
     onFocus: (Boolean) -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ): Modifier {
     var focused by remember { mutableStateOf(false) }
+    var longPressed by remember { mutableStateOf(false) }
     val s by animateFloatAsState(if (focused) scale else 1f, label = "tv-focus")
+    val elevation by animateDpAsState(if (focused && glow) 22.dp else 0.dp, label = "tv-glow")
     val interaction = remember { MutableInteractionSource() }
     return this
         .scale(s)
+        .shadow(elevation, shape, clip = false, ambientColor = Gold, spotColor = Gold)
         .border(
             if (focused) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else BorderStroke(0.dp, Color.Transparent),
             shape,
         )
         .clip(shape)
         .onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }
+        .onPreviewKeyEvent { e ->
+            if (onLongClick == null) return@onPreviewKeyEvent false
+            val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+            if (!ok) return@onPreviewKeyEvent false
+            when (e.type) {
+                KeyEventType.KeyDown -> {
+                    val native: AndroidKeyEvent = e.nativeKeyEvent
+                    if (!longPressed && (native.isLongPress || native.repeatCount >= 1)) {
+                        longPressed = true
+                        onLongClick()
+                    }
+                    longPressed
+                }
+                KeyEventType.KeyUp -> if (longPressed) { longPressed = false; true } else false
+                else -> false
+            }
+        }
         .clickable(interactionSource = interaction, indication = null, onClick = onClick)
 }
 
-/** Poster card for TV rows. */
+/** "2019 • 30 ح • 🇸🇾 • ★ 7.9" */
+@Composable
+fun tvMetaLine(series: Series): String {
+    val parts = mutableListOf<String>()
+    series.year?.let { parts += it.toString() }
+    if (series.episodeCount > 0) parts += stringResource(R.string.episodes_short, series.episodeCount)
+    series.countries.firstOrNull()?.let { parts += flagOf(it) }
+    series.rating?.takeIf { it > 0 }?.let { parts += "★ %.1f".format(it) }
+    return parts.joinToString(" • ")
+}
+
+/** Poster card for TV rows; the focused card shows year, episodes, country and rating under it. */
 @Composable
 fun TvPosterCard(
     series: Series,
     onFocus: (Series) -> Unit,
     onClick: () -> Unit,
-    width: Dp = 150.dp,
+    width: Dp = 140.dp,
     modifier: Modifier = Modifier,
     focusModifier: Modifier = Modifier,
+    newEpisodes: Int = 0,
 ) {
-    Column(if (width > 0.dp) modifier.width(width) else modifier.fillMaxWidth()) {
-        Box(focusModifier.tvFocus(onFocus = { if (it) onFocus(series) }, onClick = onClick)) {
+    val chrome = LocalTvChrome.current
+    var focused by remember { mutableStateOf(false) }
+    val active = LocalRowActive.current || focused
+    val alpha by animateFloatAsState(if (active) 1f else 0.55f, label = "row-dim")
+    Column((if (width > 0.dp) modifier.width(width) else modifier.fillMaxWidth()).alpha(alpha)) {
+        Box(
+            focusModifier.tvFocus(
+                onFocus = { focused = it; if (it) onFocus(series) },
+                onLongClick = { chrome.quickMenu = series },
+                onClick = onClick,
+            ),
+        ) {
             PosterImage(series, Modifier.fillMaxWidth())
+            if (newEpisodes > 0) {
+                Text(
+                    stringResource(R.string.new_episodes_badge, newEpisodes),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
         }
         Text(
             series.title,
             style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
+            modifier = Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp),
+        )
+        // Reserved space, so rows don't jump when the line appears.
+        Text(
+            tvMetaLine(series),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp).alpha(if (focused) 1f else 0f),
         )
     }
 }
@@ -108,19 +192,23 @@ fun TvWideCard(
     width: Dp = 260.dp,
     badge: ImageVector? = null,
     focusModifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
-    Column(Modifier.width(width)) {
+    var focused by remember { mutableStateOf(false) }
+    val active = LocalRowActive.current || focused
+    val alpha by animateFloatAsState(if (active) 1f else 0.55f, label = "row-dim")
+    Column(Modifier.width(width).alpha(alpha)) {
         Box(
             focusModifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .tvFocus(onFocus = onFocus, onClick = onClick)
+                .tvFocus(onFocus = { focused = it; onFocus(it) }, onLongClick = onLongClick, onClick = onClick)
                 .shimmer(),
         ) {
             AsyncImage(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             if (progress > 0f) {
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66FFFFFF)))
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(4.dp)
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Color(0x66FFFFFF)))
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(5.dp)
                     .background(MaterialTheme.colorScheme.primary))
             }
             if (badge != null) {
@@ -129,10 +217,26 @@ fun TvWideCard(
             }
         }
         Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp))
+            fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(top = 8.dp))
         subtitle?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Row title + horizontal list that dims while another row has focus and keeps its place. */
+@Composable
+fun TvRowFrame(title: String, content: @Composable () -> Unit) {
+    var active by remember { mutableStateOf(false) }
+    Column(Modifier.padding(bottom = 20.dp).onFocusChanged { active = it.hasFocus }) {
+        val color by animateColorAsState(
+            if (active) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant, label = "row-title",
+        )
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color,
+            modifier = Modifier.padding(start = TvPadH, bottom = 10.dp))
+        CompositionLocalProvider(LocalRowActive provides active) {
+            TvPivot(leading = TvPadH) { content() }
         }
     }
 }
@@ -141,22 +245,30 @@ fun TvWideCard(
 @Composable
 fun TvSeriesRow(
     title: String,
+    rowKey: String,
     items: List<Series>,
+    memory: TvScreenMemory,
     onFocus: (Series) -> Unit,
     onOpen: (Series) -> Unit,
     firstFocus: FocusRequester? = null,
+    newEpisodes: (Series) -> Int = { 0 },
 ) {
     if (items.isEmpty()) return
-    Column(Modifier.padding(bottom = 18.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 48.dp, bottom = 10.dp))
+    TvRowFrame(title) {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            state = memory.row(rowKey),
+            contentPadding = PaddingValues(horizontal = TvPadH, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             itemsIndexed(items, key = { _, it -> it.id }) { i, s ->
-                TvPosterCard(s, onFocus, onClick = { onOpen(s) },
-                    focusModifier = if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier)
+                TvPosterCard(
+                    s,
+                    onFocus = { memory.onFocused(rowKey, s.id, i); onFocus(it) },
+                    onClick = { onOpen(s) },
+                    focusModifier = memory.modifierFor(rowKey, s.id, i)
+                        .then(if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier),
+                    newEpisodes = newEpisodes(s),
+                )
             }
         }
     }
@@ -164,26 +276,33 @@ fun TvSeriesRow(
 
 /** Focusable pill button for TV (play, My List, ...). */
 @Composable
-fun TvButton(text: String, icon: ImageVector?, onClick: () -> Unit, primary: Boolean = false, modifier: Modifier = Modifier) {
+fun TvButton(
+    text: String,
+    icon: ImageVector?,
+    onClick: () -> Unit,
+    primary: Boolean = false,
+    modifier: Modifier = Modifier,
+    onFocus: (Boolean) -> Unit = {},
+) {
     var focused by remember { mutableStateOf(false) }
     val bg = when {
         focused -> MaterialTheme.colorScheme.primary
         primary -> MaterialTheme.colorScheme.primaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
     }
     val fg = if (focused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     Row(
         modifier
-            .tvFocus(RoundedCornerShape(50), scale = 1.05f, onFocus = { focused = it }, onClick = onClick)
+            .tvFocus(RoundedCornerShape(50), scale = 1.06f, onFocus = { focused = it; onFocus(it) }, onClick = onClick)
             .background(bg, RoundedCornerShape(50))
-            .padding(horizontal = 22.dp, vertical = 12.dp),
+            .padding(horizontal = 24.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, null, tint = fg, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(8.dp))
+            Icon(icon, null, tint = fg, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(10.dp))
         }
-        Text(text, color = fg, style = MaterialTheme.typography.titleSmall)
+        Text(text, color = fg, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
     }
 }
 

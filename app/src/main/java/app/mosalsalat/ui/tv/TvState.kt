@@ -1,0 +1,112 @@
+package app.mosalsalat.ui.tv
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import app.mosalsalat.core.Series
+import kotlinx.coroutines.delay
+
+/**
+ * Remembers where the user was on a screen (scroll positions and the focused card),
+ * so that coming back with Back lands on the same card.
+ */
+class TvScreenMemory {
+    val column = LazyListState()
+    val grid = LazyGridState()
+    private val rows = mutableMapOf<String, LazyListState>()
+    private val rowStarts = mutableMapOf<String, FocusRequester>()
+    val restore = FocusRequester()
+
+    /** Search screen: typed text and keyboard layout. */
+    var text: String = ""
+    var latin: Boolean = false
+
+    /** Series page: chosen season (-1 = the one being watched). */
+    var season: Int = -1
+
+    /** "rowKey/itemKey" of the last focused card. */
+    var focusKey: String? = null
+        private set
+    var focusedRow: String? = null
+        private set
+    var focusedIndex: Int = 0
+        private set
+
+    fun row(key: String): LazyListState = rows.getOrPut(key) { LazyListState() }
+    fun rowStart(key: String): FocusRequester = rowStarts.getOrPut(key) { FocusRequester() }
+
+    fun onFocused(rowKey: String, itemKey: String, index: Int) {
+        focusKey = "$rowKey/$itemKey"
+        focusedRow = rowKey
+        focusedIndex = index
+    }
+
+    /** Focus requesters a card needs: restore target and/or first-of-row target. */
+    fun modifierFor(rowKey: String, itemKey: String, index: Int): Modifier {
+        var m: Modifier = Modifier
+        if (focusKey == "$rowKey/$itemKey") m = m.focusRequester(restore)
+        if (index == 0) m = m.focusRequester(rowStart(rowKey))
+        return m
+    }
+
+    /** Puts focus back on the remembered card, or on [fallback]. */
+    suspend fun restoreFocus(fallback: FocusRequester?) {
+        delay(60)
+        val ok = focusKey != null && runCatching { restore.requestFocus() }.isSuccess
+        if (!ok) fallback?.let { f -> runCatching { f.requestFocus() } }
+    }
+}
+
+/** App-wide TV state: the side menu, the quick menu and the active profile. */
+class TvChrome {
+    val railFocus = FocusRequester()
+    var railHasFocus by mutableStateOf(false)
+    var quickMenu by mutableStateOf<Series?>(null)
+}
+
+val LocalTvChrome = staticCompositionLocalOf { TvChrome() }
+
+/** True while a kids profile is active. */
+val LocalKids = compositionLocalOf { false }
+
+/** Whether the row a card sits in has focus (other rows are dimmed). */
+val LocalRowActive = compositionLocalOf { true }
+
+/** Side margins for TV (about 5% of the screen). */
+val TvPadH = Dp(48f)
+val TvPadV = Dp(27f)
+
+/**
+ * Keeps the focused item at a fixed place while scrolling ([fraction] of the
+ * container, or [leadingPx] from the start), instead of jumping around.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TvPivot(fraction: Float = 0f, leading: Dp = Dp(0f), content: @Composable () -> Unit) {
+    val leadingPx = with(LocalDensity.current) { leading.toPx() }
+    val spec = remember(fraction, leadingPx) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val target = fraction * containerSize + leadingPx
+                val target2 = if (size <= containerSize && containerSize - target < size) containerSize - size else target
+                return offset - target2
+            }
+        }
+    }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
+}

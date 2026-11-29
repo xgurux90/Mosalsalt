@@ -1,11 +1,15 @@
 package app.mosalsalat.ui.tv
 
+import android.text.format.DateFormat
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,22 +17,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -38,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +64,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +78,7 @@ import app.mosalsalat.core.Series
 import app.mosalsalat.data.startSecondsFor
 import app.mosalsalat.ui.components.episodeLabel
 import app.mosalsalat.util.YouTubeLinks
+import coil.compose.AsyncImage
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener
@@ -75,10 +87,15 @@ import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.utils.YouTube
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.utils.loadOrCueVideo
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
 import kotlinx.coroutines.delay
+import java.util.Date
 import kotlin.math.abs
 
 private const val SEEK_STEP = 10
 private const val AUTOPLAY_SECONDS = 10
+private const val STILL_WATCHING_AFTER = 3
+private val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
+/** Sleep options in minutes; 0 = after this episode. */
+private val SLEEPS = listOf<Int?>(null, 0, 30, 60, 90)
 
 @Composable
 fun TvPlayerScreen(nav: TvNav, seriesId: String, videoId: String) {
@@ -114,16 +131,29 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     var countdown by remember { mutableStateOf<Int?>(null) }
     var overlay by remember { mutableStateOf(true) }
     var lastInput by remember { mutableStateOf(System.currentTimeMillis()) }
+    var speed by remember { mutableFloatStateOf(container.settings.playbackSpeed) }
+    var sleep by remember { mutableStateOf<Int?>(null) }
+    var sleepAtMs by remember { mutableStateOf<Long?>(null) }
+    var autoplayStreak by remember { mutableIntStateOf(0) }
+    var stillWatching by remember { mutableStateOf(false) }
+    var introEnd by remember(series.id) { mutableIntStateOf(container.settings.introSeconds(series.id)) }
     val tracker = remember { YouTubePlayerTracker() }
     val rootFocus = remember { FocusRequester() }
     val controlsFocus = remember { FocusRequester() }
+    val stillFocus = remember { FocusRequester() }
 
     val currentRef by rememberUpdatedState(ref)
     val currentNext by rememberUpdatedState(next)
+    val currentSpeed by rememberUpdatedState(speed)
     val onEnded by rememberUpdatedState {
         container.userData.markFinished(series.id, currentRef.episode.v)
-        if (container.settings.autoplayNext && currentNext != null) countdown = AUTOPLAY_SECONDS
-        overlay = true
+        when {
+            sleep == 0 -> { sleep = null; overlay = true }
+            container.settings.autoplayNext && currentNext != null -> {
+                if (autoplayStreak >= STILL_WATCHING_AFTER) stillWatching = true else countdown = AUTOPLAY_SECONDS
+            }
+            else -> overlay = true
+        }
     }
     val saveProgress by rememberUpdatedState { sec: Float ->
         val vid = tracker.videoId ?: currentRef.episode.v
@@ -151,7 +181,10 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
 
                 override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
                     when (state) {
-                        PlayerConstants.PlayerState.PLAYING -> { error = null; countdown = null; setPlaying(true) }
+                        PlayerConstants.PlayerState.PLAYING -> {
+                            error = null; countdown = null; setPlaying(true)
+                            youTubePlayer.setPlaybackRate(rateFor(currentSpeed))
+                        }
                         PlayerConstants.PlayerState.PAUSED -> { setPlaying(false); saveProgress(tracker.currentSecond) }
                         PlayerConstants.PlayerState.ENDED -> { setPlaying(false); onEnded() }
                         else -> Unit
@@ -205,8 +238,18 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
             countdown = c - 1
         } else {
             countdown = null
-            next?.let { currentVid = it.episode.v }
+            next?.let { autoplayStreak++; currentVid = it.episode.v }
         }
+    }
+
+    // Sleep timer.
+    LaunchedEffect(sleepAtMs) {
+        val at = sleepAtMs ?: return@LaunchedEffect
+        delay((at - System.currentTimeMillis()).coerceAtLeast(0))
+        player?.pause()
+        sleepAtMs = null
+        sleep = null
+        overlay = true
     }
 
     // Hide the controls a few seconds after the last key press while playing.
@@ -216,14 +259,22 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
             overlay = false
         }
     }
-    LaunchedEffect(overlay) {
-        runCatching { if (overlay) controlsFocus.requestFocus() else rootFocus.requestFocus() }
+    LaunchedEffect(overlay, stillWatching) {
+        runCatching {
+            when {
+                stillWatching -> stillFocus.requestFocus()
+                overlay -> controlsFocus.requestFocus()
+                else -> rootFocus.requestFocus()
+            }
+        }
     }
 
     val blocked = !ref.episode.embeddable ||
         error == PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER ||
         error == PlayerConstants.PlayerError.VIDEO_NOT_FOUND ||
         error == PlayerConstants.PlayerError.REQUEST_MISSING_HTTP_REFERER
+    val showSkipIntro = !blocked && introEnd > 5 && second in 2 until introEnd - 2
+    val showNextCard = !blocked && next != null && (countdown != null || (duration > 60 && duration - second in 1..40))
 
     fun openInYouTube() {
         player?.pause()
@@ -239,8 +290,9 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         second = target
         player?.seekTo(target.toFloat())
     }
+    fun playNext() { next?.let { countdown = null; currentVid = it.episode.v } }
 
-    BackHandler(enabled = overlay && playing) { overlay = false }
+    BackHandler(enabled = overlay && playing && !stillWatching) { overlay = false }
 
     Box(
         Modifier
@@ -249,20 +301,28 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
             .onPreviewKeyEvent { e ->
                 lastInput = System.currentTimeMillis()
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                // Media keys work everywhere.
+                autoplayStreak = 0
+                if (stillWatching) return@onPreviewKeyEvent false
                 when (e.key) {
                     Key.MediaPlayPause -> { togglePlay(); overlay = true; return@onPreviewKeyEvent true }
                     Key.MediaPlay -> { player?.play(); return@onPreviewKeyEvent true }
                     Key.MediaPause -> { player?.pause(); overlay = true; return@onPreviewKeyEvent true }
                     Key.MediaFastForward -> { seek(SEEK_STEP * 3); overlay = true; return@onPreviewKeyEvent true }
                     Key.MediaRewind -> { seek(-SEEK_STEP * 3); overlay = true; return@onPreviewKeyEvent true }
-                    Key.MediaNext -> { next?.let { currentVid = it.episode.v }; return@onPreviewKeyEvent true }
+                    Key.MediaNext -> { playNext(); return@onPreviewKeyEvent true }
                     Key.MediaPrevious -> { prev?.let { currentVid = it.episode.v }; return@onPreviewKeyEvent true }
                 }
                 if (overlay) return@onPreviewKeyEvent false
                 // Controls hidden: the D-pad drives playback directly.
                 when (e.key) {
-                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { togglePlay(); overlay = true; true }
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                        when {
+                            showSkipIntro -> player?.seekTo(introEnd.toFloat())
+                            showNextCard -> playNext()
+                            else -> { togglePlay(); overlay = true }
+                        }
+                        true
+                    }
                     Key.DirectionLeft -> { seek(-SEEK_STEP); true }
                     Key.DirectionRight -> { seek(SEEK_STEP); true }
                     Key.DirectionUp, Key.DirectionDown, Key.Menu -> { overlay = true; true }
@@ -291,84 +351,141 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
             }
         }
 
+        // Skip intro (OK presses it while the controls are hidden).
+        AnimatedVisibility(showSkipIntro && !overlay, enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = TvPadH, bottom = 48.dp)) {
+            Text(
+                stringResource(R.string.skip_intro) + "  ⏎",
+                color = Color.Black, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                modifier = Modifier.background(Color.White, RoundedCornerShape(50)).padding(horizontal = 24.dp, vertical = 12.dp),
+            )
+        }
+
+        // Next episode card.
+        AnimatedVisibility(showNextCard && !overlay && !stillWatching, enter = slideInHorizontally { it / 2 } + fadeIn(),
+            exit = fadeOut(), modifier = Modifier.align(Alignment.BottomEnd).padding(end = TvPadH, bottom = 40.dp)) {
+            next?.let { n -> NextCard(n.episode.v, n.episode.n, countdown) }
+        }
+
         AnimatedVisibility(overlay || blocked, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().background(
                     Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent, Color.Transparent, Color(0xE6000000))),
                 ))
-                Column(Modifier.align(Alignment.TopStart).padding(horizontal = 56.dp, vertical = 36.dp)) {
-                    Text(series.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text(episodeLabel(series, ref.season.n, ref.episode.n), style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xCCFFFFFF))
+                Row(Modifier.fillMaxWidth().padding(horizontal = TvPadH, vertical = 32.dp), verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) {
+                        Text(series.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(episodeLabel(series, ref.season.n, ref.episode.n), style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xCCFFFFFF))
+                    }
+                    Clock()
                 }
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 28.dp)) {
+                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 24.dp)) {
                     if (duration > 0) {
-                        Row(Modifier.padding(horizontal = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.padding(horizontal = TvPadH), verticalAlignment = Alignment.CenterVertically) {
                             Text(clock(second), color = Color.White, style = MaterialTheme.typography.labelLarge)
                             LinearProgressIndicator(
                                 progress = { (second.toFloat() / duration).coerceIn(0f, 1f) },
                                 modifier = Modifier.weight(1f).padding(horizontal = 14.dp).height(5.dp),
                                 trackColor = Color(0x55FFFFFF),
                             )
-                            Text(clock(duration), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                            Text("-" + clock((duration - second).coerceAtLeast(0)), color = Color.White,
+                                style = MaterialTheme.typography.labelLarge)
                         }
                     }
-                    Row(
-                        Modifier.padding(horizontal = 56.dp, vertical = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = TvPadH, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (blocked) {
-                            TvButton(stringResource(R.string.open_youtube), Icons.Filled.OpenInNew, onClick = ::openInYouTube,
-                                primary = true, modifier = Modifier.focusRequester(controlsFocus))
-                        } else {
-                            TvButton(
-                                stringResource(if (playing) R.string.tv_pause else R.string.tv_play),
-                                if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                onClick = ::togglePlay, primary = true, modifier = Modifier.focusRequester(controlsFocus),
-                            )
+                        item {
+                            if (blocked) {
+                                TvButton(stringResource(R.string.open_youtube), Icons.Filled.OpenInNew, onClick = ::openInYouTube,
+                                    primary = true, modifier = Modifier.focusRequester(controlsFocus))
+                            } else {
+                                TvButton(
+                                    stringResource(if (playing) R.string.tv_pause else R.string.tv_play),
+                                    if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    onClick = ::togglePlay, primary = true, modifier = Modifier.focusRequester(controlsFocus),
+                                )
+                            }
                         }
-                        if (prev != null) {
+                        if (prev != null) item {
                             TvButton(stringResource(R.string.previous_episode), Icons.Filled.SkipPrevious,
                                 onClick = { currentVid = prev.episode.v })
                         }
-                        if (next != null) {
-                            TvButton(stringResource(R.string.next_episode), Icons.Filled.SkipNext,
-                                onClick = { currentVid = next.episode.v })
+                        if (next != null) item {
+                            TvButton(
+                                countdown?.let { stringResource(R.string.up_next_in, next.episode.n, it) }
+                                    ?: stringResource(R.string.next_episode),
+                                Icons.Filled.SkipNext, onClick = ::playNext, primary = countdown != null,
+                            )
                         }
                         if (!blocked) {
-                            TvButton(stringResource(R.string.open_youtube), Icons.Filled.OpenInNew, onClick = ::openInYouTube)
-                        }
-                        Spacer(Modifier.weight(1f))
-                        countdown?.let { c ->
-                            next?.let { n ->
-                                Text(stringResource(R.string.up_next_in, n.episode.n, c), color = Color.White,
-                                    style = MaterialTheme.typography.titleMedium)
+                            item {
+                                TvButton(
+                                    if (speed == 1f) stringResource(R.string.speed_normal) else "${speed}x",
+                                    Icons.Filled.Speed,
+                                    onClick = {
+                                        speed = SPEEDS[(SPEEDS.indexOf(speed) + 1).mod(SPEEDS.size)]
+                                        container.settings.playbackSpeed = speed
+                                        player?.setPlaybackRate(rateFor(speed))
+                                    },
+                                )
                             }
+                            item {
+                                TvButton(
+                                    when (sleep) {
+                                        null -> stringResource(R.string.sleep_timer)
+                                        0 -> stringResource(R.string.sleep_end_of_episode)
+                                        else -> stringResource(R.string.sleep_minutes, sleep!!)
+                                    },
+                                    Icons.Filled.Bedtime,
+                                    primary = sleep != null,
+                                    onClick = {
+                                        sleep = SLEEPS[(SLEEPS.indexOf(sleep) + 1).mod(SLEEPS.size)]
+                                        sleepAtMs = sleep?.takeIf { it > 0 }?.let { System.currentTimeMillis() + it * 60_000L }
+                                    },
+                                )
+                            }
+                            item {
+                                TvButton(
+                                    if (introEnd > 5) stringResource(R.string.intro_clear, clock(introEnd))
+                                    else stringResource(R.string.intro_set_here, clock(second)),
+                                    Icons.Filled.Flag,
+                                    onClick = {
+                                        introEnd = if (introEnd > 5) 0 else second
+                                        container.settings.setIntroSeconds(series.id, introEnd)
+                                    },
+                                )
+                            }
+                            item { TvButton(stringResource(R.string.open_youtube), Icons.Filled.OpenInNew, onClick = ::openInYouTube) }
                         }
                     }
                     // Episodes of this season.
                     val rowState = rememberLazyListState(initialFirstVisibleItemIndex = ref.indexInSeason.coerceAtLeast(0))
-                    LazyRow(
-                        state = rowState,
-                        contentPadding = PaddingValues(horizontal = 56.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        items(ref.season.episodes, key = { it.v }) { ep ->
-                            val watched = ep.v in user.watched
-                            TvWideCard(
-                                image = YouTubeLinks.thumbnail(ep.v),
-                                title = stringResource(R.string.episode_n, ep.n),
-                                subtitle = null,
-                                progress = if (watched) 0f else user.progress[ep.v]?.fraction ?: 0f,
-                                onClick = { currentVid = ep.v },
-                                width = 200.dp,
-                                badge = when {
-                                    ep.v == ref.episode.v -> Icons.Filled.PlayArrow
-                                    watched -> Icons.Filled.CheckCircle
-                                    else -> null
-                                },
-                            )
+                    TvPivot(leading = TvPadH) {
+                        LazyRow(
+                            state = rowState,
+                            contentPadding = PaddingValues(horizontal = TvPadH, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            items(ref.season.episodes, key = { it.v }) { ep ->
+                                val watched = ep.v in user.watched
+                                TvWideCard(
+                                    image = YouTubeLinks.thumbnail(ep.v),
+                                    title = stringResource(R.string.episode_n, ep.n),
+                                    subtitle = null,
+                                    progress = if (watched) 0f else user.progress[ep.v]?.fraction ?: 0f,
+                                    onClick = { currentVid = ep.v },
+                                    width = 190.dp,
+                                    badge = when {
+                                        ep.v == ref.episode.v -> Icons.Filled.PlayArrow
+                                        watched -> Icons.Filled.CheckCircle
+                                        else -> null
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -377,12 +494,76 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                 }
             }
         }
-        if (!overlay && !blocked && !playing && player != null && second > 0) {
+        if (!overlay && !blocked && !playing && player != null && second > 0 && !stillWatching && countdown == null) {
             Icon(Icons.Filled.Pause, null, tint = Color.White,
                 modifier = Modifier.align(Alignment.Center).size(96.dp)
                     .background(Color(0x66000000), RoundedCornerShape(48.dp)).padding(16.dp))
         }
+
+        // "Are you still watching?"
+        if (stillWatching) {
+            Box(Modifier.fillMaxSize().background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Text(stringResource(R.string.tv_still_watching), style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(series.title, style = MaterialTheme.typography.titleMedium, color = Color(0xCCFFFFFF))
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        TvButton(stringResource(R.string.tv_continue_watching), Icons.Filled.PlayArrow, primary = true,
+                            onClick = { stillWatching = false; autoplayStreak = 0; playNext() },
+                            modifier = Modifier.focusRequester(stillFocus))
+                        TvButton(stringResource(R.string.tv_stop), Icons.Filled.Pause,
+                            onClick = { stillWatching = false; autoplayStreak = 0; nav.back() })
+                    }
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun NextCard(videoId: String, number: Int, countdown: Int?) {
+    Row(
+        Modifier.width(420.dp)
+            .background(Color(0xE6141414), RoundedCornerShape(16.dp))
+            .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(YouTubeLinks.thumbnail(videoId), null, contentScale = ContentScale.Crop,
+            modifier = Modifier.width(160.dp).aspectRatio(16f / 9f).background(Color.DarkGray, RoundedCornerShape(10.dp)))
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text(stringResource(R.string.next_episode), color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.episode_n, number), color = Color.White, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold)
+            Text(
+                if (countdown != null) stringResource(R.string.tv_starts_in, countdown) else stringResource(R.string.tv_press_ok),
+                color = Color(0xCCFFFFFF), style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Clock() {
+    val context = LocalContext.current
+    var now by remember { mutableStateOf(Date()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = Date()
+            delay(15_000)
+        }
+    }
+    Text(DateFormat.getTimeFormat(context).format(now), color = Color.White, style = MaterialTheme.typography.titleLarge)
+}
+
+private fun rateFor(speed: Float): PlayerConstants.PlaybackRate = when {
+    speed <= 0.75f -> PlayerConstants.PlaybackRate.RATE_0_75
+    speed <= 1f -> PlayerConstants.PlaybackRate.RATE_1
+    speed <= 1.25f -> PlayerConstants.PlaybackRate.RATE_1_25
+    speed <= 1.5f -> PlayerConstants.PlaybackRate.RATE_1_5
+    else -> PlayerConstants.PlaybackRate.RATE_2
 }
 
 private fun clock(seconds: Int): String {

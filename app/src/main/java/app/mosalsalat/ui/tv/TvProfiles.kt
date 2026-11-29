@@ -1,0 +1,263 @@
+package app.mosalsalat.ui.tv
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChildCare
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mosalsalat.LocalContainer
+import app.mosalsalat.R
+import app.mosalsalat.core.Series
+import app.mosalsalat.data.Profile
+import app.mosalsalat.data.resumePoint
+import app.mosalsalat.ui.seriesMeta
+import app.mosalsalat.util.YouTubeLinks
+
+/** Hold-OK menu for a title. */
+@Composable
+fun TvQuickMenu(series: Series, nav: TvNav, onDismiss: () -> Unit) {
+    val container = LocalContainer.current
+    val context = LocalContext.current
+    val user by container.userData.data.collectAsStateWithLifecycle()
+    val resume = remember(series, user) { user.resumePoint(series) }
+    val inList = series.id in user.myList
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    fun close(action: () -> Unit) { onDismiss(); action() }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier
+                .widthIn(max = 520.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp))
+                .padding(28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(series.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(seriesMeta(series), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (resume != null) {
+                TvButton(
+                    if (resume.isContinue) stringResource(R.string.continue_episode, resume.ref.episode.n)
+                    else stringResource(R.string.play_episode, resume.ref.episode.n),
+                    Icons.Filled.PlayArrow, primary = true,
+                    onClick = { close { nav.go(TvDest.Play(series.id, resume.ref.episode.v)) } },
+                    modifier = Modifier.fillMaxWidth().focusRequester(first),
+                )
+            }
+            TvButton(stringResource(R.string.tv_details), Icons.Filled.Info, onClick = { close { nav.go(TvDest.Detail(series.id)) } },
+                modifier = Modifier.fillMaxWidth().then(if (resume == null) Modifier.focusRequester(first) else Modifier))
+            TvButton(
+                stringResource(if (inList) R.string.remove_from_mylist else R.string.add_mylist),
+                if (inList) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                onClick = { close { container.userData.toggleMyList(series) } },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TvButton(stringResource(R.string.mark_series_watched), Icons.Filled.DoneAll,
+                onClick = { close { container.userData.markSeriesWatched(series) } }, modifier = Modifier.fillMaxWidth())
+            if (series.id in user.lastWatched) {
+                TvButton(stringResource(R.string.tv_remove_continue), Icons.Filled.RemoveCircleOutline,
+                    onClick = { close { container.userData.removeFromHistory(series.id) } }, modifier = Modifier.fillMaxWidth())
+            }
+            resume?.let { r ->
+                TvButton(stringResource(R.string.open_youtube), Icons.Filled.OpenInNew, onClick = {
+                    close { YouTubeLinks.open(context, r.ref.episode.v, r.ref.season.playlistId, r.ref.indexInSeason, r.startSeconds) }
+                }, modifier = Modifier.fillMaxWidth())
+            }
+            TvButton(stringResource(R.string.cancel), Icons.Filled.Close, onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** "Who's watching?" */
+@Composable
+fun TvProfilesScreen(nav: TvNav) {
+    val container = LocalContainer.current
+    val profiles by container.profiles.profiles.collectAsStateWithLifecycle()
+    val current by container.profiles.current.collectAsStateWithLifecycle()
+    var adding by remember { mutableStateOf(false) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.tv_who_watching), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(36.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 48.dp, vertical = 40.dp),
+            ) {
+                itemsIndexed(profiles, key = { _, p -> p.id }) { _, p ->
+                    ProfileTile(p, Modifier.then(if (p.id == current.id) Modifier.focusRequester(first) else Modifier)) {
+                        container.profiles.select(p.id)
+                        nav.top(TvDest.Section(null))
+                    }
+                }
+                item(key = "add") {
+                    Column(Modifier.width(150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.size(130.dp).tvFocus(CircleShape, onClick = { adding = true })
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Filled.Add, null, Modifier.size(56.dp)) }
+                        Text(stringResource(R.string.tv_add_profile), style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(top = 12.dp))
+                    }
+                }
+            }
+        }
+    }
+    if (adding) AddProfileDialog(onDismiss = { adding = false })
+}
+
+@Composable
+private fun ProfileTile(p: Profile, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.width(150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.tvFocus(CircleShape, scale = 1.12f, onClick = onClick)) { ProfileAvatar(p, 130.dp) }
+        Text(profileName(p), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 12.dp))
+        if (p.kids) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.ChildCare, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
+                Text(stringResource(R.string.tv_kids), color = MaterialTheme.colorScheme.secondary,
+                    style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 4.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun AddProfileDialog(onDismiss: () -> Unit) {
+    val container = LocalContainer.current
+    var name by remember { mutableStateOf("") }
+    var avatar by remember { mutableIntStateOf(1) }
+    var kids by remember { mutableStateOf(false) }
+    val nameFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { nameFocus.requestFocus() } }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.widthIn(max = 640.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp))
+                .padding(28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(stringResource(R.string.tv_add_profile), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = name, onValueChange = { name = it.take(20) }, singleLine = true,
+                label = { Text(stringResource(R.string.tv_profile_name)) },
+                modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(Profile.AVATARS.indices.toList()) { i ->
+                    val p = Profile("x", "", i)
+                    Box(
+                        Modifier.tvFocus(CircleShape, onClick = { avatar = i })
+                            .background(if (avatar == i) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape)
+                            .padding(4.dp),
+                    ) { ProfileAvatar(p, 56.dp) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                TvButton(stringResource(R.string.tv_kids_profile), if (kids) Icons.Filled.Check else Icons.Filled.ChildCare,
+                    primary = kids, onClick = { kids = !kids })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                TvButton(stringResource(R.string.save), Icons.Filled.Check, primary = true, onClick = {
+                    if (name.isNotBlank()) {
+                        container.profiles.add(name, avatar, kids)
+                        onDismiss()
+                    }
+                })
+                TvButton(stringResource(R.string.cancel), null, onClick = onDismiss)
+            }
+        }
+    }
+}
+
+/** Profiles section in TV Settings. */
+@Composable
+fun TvProfilesSettings() {
+    val container = LocalContainer.current
+    val profiles by container.profiles.profiles.collectAsStateWithLifecycle()
+    var adding by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf<Profile?>(null) }
+    Column(Modifier.padding(horizontal = TvPadH), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        profiles.forEach { p ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ProfileAvatar(p, 40.dp)
+                Text(profileName(p) + if (p.kids) "  · " + stringResource(R.string.tv_kids) else "",
+                    style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 14.dp).width(220.dp))
+                if (!p.isMain) {
+                    TvButton(stringResource(R.string.remove), Icons.Filled.Delete, onClick = { confirmDelete = p })
+                }
+            }
+        }
+        Row { TvButton(stringResource(R.string.tv_add_profile), Icons.Filled.Add, onClick = { adding = true }) }
+    }
+    if (adding) AddProfileDialog(onDismiss = { adding = false })
+    confirmDelete?.let { p ->
+        Dialog(onDismissRequest = { confirmDelete = null }) {
+            Column(
+                Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp)).padding(28.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(stringResource(R.string.tv_delete_profile, profileName(p)), style = MaterialTheme.typography.titleMedium)
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    TvButton(stringResource(R.string.cancel), null, onClick = { confirmDelete = null }, modifier = Modifier.focusRequester(focus))
+                    TvButton(stringResource(R.string.remove), Icons.Filled.Delete, onClick = {
+                        container.profiles.remove(p.id)
+                        confirmDelete = null
+                    })
+                }
+            }
+        }
+    }
+}
