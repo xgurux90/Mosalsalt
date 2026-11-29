@@ -5,14 +5,18 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import app.mosalsalat.R
 import app.mosalsalat.data.Settings
 
@@ -29,6 +33,18 @@ val PlexArabic = FontFamily(
 )
 
 private fun TextStyle.plex() = copy(fontFamily = PlexArabic)
+
+/** Aref Ruqaa: calligraphic Arabic for big series titles (banners, posters, series page). */
+val TitleFont = FontFamily(Font(R.font.aref_ruqaa_bold, FontWeight.Bold))
+
+/** Big title lettering at [size] sp, with room for the calligraphy's tall letters. */
+fun titleLettering(size: Float, shadow: Boolean = true): TextStyle = TextStyle(
+    fontFamily = TitleFont,
+    fontWeight = FontWeight.Bold,
+    fontSize = size.sp,
+    lineHeight = (size * 1.35f).sp,
+    shadow = if (shadow) Shadow(Color(0xCC000000), Offset(0f, 2f), 12f) else null,
+)
 
 private val AppTypography = Typography().let { t ->
     Typography(
@@ -84,9 +100,34 @@ private val BlackScheme = GoldScheme.copy(
     surfaceContainerHighest = Color(0xFF1E1F24),
 )
 
+/** Light "cream" daytime theme. */
+private val CreamScheme = lightColorScheme(
+    primary = Color(0xFF8A5A0B),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFDDA6),
+    onPrimaryContainer = Color(0xFF2B1900),
+    secondary = Color(0xFF006A63),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFB4F1E9),
+    onSecondaryContainer = Color(0xFF00201D),
+    background = Color(0xFFF8F2E7),
+    onBackground = Color(0xFF221A10),
+    surface = Color(0xFFF8F2E7),
+    onSurface = Color(0xFF221A10),
+    surfaceVariant = Color(0xFFEDE2CF),
+    onSurfaceVariant = Color(0xFF5C5143),
+    surfaceContainer = Color(0xFFF1E8D8),
+    surfaceContainerLow = Color(0xFFF5EDE0),
+    surfaceContainerHigh = Color(0xFFEADFCB),
+    surfaceContainerHighest = Color(0xFFE3D6BF),
+    outline = Color(0xFF8E8272),
+    outlineVariant = Color(0xFFD3C6B2),
+)
+
 @Composable
 fun colorSchemeFor(theme: String): ColorScheme = when {
     theme == Settings.THEME_BLACK -> BlackScheme
+    theme == Settings.THEME_CREAM -> CreamScheme
     theme == Settings.THEME_DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
         dynamicDarkColorScheme(LocalContext.current)
     else -> GoldScheme

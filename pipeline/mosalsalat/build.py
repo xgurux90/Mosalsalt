@@ -39,7 +39,6 @@ from .parsing import (
     clean_cartoon_title,
     clean_show_title,
     is_cartoon,
-    is_non_series,
     show_genre,
     split_trailing_season,
     title_variant,

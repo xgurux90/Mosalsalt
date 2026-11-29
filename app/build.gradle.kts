@@ -38,7 +38,7 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
             signingConfig = signingConfigs.getByName("shared")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -58,9 +58,13 @@ android {
     }
 
     lint {
-        // lifecycle 2.9's lint checks crash the lint bundled with this AGP version.
+        // Lint runs as a separate report step in CI instead of blocking release builds.
         checkReleaseBuilds = false
         abortOnError = false
+        // This lifecycle detector crashes with this lint version and stops the whole run.
+        disable += "NullSafeMutableLiveData"
+        textReport = true
+        textOutput = file("build/reports/lint-results-release.txt")
     }
 
     packaging {

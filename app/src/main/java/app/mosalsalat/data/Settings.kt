@@ -65,7 +65,17 @@ class Settings(context: Context) {
         get() = prefs.getFloat("speed", 1f)
         set(v) = prefs.edit { putFloat("speed", v) }
 
-    var askedNotificationPermission: Boolean
+    /** TV: open episodes in the YouTube app instead of the built-in player (smoother on slow TVs). */
+    var tvUseYouTubeApp: Boolean
+        get() = prefs.getBoolean("tv_youtube_app", false)
+        set(v) = prefs.edit { putBoolean("tv_youtube_app", v) }
+
+    /** The dedication page is shown once by itself, then from Settings. */
+    var dedicationShown: Boolean
+        get() = prefs.getBoolean("dedication_shown", false)
+        set(v) = prefs.edit { putBoolean("dedication_shown", v) }
+
+        var askedNotificationPermission: Boolean
         get() = prefs.getBoolean("asked_notif", false)
         set(v) = prefs.edit { putBoolean("asked_notif", v) }
 
@@ -73,5 +83,6 @@ class Settings(context: Context) {
         const val THEME_GOLD = "gold"
         const val THEME_BLACK = "black"
         const val THEME_DYNAMIC = "dynamic"
+        const val THEME_CREAM = "cream"
     }
 }

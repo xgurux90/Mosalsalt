@@ -39,6 +39,7 @@ import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
 import app.mosalsalat.data.newEpisodes
 import app.mosalsalat.ui.Nav
+import app.mosalsalat.ui.components.EmptyArt
 import app.mosalsalat.ui.components.EmptyState
 import app.mosalsalat.ui.components.PosterCard
 import app.mosalsalat.ui.components.SeriesListItem
@@ -64,7 +65,7 @@ fun MyListScreen(nav: Nav) {
                     user.myList.entries.sortedByDescending { it.value }.mapNotNull { index.byId[it.key] }
                 }
                 if (list.isEmpty()) {
-                    EmptyState(stringResource(R.string.mylist_empty))
+                    EmptyState(stringResource(R.string.mylist_empty), art = EmptyArt.LIST)
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(108.dp),
@@ -89,7 +90,7 @@ fun MyListScreen(nav: Nav) {
                         .mapNotNull { e -> index.byId[e.key]?.let { s -> Triple(s, s.find(e.value.videoId), e.value.at) } }
                 }
                 if (history.isEmpty()) {
-                    EmptyState(stringResource(R.string.history_empty))
+                    EmptyState(stringResource(R.string.history_empty), art = EmptyArt.HISTORY)
                 } else {
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                         items(history, key = { it.first.id }) { (s, ref, at) ->

@@ -2,6 +2,8 @@
 
 package app.mosalsalat.ui
 
+import app.mosalsalat.ui.dedication.DedicationScreen
+import app.mosalsalat.LocalContainer
 import android.net.Uri
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -61,6 +63,7 @@ object Routes {
     const val MY_LIST = "mylist"
     const val SETTINGS = "settings"
     const val STATS = "stats"
+    const val DEDICATION = "dedication"
     const val SERIES = "series/{id}?k={k}"
     const val PERSON = "person/{name}"
     const val PLAYER = "player/{sid}/{vid}"
@@ -99,6 +102,7 @@ class Nav(private val controller: NavHostController) {
     fun browse(filter: Filter) = controller.navigate(Routes.browse(filter))
     fun settings() = controller.navigate(Routes.SETTINGS)
     fun stats() = controller.navigate(Routes.STATS)
+    fun dedication() = controller.navigate(Routes.DEDICATION)
     fun back() { controller.popBackStack() }
     fun tab(route: String) = controller.navigate(route) {
         popUpTo(controller.graph.findStartDestination().id) { saveState = true }
@@ -140,7 +144,16 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
     val nav = Nav(controller)
     val backStack by controller.currentBackStackEntryAsState()
     val route = backStack?.destination?.route.orEmpty()
-    val showBar = !route.startsWith("player")
+    val showBar = !route.startsWith("player") && route != Routes.DEDICATION
+    val container = LocalContainer.current
+
+    // The dedication opens by itself the first time.
+    LaunchedEffect(Unit) {
+        if (!container.settings.dedicationShown && openPlay == null && openSeriesId == null) {
+            container.settings.dedicationShown = true
+            nav.dedication()
+        }
+    }
 
     LaunchedEffect(openSeriesId, openMyList, openPlay) {
         when {
@@ -197,6 +210,7 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
                     screen(Routes.MY_LIST) { MyListScreen(nav) }
                     screen(Routes.SETTINGS) { SettingsScreen(nav) }
                     screen(Routes.STATS) { StatsScreen(nav) }
+                    screen(Routes.DEDICATION) { DedicationScreen(onBack = nav::back) }
                     screen(
                         Routes.SERIES,
                         arguments = listOf(

@@ -1,5 +1,8 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.theme.titleLettering
+import app.mosalsalat.ui.components.rememberImageColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,13 +93,17 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
     LaunchedEffect(series.id) { memory.restoreFocus(playFocus) }
     val inList = series.id in user.myList
 
+    val accent = rememberUpdatedState(
+        rememberImageColor(series.poster ?: series.thumb, MaterialTheme.colorScheme.primary, vivid = true),
+    )
+    CompositionLocalProvider(LocalTvAccent provides accent) {
     Box(Modifier.fillMaxSize()) {
         TvBackdrop(series, strong = true)
         TvPivot(fraction = 0.1f) {
             LazyColumn(state = memory.column, contentPadding = PaddingValues(top = TvPadV + 24.dp, bottom = 60.dp)) {
                 item(key = "header") {
                     Column(Modifier.padding(horizontal = TvPadH).widthIn(max = 860.dp)) {
-                        Text(series.title, style = MaterialTheme.typography.displayMedium.copy(shadow = TextOnArt), fontWeight = FontWeight.Bold)
+                        Text(series.title, style = titleLettering(if (series.title.length > 18) 44f else 56f), maxLines = 2)
                         series.titleEn?.let {
                             Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -136,7 +144,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                             resume?.let { r ->
                                 TvButton(
                                     text = stringResource(R.string.open_youtube),
-                                    icon = Icons.Filled.OpenInNew,
+                                    icon = Icons.AutoMirrored.Filled.OpenInNew,
                                     onClick = {
                                         YouTubeLinks.open(context, r.ref.episode.v, r.ref.season.playlistId, r.ref.indexInSeason, r.startSeconds)
                                     },
@@ -227,6 +235,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                 }
             }
         }
+    }
     }
 }
 

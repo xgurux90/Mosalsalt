@@ -52,6 +52,7 @@ const val MAIN_PROFILE = "main"
 
 class UserDataRepository(context: Context, private val scope: CoroutineScope) {
     private val dir = context.filesDir
+    private val lock = Any()
     @Volatile private var file = fileFor(MAIN_PROFILE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val _data = MutableStateFlow(load())
@@ -62,7 +63,7 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
         scope.launch(Dispatchers.IO) {
             for (signal in saveSignal) {
                 delay(800)
-                write(_data.value)
+                writeCurrent()
             }
         }
     }
@@ -74,7 +75,12 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
         UserData()
     }
 
-    @Synchronized
+    /**
+     * Saves the current data to the current profile's file. Data and file are read
+     * together under the lock, so a profile switch can never mix them up.
+     */
+    private fun writeCurrent() = synchronized(lock) { write(_data.value) }
+
     private fun write(d: UserData) {
         runCatching {
             val tmp = File(file.path + ".tmp")
@@ -89,9 +95,9 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
         File(dir, if (profileId == MAIN_PROFILE) "user_data.json" else "user_data_$profileId.json")
 
     /** Switches to another profile's list and progress (TV profiles). */
-    fun switchTo(profileId: String) {
+    fun switchTo(profileId: String) = synchronized(lock) {
         val next = fileFor(profileId)
-        if (next == file) return
+        if (next == file) return@synchronized
         write(_data.value)
         file = next
         _data.value = load()
@@ -103,7 +109,7 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
     }
 
     fun flush() {
-        scope.launch(Dispatchers.IO) { write(_data.value) }
+        scope.launch(Dispatchers.IO) { writeCurrent() }
     }
 
     fun update(transform: (UserData) -> UserData) {
@@ -165,8 +171,10 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
     /** Replaces the user data with a backup. Returns false if the file isn't a valid backup. */
     fun importJson(text: String): Boolean = runCatching {
         val d = json.decodeFromString(UserData.serializer(), text)
-        _data.value = d
-        write(d)
+        synchronized(lock) {
+            _data.value = d
+            write(d)
+        }
         true
     }.getOrDefault(false)
 

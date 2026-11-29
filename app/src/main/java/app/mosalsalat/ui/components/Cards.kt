@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -69,6 +71,7 @@ import app.mosalsalat.data.ContinueItem
 import app.mosalsalat.data.resumePoint
 import app.mosalsalat.ui.seriesMeta
 import app.mosalsalat.ui.theme.NewBadge
+import app.mosalsalat.ui.theme.titleLettering
 import app.mosalsalat.util.YouTubeLinks
 import coil.compose.AsyncImage
 
@@ -127,9 +130,12 @@ fun PosterImage(
             GeneratedPoster(series)
         }
         if (showBadges) {
-            val top = badge ?: if (series.updatedAt >= now - WEEK) stringResource(R.string.badge_new) else null
-            top?.let {
-                Pill(it, NewBadge, Color.White, Modifier.align(Alignment.TopStart).padding(5.dp))
+            val isNew = series.updatedAt >= now - WEEK
+            when {
+                badge != null -> AppBadge(badge, BadgeStyle.COUNT, Modifier.align(Alignment.TopStart).padding(5.dp))
+                isNew -> AppBadge(stringResource(R.string.badge_new), BadgeStyle.NEW, Modifier.align(Alignment.TopStart).padding(5.dp))
+                series.isOngoing -> AppBadge(stringResource(R.string.status_ongoing), BadgeStyle.ONGOING,
+                    Modifier.align(Alignment.TopStart).padding(5.dp))
             }
             val flags = series.countries.take(2).joinToString(" ") { flagOf(it) }
             if (flags.isNotBlank()) {
@@ -140,52 +146,59 @@ fun PosterImage(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 series.ramadan?.let {
-                    Pill("☾ $it", Color(0xCC12413D), Color(0xFFB4F1E9))
+                    AppBadge("☾ $it", BadgeStyle.RAMADAN)
                 } ?: Spacer(Modifier.size(1.dp))
-                Pill(stringResource(R.string.episodes_short, series.episodeCount), Color(0xB3000000), Color.White)
+                AppBadge(stringResource(R.string.episodes_short, series.episodeCount), BadgeStyle.NEUTRAL)
             }
         }
     }
 }
 
+/**
+ * A designed poster for titles without a TMDB poster: a full frame from the first
+ * episode, tinted with the kind's colour, a faint Arabic pattern and the title in
+ * calligraphic lettering.
+ */
 @Composable
 private fun GeneratedPoster(series: Series) {
-    Box(Modifier.fillMaxSize()) {
-        AsyncImage(
-            model = series.thumb,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().blur(18.dp),
-        )
+    val accent = kindAccent(series.kind)
+    val v = series.allEpisodes.firstOrNull()?.episode?.v
+    val urls = remember(series.id) {
+        listOfNotNull(v?.let { YouTubeLinks.thumbnail(it, "hqdefault") }, series.thumb)
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF15120E))) {
+        FallbackImage(urls, Modifier.fillMaxSize())
         Box(
-            Modifier
-                .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(Color(0x80000000), Color(0x40000000), Color(0xE6000000)))),
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color(0x33000000), 0.45f to accent.copy(alpha = 0.18f),
+                    0.7f to Color(0xD9100C08), 1f to Color(0xF2080604),
+                ),
+            ),
         )
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.42f).align(Alignment.BottomCenter).arabesque(accent, 0.12f, 30.dp))
+        val size = when {
+            series.title.length <= 9 -> 24f
+            series.title.length <= 16 -> 19f
+            else -> 15f
+        } * (maxWidth.value / 116f).coerceIn(0.8f, 1.6f)
         Column(
-            Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 26.dp),
-            verticalArrangement = Arrangement.Center,
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            AsyncImage(
-                model = series.thumb,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)),
-            )
-            Spacer(Modifier.height(10.dp))
             Text(
                 series.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                style = titleLettering(size),
                 color = Color.White,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
+            Box(Modifier.padding(top = 4.dp).width(28.dp).height(2.dp).background(accent, RoundedCornerShape(1.dp)))
             series.year?.let {
-                Text(it.toString(), style = MaterialTheme.typography.labelSmall, color = Color(0xCCFFFFFF))
+                Text(it.toString(), style = MaterialTheme.typography.labelSmall, color = Color(0xCCFFFFFF),
+                    modifier = Modifier.padding(top = 3.dp))
             }
         }
     }
@@ -411,17 +424,26 @@ fun SeriesListItem(series: Series, onClick: () -> Unit, subtitle: String? = null
 }
 
 @Composable
-fun EmptyState(title: String, body: String? = null, action: (@Composable () -> Unit)? = null) {
+fun EmptyState(
+    title: String,
+    body: String? = null,
+    art: EmptyArt = EmptyArt.SPARKLE,
+    action: (@Composable () -> Unit)? = null,
+) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(32.dp),
+            .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Box(Modifier.size(190.dp).arabesque(MaterialTheme.colorScheme.primary, 0.08f, 34.dp), contentAlignment = Alignment.Center) {
+            EmptyIllustration(art, 150.dp)
+        }
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         if (body != null) {
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center)
         }
         action?.invoke()
     }

@@ -221,4 +221,17 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="tv_stop">Stop</string>
     <string name="tv_switch_profile">Switch profile</string>
     <string name="tv_who_watching">Who\'s watching?</string>
+    <string name="theme_cream">Cream (light)</string>
+    <string name="ep_up_next">Up next</string>
+    <string name="ep_minutes_left">%1$d min left</string>
+    <string name="tv_use_youtube_app">Play in the YouTube app</string>
+    <string name="tv_use_youtube_app_help">If playback is slow or stutters on your TV, turn this on to open episodes in the YouTube TV app (smoother playback). Your place is kept in Continue watching.</string>
+    <string name="dedication_entry">A dedication to Farah</string>
+    <string name="dedication_title">To Farah</string>
+    <string name="dedication_subtitle">My companion for every episode, and the best part of every story</string>
+    <string name="dedication_body">This app was made for you.\n\nBecause the best thing about all those series was never the heroes or the plots,\nit was having you beside me while we watched.\n\nWe laughed together in the old Damascus alleys,\nstayed up late with Egypt\'s stories,\nand crossed the Jordanian desert without leaving our sofa.\n\nEvery year we waited for Ramadan to start a new story together,\nheld our breath at the end of every episode,\nand argued about who was right and who was wrong… and you were always right.\n\nEvery \"next episode\" was a small promise\nthat we would meet again on the same sofa,\nand every series that ended left us a memory that never will.\n\nIf every story has an ending,\nours, yours and mine, is the one series I never want to end.</string>
+    <string name="dedication_wall">Our series</string>
+    <string name="dedication_stats">%1$d series • %2$d episodes • %3$d hours watched together</string>
+    <string name="dedication_sign">With all my love</string>
+    <string name="dedication_continue">Continue</string>
 </resources>

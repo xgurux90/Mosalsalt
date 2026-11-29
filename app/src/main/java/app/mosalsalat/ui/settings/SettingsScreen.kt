@@ -2,6 +2,11 @@
 
 package app.mosalsalat.ui.settings
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material3.FilledTonalButton
 import android.Manifest
 import android.os.Build
 import android.widget.Toast
@@ -113,6 +118,8 @@ fun SettingsScreen(nav: Nav) {
                     label = { Text(stringResource(R.string.theme_gold)) })
                 FilterChip(selected = theme == Settings.THEME_BLACK, onClick = { settings.setTheme(Settings.THEME_BLACK) },
                     label = { Text(stringResource(R.string.theme_black)) })
+                FilterChip(selected = theme == Settings.THEME_CREAM, onClick = { settings.setTheme(Settings.THEME_CREAM) },
+                    label = { Text(stringResource(R.string.theme_cream)) })
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     FilterChip(selected = theme == Settings.THEME_DYNAMIC, onClick = { settings.setTheme(Settings.THEME_DYNAMIC) },
                         label = { Text(stringResource(R.string.theme_dynamic)) })
@@ -229,6 +236,11 @@ fun SettingsScreen(nav: Nav) {
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            FilledTonalButton(onClick = { nav.dedication() }) {
+                Icon(Icons.Filled.Favorite, null, tint = Color(0xFFE5484D))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.dedication_entry))
+            }
             Section(stringResource(R.string.settings_about))
             Text(stringResource(R.string.about_body), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)

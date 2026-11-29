@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.theme.titleLettering
+import app.mosalsalat.ui.components.arabesque
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +28,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
@@ -107,7 +109,7 @@ fun TvQuickMenu(series: Series, nav: TvNav, onDismiss: () -> Unit) {
                     onClick = { close { container.userData.removeFromHistory(series.id) } }, modifier = Modifier.fillMaxWidth())
             }
             resume?.let { r ->
-                TvButton(stringResource(R.string.open_youtube), Icons.Filled.OpenInNew, onClick = {
+                TvButton(stringResource(R.string.open_youtube), Icons.AutoMirrored.Filled.OpenInNew, onClick = {
                     close { YouTubeLinks.open(context, r.ref.episode.v, r.ref.season.playlistId, r.ref.indexInSeason, r.startSeconds) }
                 }, modifier = Modifier.fillMaxWidth())
             }
@@ -126,9 +128,13 @@ fun TvProfilesScreen(nav: TvNav) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .arabesque(MaterialTheme.colorScheme.primary, 0.05f, 64.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(stringResource(R.string.tv_who_watching), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.tv_who_watching), style = titleLettering(48f))
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(36.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 48.dp, vertical = 40.dp),

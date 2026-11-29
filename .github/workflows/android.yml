@@ -57,7 +57,13 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon --stacktrace :core:test :app:assembleRelease
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --stacktrace :core:test :app:assembleRelease 2>&1 | tee build.log
+
+      - name: Android Lint (report only)
+        continue-on-error: true
+        run: ./gradlew --no-daemon :app:lintRelease > lint.log 2>&1
 
       - name: Name the APK
         id: apk
@@ -95,3 +101,17 @@ jobs:
             Install on your phone: open this page on the phone, download the APK below and allow
             "Install unknown apps" for your browser when asked.
             Built from `${{ github.ref_name }}` @ ${{ github.sha }}.
+
+      - name: Warnings report
+        if: always()
+        run: |
+          echo "=== Kotlin compiler warnings ==="
+          grep -E '^(w|e): ' build.log | sed -E 's#file://[^ ]*/app/src/main/java/##; s#file://[^ ]*/core/src/##' | sort -u || true
+          echo "=== Android Lint ==="
+          if [ -f app/build/reports/lint-results-release.txt ]; then
+            tail -n 1 app/build/reports/lint-results-release.txt
+            grep -E ': (Error|Warning): ' app/build/reports/lint-results-release.txt \
+              | sed -E 's#^.*/app/src/main/##' | head -n 150
+          else
+            echo "No lint report"; tail -n 30 lint.log || true
+          fi

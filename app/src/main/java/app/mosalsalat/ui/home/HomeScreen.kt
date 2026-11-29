@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.home
 
+import app.mosalsalat.ui.theme.titleLettering
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -81,6 +82,7 @@ import app.mosalsalat.data.resumePoint
 import app.mosalsalat.ui.Labels
 import app.mosalsalat.ui.Nav
 import app.mosalsalat.ui.components.ContinueCard
+import app.mosalsalat.ui.components.EmptyArt
 import app.mosalsalat.ui.components.EmptyState
 import app.mosalsalat.ui.components.SectionHeader
 import app.mosalsalat.ui.components.SeriesRow
@@ -153,6 +155,7 @@ fun HomeScreen(nav: Nav) {
                             title = stringResource(R.string.catalog_empty_title),
                             body = state.error?.let { stringResource(R.string.catalog_error, it) }
                                 ?: stringResource(R.string.catalog_empty_body),
+                            art = if (state.error != null) EmptyArt.OFFLINE else EmptyArt.SPARKLE,
                         ) {
                             Button(onClick = { container.catalog.refreshAsync() }) { Text(stringResource(R.string.retry)) }
                         }
@@ -377,7 +380,7 @@ private fun FeaturedBanner(
                         Spacer(Modifier.width(12.dp))
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(s.title, style = MaterialTheme.typography.headlineSmall, color = Color.White,
+                        Text(s.title, style = titleLettering(26f), color = Color.White,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             listOfNotNull(

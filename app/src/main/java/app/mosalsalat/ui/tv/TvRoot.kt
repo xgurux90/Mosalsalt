@@ -1,5 +1,13 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.material.icons.filled.Favorite
+import app.mosalsalat.ui.dedication.DedicationContent
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.DisposableEffect
+import app.mosalsalat.ui.theme.titleLettering
+import app.mosalsalat.ui.components.arabesque
 import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -88,6 +96,7 @@ sealed interface TvDest {
     data object MyList : TvDest
     data object Settings : TvDest
     data object Profiles : TvDest
+    data object Dedication : TvDest
     data class Detail(val id: String) : TvDest
     data class Person(val name: String) : TvDest
     data class Play(val seriesId: String, val videoId: String) : TvDest
@@ -144,10 +153,28 @@ fun TvRoot() {
     val profile by container.profiles.current.collectAsStateWithLifecycle()
     val nav = remember { TvNav(if (container.profiles.profiles.value.size > 1) TvDest.Profiles else TvDest.Section(null)) }
     val chrome = remember { TvChrome() }
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // One player for the whole app, warmed up now so episodes start quickly.
+    val host = remember { TvPlayerHost(context) }
+    DisposableEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.addObserver(host.view)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(host.view)
+            host.view.release()
+        }
+    }
     var splash by rememberSaveable { mutableStateOf(true) }
     val current = nav.current
 
-    // Switching profile starts fresh on Home.
+    // The dedication opens by itself the first time.
+    LaunchedEffect(Unit) {
+        if (!container.settings.dedicationShown) {
+            container.settings.dedicationShown = true
+            nav.go(TvDest.Dedication)
+        }
+    }
+        // Switching profile starts fresh on Home.
     LaunchedEffect(profile.id) { nav.forgetAll() }
 
     MaterialTheme(colorScheme = MaterialTheme.colorScheme, typography = tvTypography(MaterialTheme.typography), shapes = MaterialTheme.shapes) {
@@ -155,6 +182,7 @@ fun TvRoot() {
             LocalTvChrome provides chrome,
             LocalKids provides profile.kids,
             LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+            LocalTvPlayerHost provides host,
         ) {
             val topLevel = current is TvDest.Section || current is TvDest.Search || current is TvDest.MyList || current is TvDest.Settings
             // Back on the menu: go Home (from Home, Back leaves the app).
@@ -168,6 +196,16 @@ fun TvRoot() {
             BackHandler(enabled = nav.stack.size > 1) { nav.back() }
 
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                // The video sits underneath everything; it only takes the screen while playing.
+                val playing = current is TvDest.Play
+                LaunchedEffect(playing) { if (!playing) host.player?.pause() }
+                AndroidView(
+                    factory = {
+                        (host.view.parent as? android.view.ViewGroup)?.removeView(host.view)
+                        host.view
+                    },
+                    modifier = if (playing) Modifier.fillMaxSize() else Modifier.size(1.dp),
+                )
                 if (topLevel) {
                     Row(Modifier.fillMaxSize()) {
                         Rail(current, profile, profiles.size > 1, chrome, onSelect = { nav.top(it) })
@@ -191,6 +229,7 @@ private fun Screen(nav: TvNav, dest: TvDest) {
         TvDest.MyList -> TvMyListScreen(nav)
         TvDest.Settings -> TvSettingsScreen(nav)
         TvDest.Profiles -> TvProfilesScreen(nav)
+        TvDest.Dedication -> TvDedicationScreen(nav)
         is TvDest.Detail -> TvSeriesScreen(nav, dest.id)
         is TvDest.Person -> TvPersonScreen(nav, dest.name)
         is TvDest.Play -> TvPlayerScreen(nav, dest.seriesId, dest.videoId)
@@ -287,7 +326,11 @@ private fun TvSplash(onDone: () -> Unit) {
         all.animateTo(0f, tween(400))
         onDone()
     }
-    Box(Modifier.fillMaxSize().alpha(all.value).background(Color(0xFF0B0B0F)), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.fillMaxSize().alpha(all.value).background(Color(0xFF0B0B0F))
+            .arabesque(Color(0xFFE2A63B), 0.06f * textAlpha.value, 64.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(220.dp).alpha(iconAlpha.value).scale(0.9f + 0.1f * open.value)) {
                 Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize())
@@ -309,8 +352,8 @@ private fun TvSplash(onDone: () -> Unit) {
                     drawRect(Color.White.copy(alpha = flash.value * 0.85f), Offset(l, t), Size(r - l, b - t))
                 })
             }
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold,
-                color = Color(0xFFF3C76A), modifier = Modifier.alpha(textAlpha.value).padding(top = 4.dp))
+            Text(stringResource(R.string.app_name), style = titleLettering(54f), color = Color(0xFFF3C76A),
+                modifier = Modifier.alpha(textAlpha.value).padding(top = 4.dp))
         }
     }
 }
@@ -325,5 +368,23 @@ fun ProfileAvatar(p: Profile, size: Dp) {
         contentAlignment = Alignment.Center,
     ) {
         Text(p.emoji, style = TextStyle(fontSize = (size.value * 0.55f).sp))
+    }
+}
+
+/** The dedication on TV: the words roll slowly; OK or Back closes it. */
+@Composable
+private fun TvDedicationScreen(nav: TvNav) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(200)
+        runCatching { focus.requestFocus() }
+    }
+    Box(Modifier.fillMaxSize()) {
+        DedicationContent(autoScroll = true)
+        TvButton(
+            stringResource(R.string.dedication_continue), Icons.Filled.Favorite, primary = true,
+            onClick = { nav.back() },
+            modifier = Modifier.align(Alignment.TopEnd).padding(TvPadH).focusRequester(focus),
+        )
     }
 }

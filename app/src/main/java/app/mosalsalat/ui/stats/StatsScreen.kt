@@ -41,6 +41,7 @@ import app.mosalsalat.R
 import app.mosalsalat.core.CatalogIndex
 import app.mosalsalat.data.UserData
 import app.mosalsalat.ui.Nav
+import app.mosalsalat.ui.components.EmptyArt
 import app.mosalsalat.ui.components.EmptyState
 import app.mosalsalat.ui.countryLabel
 import app.mosalsalat.ui.genreLabel
@@ -120,7 +121,7 @@ fun StatsScreen(nav: Nav) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (stats.episodes == 0 && stats.hours < 0.1) {
-                EmptyState(stringResource(R.string.stats_empty))
+                EmptyState(stringResource(R.string.stats_empty), art = EmptyArt.STATS)
             } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 BigNumber("%.1f".format(stats.hours), stringResource(R.string.stats_hours), Modifier.weight(1f))

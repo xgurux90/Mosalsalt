@@ -1,5 +1,8 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.material.icons.filled.Favorite
+import app.mosalsalat.ui.components.EmptyIllustration
+import app.mosalsalat.ui.components.EmptyArt
 import android.text.format.DateUtils
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.Image
@@ -157,6 +160,7 @@ fun TvSearchScreen(nav: TvNav) {
                     }
                 }
                 series.isEmpty() && people.isEmpty() -> {
+                    EmptyIllustration(EmptyArt.SEARCH, 140.dp, Modifier.padding(start = TvPadH, top = 8.dp))
                     SubTitle(stringResource(R.string.search_no_results))
                     didYouMean?.let { s -> ChipRow(listOf(stringResource(R.string.did_you_mean, s))) { type(s) } }
                 }
@@ -224,8 +228,11 @@ fun TvMyListScreen(nav: TvNav) {
     Column(Modifier.fillMaxSize()) {
         ScreenTitle(stringResource(R.string.nav_mylist))
         if (mine.isEmpty() && history.isEmpty()) {
-            Text(stringResource(R.string.mylist_empty), style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(TvPadH).tvFocusTrap())
+            Column(Modifier.fillMaxWidth().padding(TvPadH), horizontalAlignment = Alignment.CenterHorizontally) {
+                EmptyIllustration(EmptyArt.LIST, 170.dp)
+                Text(stringResource(R.string.mylist_empty), style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp).tvFocusTrap())
+            }
         }
         if (history.isNotEmpty()) {
             TvRowFrame(stringResource(R.string.row_continue)) {
@@ -262,6 +269,7 @@ fun TvSettingsScreen(nav: TvNav) {
     val kids = LocalKids.current
     val state by container.catalog.state.collectAsStateWithLifecycle()
     var autoplay by remember { mutableStateOf(settings.autoplayNext) }
+    var youtubeApp by remember { mutableStateOf(settings.tvUseYouTubeApp) }
     val lang = currentLocale().language
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
@@ -300,6 +308,12 @@ fun TvSettingsScreen(nav: TvNav) {
                 TvButton(stringResource(R.string.settings_autoplay), if (autoplay) Icons.Filled.Check else Icons.Filled.Close,
                     primary = autoplay, onClick = { autoplay = !autoplay; settings.autoplayNext = autoplay })
             }
+            Row(Modifier.padding(horizontal = TvPadH)) {
+                TvButton(stringResource(R.string.tv_use_youtube_app), if (youtubeApp) Icons.Filled.Check else Icons.Filled.Close,
+                    primary = youtubeApp, onClick = { youtubeApp = !youtubeApp; settings.tvUseYouTubeApp = youtubeApp })
+            }
+            Text(stringResource(R.string.tv_use_youtube_app_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = TvPadH))
             if (!kids) {
                 Section(stringResource(R.string.settings_catalog))
                 val count = state.index?.catalog?.series?.size ?: 0
@@ -323,6 +337,9 @@ fun TvSettingsScreen(nav: TvNav) {
             Section(stringResource(R.string.tv_screensaver))
             Text(stringResource(R.string.tv_screensaver_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = TvPadH))
+            Row(Modifier.padding(horizontal = TvPadH, vertical = 8.dp)) {
+                TvButton(stringResource(R.string.dedication_entry), Icons.Filled.Favorite, onClick = { nav.go(TvDest.Dedication) })
+            }
             Section(stringResource(R.string.settings_about))
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), modifier = Modifier.padding(horizontal = TvPadH),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)

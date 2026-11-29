@@ -237,7 +237,7 @@ def _finalize(title: str) -> str:
     return _SPACES.sub(" ", t).strip(" -|.:\"")
 
 
-_MOSALSAL_AFTER = re.compile(rf"مسلسل\s+(.+)")
+_MOSALSAL_AFTER = re.compile(r"مسلسل\s+(.+)")
 
 
 def extract_series_title(title: str) -> str:
