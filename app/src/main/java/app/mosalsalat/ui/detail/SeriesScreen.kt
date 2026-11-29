@@ -2,6 +2,12 @@
 
 package app.mosalsalat.ui.detail
 
+import app.mosalsalat.ui.theme.titleLettering
+import app.mosalsalat.ui.components.BadgeStyle
+import app.mosalsalat.ui.components.AppBadge
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -209,7 +215,8 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                     PosterImage(series, Modifier.width(112.dp), showBadges = false, sharedKey = sharedKey)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(series.title, style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                        Text(series.title, style = titleLettering(if (series.title.length > 18) 22f else 28f), color = Color.White,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
                         series.titleEn?.let {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = Color(0xCCFFFFFF))
                         }
@@ -223,8 +230,8 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                                 Icon(Icons.Filled.Star, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                 Text("%.1f".format(it), style = MaterialTheme.typography.labelMedium)
                             }
-                            Badge(statusLabel(series.status), series.isOngoing)
-                            series.ramadan?.let { Badge(stringResource(R.string.ramadan_badge, it), false) }
+                            AppBadge(statusLabel(series.status), if (series.isOngoing) BadgeStyle.ONGOING else BadgeStyle.COMPLETE)
+                            series.ramadan?.let { AppBadge("☾ " + stringResource(R.string.ramadan_badge, it), BadgeStyle.RAMADAN) }
                         }
                     }
                 }
@@ -440,19 +447,28 @@ private fun EpisodeRow(
     onToggleWatched: () -> Unit,
     onTv: () -> Unit,
 ) {
+    val primary = MaterialTheme.colorScheme.primary
     Row(
         Modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .then(
+                if (isCurrent) Modifier
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(1.5.dp, primary, RoundedCornerShape(14.dp))
+                else Modifier,
+            )
             .clickable(onClick = onPlay)
-            .background(if (isCurrent) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(6.dp)
+            .alpha(if (watched && !isCurrent) 0.6f else 1f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .width(128.dp)
+                .width(152.dp)
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .shimmer(),
         ) {
             AsyncImage(
@@ -461,37 +477,43 @@ private fun EpisodeRow(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+            if (episode.d > 0) {
+                AppBadge(stringResource(R.string.minutes, (episode.d + 30) / 60), BadgeStyle.NEUTRAL,
+                    Modifier.align(Alignment.BottomEnd).padding(5.dp))
+            }
             if (watched) {
-                Box(Modifier.fillMaxSize().background(Color(0x88000000)))
                 Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.align(Alignment.Center))
-            } else if (fraction > 0f) {
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier.fillMaxWidth().height(3.dp).align(Alignment.BottomCenter),
-                    trackColor = Color(0x66FFFFFF),
-                )
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).background(Color(0x99000000), CircleShape))
+            } else if (isCurrent || fraction == 0f) {
+                Icon(Icons.Filled.PlayArrow, null, tint = Color.White,
+                    modifier = Modifier.align(Alignment.Center).size(34.dp)
+                        .background(if (isCurrent) primary.copy(alpha = 0.9f) else Color(0x66000000), CircleShape).padding(5.dp))
+            }
+            if (!watched && fraction > 0f) {
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66FFFFFF)))
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(fraction).height(4.dp).background(primary))
             }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
+            if (isCurrent) {
+                AppBadge(stringResource(R.string.ep_up_next), BadgeStyle.COUNT, Modifier.padding(bottom = 4.dp))
+            }
             val date = if (dated && episode.p > 0) airDate(episode.p) else null
             Text(
                 date ?: stringResource(R.string.episode_n, episode.n),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                color = if (watched) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (isCurrent) primary else MaterialTheme.colorScheme.onSurface,
             )
             if (date != null) {
-                Text(stringResource(R.string.episode_n, episode.n), style = MaterialTheme.typography.labelSmall,
+                Text(stringResource(R.string.episode_n, episode.n), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (episode.d > 0) {
-                Text(
-                    stringResource(R.string.minutes, (episode.d + 30) / 60),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (!watched && fraction > 0f && episode.d > 0) {
+                val left = ((1f - fraction) * episode.d / 60).toInt().coerceAtLeast(1)
+                Text(stringResource(R.string.ep_minutes_left, left), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         IconButton(onClick = onTv) {

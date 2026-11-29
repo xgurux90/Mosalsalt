@@ -113,6 +113,8 @@ fun SettingsScreen(nav: Nav) {
                     label = { Text(stringResource(R.string.theme_gold)) })
                 FilterChip(selected = theme == Settings.THEME_BLACK, onClick = { settings.setTheme(Settings.THEME_BLACK) },
                     label = { Text(stringResource(R.string.theme_black)) })
+                FilterChip(selected = theme == Settings.THEME_CREAM, onClick = { settings.setTheme(Settings.THEME_CREAM) },
+                    label = { Text(stringResource(R.string.theme_cream)) })
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     FilterChip(selected = theme == Settings.THEME_DYNAMIC, onClick = { settings.setTheme(Settings.THEME_DYNAMIC) },
                         label = { Text(stringResource(R.string.theme_dynamic)) })

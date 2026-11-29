@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.components.EmptyIllustration
+import app.mosalsalat.ui.components.EmptyArt
 import android.text.format.DateUtils
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.Image
@@ -157,6 +159,7 @@ fun TvSearchScreen(nav: TvNav) {
                     }
                 }
                 series.isEmpty() && people.isEmpty() -> {
+                    EmptyIllustration(EmptyArt.SEARCH, 140.dp, Modifier.padding(start = TvPadH, top = 8.dp))
                     SubTitle(stringResource(R.string.search_no_results))
                     didYouMean?.let { s -> ChipRow(listOf(stringResource(R.string.did_you_mean, s))) { type(s) } }
                 }
@@ -224,8 +227,11 @@ fun TvMyListScreen(nav: TvNav) {
     Column(Modifier.fillMaxSize()) {
         ScreenTitle(stringResource(R.string.nav_mylist))
         if (mine.isEmpty() && history.isEmpty()) {
-            Text(stringResource(R.string.mylist_empty), style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(TvPadH).tvFocusTrap())
+            Column(Modifier.fillMaxWidth().padding(TvPadH), horizontalAlignment = Alignment.CenterHorizontally) {
+                EmptyIllustration(EmptyArt.LIST, 170.dp)
+                Text(stringResource(R.string.mylist_empty), style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp).tvFocusTrap())
+            }
         }
         if (history.isNotEmpty()) {
             TvRowFrame(stringResource(R.string.row_continue)) {

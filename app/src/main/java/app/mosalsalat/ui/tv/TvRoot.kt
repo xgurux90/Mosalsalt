@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.theme.titleLettering
+import app.mosalsalat.ui.components.arabesque
 import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -287,7 +289,11 @@ private fun TvSplash(onDone: () -> Unit) {
         all.animateTo(0f, tween(400))
         onDone()
     }
-    Box(Modifier.fillMaxSize().alpha(all.value).background(Color(0xFF0B0B0F)), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.fillMaxSize().alpha(all.value).background(Color(0xFF0B0B0F))
+            .arabesque(Color(0xFFE2A63B), 0.06f * textAlpha.value, 64.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(220.dp).alpha(iconAlpha.value).scale(0.9f + 0.1f * open.value)) {
                 Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize())
@@ -309,8 +315,8 @@ private fun TvSplash(onDone: () -> Unit) {
                     drawRect(Color.White.copy(alpha = flash.value * 0.85f), Offset(l, t), Size(r - l, b - t))
                 })
             }
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold,
-                color = Color(0xFFF3C76A), modifier = Modifier.alpha(textAlpha.value).padding(top = 4.dp))
+            Text(stringResource(R.string.app_name), style = titleLettering(54f), color = Color(0xFFF3C76A),
+                modifier = Modifier.alpha(textAlpha.value).padding(top = 4.dp))
         }
     }
 }

@@ -95,15 +95,19 @@ fun PeopleRow(names: List<String>, photos: Map<String, String>, onClick: (String
 
 /** Main colour of an image (for tinting a screen), animated when it arrives. */
 @Composable
-fun rememberImageColor(url: String?, fallback: Color): Color {
+fun rememberImageColor(url: String?, fallback: Color, vivid: Boolean = false): Color {
     val context = LocalContext.current
-    var color by remember(url) { mutableStateOf(fallback) }
-    LaunchedEffect(url) {
+    var color by remember(url, vivid) { mutableStateOf(fallback) }
+    LaunchedEffect(url, vivid) {
         if (url == null) return@LaunchedEffect
         val request = ImageRequest.Builder(context).data(url).allowHardware(false).size(96).build()
         val bitmap = (context.imageLoader.execute(request).drawable as? BitmapDrawable)?.bitmap ?: return@LaunchedEffect
         val palette = withContext(Dispatchers.Default) { Palette.from(bitmap).generate() }
-        val swatch = palette.darkVibrantSwatch ?: palette.darkMutedSwatch ?: palette.dominantSwatch
+        val swatch = if (vivid) {
+            palette.vibrantSwatch ?: palette.lightVibrantSwatch ?: palette.mutedSwatch ?: palette.dominantSwatch
+        } else {
+            palette.darkVibrantSwatch ?: palette.darkMutedSwatch ?: palette.dominantSwatch
+        }
         swatch?.let { color = Color(it.rgb) }
     }
     return animateColorAsState(color, tween(600), label = "image-color").value

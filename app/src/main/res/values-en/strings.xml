@@ -221,4 +221,7 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="tv_stop">Stop</string>
     <string name="tv_switch_profile">Switch profile</string>
     <string name="tv_who_watching">Who\'s watching?</string>
+    <string name="theme_cream">Cream (light)</string>
+    <string name="ep_up_next">Up next</string>
+    <string name="ep_minutes_left">%1$d min left</string>
 </resources>

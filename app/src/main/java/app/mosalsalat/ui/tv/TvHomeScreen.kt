@@ -1,5 +1,12 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.theme.titleLettering
+import app.mosalsalat.ui.components.rememberImageColor
+import app.mosalsalat.ui.components.EmptyIllustration
+import app.mosalsalat.ui.components.EmptyArt
+import app.mosalsalat.ui.components.FallbackImage
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.animateColorAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
@@ -102,23 +109,10 @@ fun backdropsOf(s: Series): List<String> {
     return listOfNotNull(s.backdrop) + frames + listOfNotNull(s.poster ?: s.thumb)
 }
 
-/** Shows the first image of [urls] that loads; YouTube's grey "no image" stand-in counts as missing. */
+/** Shows the first image of [urls] that loads (see [FallbackImage]). */
 @Composable
-fun TvArt(urls: List<String>, modifier: Modifier, contentScale: ContentScale = ContentScale.Crop) {
-    var i by remember(urls) { mutableIntStateOf(0) }
-    if (urls.isEmpty()) return
-    AsyncImage(
-        model = urls[i.coerceAtMost(urls.lastIndex)],
-        contentDescription = null,
-        contentScale = contentScale,
-        modifier = modifier,
-        onError = { if (i < urls.lastIndex) i++ },
-        onSuccess = { st ->
-            val w = st.result.drawable.intrinsicWidth
-            if (w in 1..130 && i < urls.lastIndex) i++
-        },
-    )
-}
+fun TvArt(urls: List<String>, modifier: Modifier, contentScale: ContentScale = ContentScale.Crop) =
+    FallbackImage(urls, modifier, contentScale)
 
 /** Full-screen artwork that follows the focused title, slowly zooming. */
 @Composable
@@ -139,6 +133,9 @@ fun TvBackdrop(series: Series?, strong: Boolean) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             0f to bg.copy(alpha = 0.15f), 0.45f to bg.copy(alpha = 0.55f), 0.75f to bg.copy(alpha = 0.92f), 1f to bg,
         )))
+        // A wash of the series' own colour.
+        val tint by animateColorAsState(series?.let { rememberImageColor(it.poster ?: it.thumb, bg) } ?: bg, tween(700), label = "tint")
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(tint.copy(alpha = 0.35f), Color.Transparent))))
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val side = listOf(bg.copy(alpha = 0.9f), Color.Transparent)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(if (rtl) side.reversed() else side)))
@@ -157,8 +154,11 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
     if (index == null || index.catalog.series.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (state.refreshing) CircularProgressIndicator()
-            else Text(state.error?.let { stringResource(R.string.catalog_error, it) } ?: stringResource(R.string.tv_link_hint),
-                style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(48.dp).tvFocusTrap())
+            else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                EmptyIllustration(if (state.error != null) EmptyArt.OFFLINE else EmptyArt.SPARKLE, 180.dp)
+                Text(state.error?.let { stringResource(R.string.catalog_error, it) } ?: stringResource(R.string.tv_link_hint),
+                    style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(32.dp).tvFocusTrap())
+            }
         }
         return
     }
@@ -205,6 +205,8 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
         }
     }
 
+    val accent = rememberImageColor(backdrop?.let { it.poster ?: it.thumb }, MaterialTheme.colorScheme.primary, vivid = true)
+    CompositionLocalProvider(LocalTvAccent provides accent) {
     Box(Modifier.fillMaxSize()) {
         TvBackdrop(backdrop, strong = bannerFocused || cardSeries == null)
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -265,6 +267,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
             }
         }
     }
+    }
 }
 
 /** Rotating featured titles. ◀ ▶ change the slide, OK opens it, hold OK for the quick menu. */
@@ -317,7 +320,7 @@ private fun FeaturedBanner(
             Column(Modifier.padding(start = TvPadH, end = TvPadH, bottom = 22.dp).widthIn(max = 640.dp)) {
                 Text(stringResource(R.string.tv_featured), style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text(item.title, style = MaterialTheme.typography.displayMedium.copy(shadow = TextOnArt), fontWeight = FontWeight.Bold, maxLines = 2,
+                Text(item.title, style = titleLettering(if (item.title.length > 18) 40f else 52f), maxLines = 2,
                     overflow = TextOverflow.Ellipsis)
                 Text(seriesMeta(item), style = MaterialTheme.typography.titleMedium.copy(shadow = TextOnArt),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))

@@ -2,15 +2,19 @@ package app.mosalsalat
 
 import android.app.PictureInPictureParams
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.CompositionLocalProvider
+import app.mosalsalat.data.Settings
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,7 +82,18 @@ class MainActivity : AppCompatActivity() {
 
         val television = isTelevision(this)
         setContent {
-            val theme by container.settings.theme.collectAsStateWithLifecycle()
+            val chosen by container.settings.theme.collectAsStateWithLifecycle()
+            // The TV always uses a dark look; the light theme is for phones.
+            val theme = if (television && chosen == Settings.THEME_CREAM) Settings.THEME_GOLD else chosen
+            LaunchedEffect(theme) {
+                val light = theme == Settings.THEME_CREAM
+                enableEdgeToEdge(
+                    statusBarStyle = if (light) SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    else SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+                    navigationBarStyle = if (light) SystemBarStyle.light(0xE6F8F2E7.toInt(), 0x801B1B1B)
+                    else SystemBarStyle.dark(0x801B1B1B),
+                )
+            }
             MosalsalatTheme(theme) {
                 CompositionLocalProvider(LocalContainer provides container, LocalPipMode provides inPip) {
                     if (television) {

@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.mosalsalat.R
 import app.mosalsalat.core.Series
+import app.mosalsalat.ui.components.AppBadge
+import app.mosalsalat.ui.components.BadgeStyle
 import app.mosalsalat.ui.components.PosterImage
 import app.mosalsalat.ui.components.flagOf
 import app.mosalsalat.ui.components.shimmer
@@ -84,11 +86,12 @@ fun Modifier.tvFocus(
     val s by animateFloatAsState(if (focused) scale else 1f, label = "tv-focus")
     val elevation by animateDpAsState(if (focused && glow) 22.dp else 0.dp, label = "tv-glow")
     val interaction = remember { MutableInteractionSource() }
+    val accent by animateColorAsState(LocalTvAccent.current, label = "tv-accent")
     return this
         .scale(s)
-        .shadow(elevation, shape, clip = false, ambientColor = Gold, spotColor = Gold)
+        .shadow(elevation, shape, clip = false, ambientColor = accent, spotColor = accent)
         .border(
-            if (focused) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else BorderStroke(0.dp, Color.Transparent),
+            if (focused) BorderStroke(3.dp, accent) else BorderStroke(0.dp, Color.Transparent),
             shape,
         )
         .clip(shape)
@@ -152,15 +155,8 @@ fun TvPosterCard(
         ) {
             PosterImage(series, Modifier.fillMaxWidth())
             if (newEpisodes > 0) {
-                Text(
-                    stringResource(R.string.new_episodes_badge, newEpisodes),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
-                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+                AppBadge(stringResource(R.string.new_episodes_badge, newEpisodes), BadgeStyle.COUNT,
+                    Modifier.align(Alignment.TopStart).padding(6.dp))
             }
         }
         Text(

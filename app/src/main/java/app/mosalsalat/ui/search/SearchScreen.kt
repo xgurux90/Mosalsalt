@@ -51,6 +51,7 @@ import app.mosalsalat.R
 import app.mosalsalat.core.ArabicText
 import app.mosalsalat.core.Filter
 import app.mosalsalat.ui.Nav
+import app.mosalsalat.ui.components.EmptyArt
 import app.mosalsalat.ui.components.EmptyState
 import app.mosalsalat.ui.components.FilterBar
 import app.mosalsalat.ui.components.SectionHeader
@@ -136,7 +137,7 @@ fun SearchScreen(nav: Nav) {
                 }
             } else if (result.series.isEmpty() && result.people.isEmpty()) {
                 val guess = remember(index, debounced) { index.search.didYouMean(debounced) }
-                EmptyState(stringResource(R.string.search_no_results), stringResource(R.string.search_tip)) {
+                EmptyState(stringResource(R.string.search_no_results), stringResource(R.string.search_tip), art = EmptyArt.SEARCH) {
                     guess?.let { g ->
                         TextButton(onClick = { query = g }) { Text(stringResource(R.string.did_you_mean, g)) }
                     }

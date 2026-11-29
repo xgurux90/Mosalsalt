@@ -223,4 +223,7 @@
     <string name="tv_stop">إيقاف</string>
     <string name="tv_switch_profile">تبديل الملف</string>
     <string name="tv_who_watching">من يشاهد؟</string>
+    <string name="theme_cream">كريمي فاتح</string>
+    <string name="ep_up_next">التالية لك</string>
+    <string name="ep_minutes_left">متبقٍ %1$d د</string>
 </resources>

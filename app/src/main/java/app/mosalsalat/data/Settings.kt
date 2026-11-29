@@ -73,5 +73,6 @@ class Settings(context: Context) {
         const val THEME_GOLD = "gold"
         const val THEME_BLACK = "black"
         const val THEME_DYNAMIC = "dynamic"
+        const val THEME_CREAM = "cream"
     }
 }

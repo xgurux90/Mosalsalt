@@ -1,5 +1,8 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.theme.titleLettering
+import app.mosalsalat.ui.components.rememberImageColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -89,13 +92,15 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
     LaunchedEffect(series.id) { memory.restoreFocus(playFocus) }
     val inList = series.id in user.myList
 
+    val accent = rememberImageColor(series.poster ?: series.thumb, MaterialTheme.colorScheme.primary, vivid = true)
+    CompositionLocalProvider(LocalTvAccent provides accent) {
     Box(Modifier.fillMaxSize()) {
         TvBackdrop(series, strong = true)
         TvPivot(fraction = 0.1f) {
             LazyColumn(state = memory.column, contentPadding = PaddingValues(top = TvPadV + 24.dp, bottom = 60.dp)) {
                 item(key = "header") {
                     Column(Modifier.padding(horizontal = TvPadH).widthIn(max = 860.dp)) {
-                        Text(series.title, style = MaterialTheme.typography.displayMedium.copy(shadow = TextOnArt), fontWeight = FontWeight.Bold)
+                        Text(series.title, style = titleLettering(if (series.title.length > 18) 44f else 56f), maxLines = 2)
                         series.titleEn?.let {
                             Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -227,6 +232,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                 }
             }
         }
+    }
     }
 }
 
