@@ -113,6 +113,9 @@ fun Modifier.tvFocus(
         .clickable(interactionSource = interaction, indication = null, onClick = onClick)
 }
 
+/** Soft dark glow behind text that sits on artwork. */
+val TextOnArt = androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(0f, 2f), 14f)
+
 /** "2019 • 30 ح • 🇸🇾 • ★ 7.9" */
 @Composable
 fun tvMetaLine(series: Series): String {

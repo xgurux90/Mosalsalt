@@ -95,7 +95,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
             LazyColumn(state = memory.column, contentPadding = PaddingValues(top = TvPadV + 24.dp, bottom = 60.dp)) {
                 item(key = "header") {
                     Column(Modifier.padding(horizontal = TvPadH).widthIn(max = 860.dp)) {
-                        Text(series.title, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
+                        Text(series.title, style = MaterialTheme.typography.displayMedium.copy(shadow = TextOnArt), fontWeight = FontWeight.Bold)
                         series.titleEn?.let {
                             Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -111,7 +111,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                             }
                         }
                         series.overview?.let {
-                            Text(it, style = MaterialTheme.typography.bodyLarge, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                            Text(it, style = MaterialTheme.typography.bodyLarge.copy(shadow = TextOnArt), maxLines = 4, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 14.dp))
                         }
                         Row(Modifier.padding(top = 26.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {

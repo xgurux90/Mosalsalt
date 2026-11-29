@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
@@ -150,7 +151,11 @@ fun TvRoot() {
     LaunchedEffect(profile.id) { nav.forgetAll() }
 
     MaterialTheme(colorScheme = MaterialTheme.colorScheme, typography = tvTypography(MaterialTheme.typography), shapes = MaterialTheme.shapes) {
-        CompositionLocalProvider(LocalTvChrome provides chrome, LocalKids provides profile.kids) {
+        CompositionLocalProvider(
+            LocalTvChrome provides chrome,
+            LocalKids provides profile.kids,
+            LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+        ) {
             val topLevel = current is TvDest.Section || current is TvDest.Search || current is TvDest.MyList || current is TvDest.Settings
             // Back on the menu: go Home (from Home, Back leaves the app).
             BackHandler(enabled = nav.stack.size == 1 && topLevel && chrome.railHasFocus && current != TvDest.Section(null)) {

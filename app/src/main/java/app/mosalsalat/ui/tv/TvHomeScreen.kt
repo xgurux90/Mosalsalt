@@ -92,9 +92,33 @@ private const val SLIDE_MS = 8000L
 
 private data class TvRow(val key: String, val title: String, val items: List<Series>)
 
-/** Big artwork for a series (backdrop, or a large frame of its first episode). */
-fun backdropOf(s: Series): String =
-    s.backdrop ?: YouTubeLinks.thumbnail(s.allEpisodes.firstOrNull()?.episode?.v ?: "", "maxresdefault")
+/**
+ * Big artwork for a series, best first: TMDB backdrop, then YouTube frames of the
+ * first episode from sharpest to the one that always exists.
+ */
+fun backdropsOf(s: Series): List<String> {
+    val v = s.allEpisodes.firstOrNull()?.episode?.v
+    val frames = if (v == null) emptyList() else listOf("maxresdefault", "sddefault", "hqdefault").map { YouTubeLinks.thumbnail(v, it) }
+    return listOfNotNull(s.backdrop) + frames + listOfNotNull(s.poster ?: s.thumb)
+}
+
+/** Shows the first image of [urls] that loads; YouTube's grey "no image" stand-in counts as missing. */
+@Composable
+fun TvArt(urls: List<String>, modifier: Modifier, contentScale: ContentScale = ContentScale.Crop) {
+    var i by remember(urls) { mutableIntStateOf(0) }
+    if (urls.isEmpty()) return
+    AsyncImage(
+        model = urls[i.coerceAtMost(urls.lastIndex)],
+        contentDescription = null,
+        contentScale = contentScale,
+        modifier = modifier,
+        onError = { if (i < urls.lastIndex) i++ },
+        onSuccess = { st ->
+            val w = st.result.drawable.intrinsicWidth
+            if (w in 1..130 && i < urls.lastIndex) i++
+        },
+    )
+}
 
 /** Full-screen artwork that follows the focused title, slowly zooming. */
 @Composable
@@ -108,10 +132,7 @@ fun TvBackdrop(series: Series?, strong: Boolean) {
     Box(Modifier.fillMaxSize().background(bg)) {
         Crossfade(series, animationSpec = tween(700), label = "backdrop") { s ->
             if (s != null) {
-                AsyncImage(
-                    model = backdropOf(s), contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().scale(scale).alpha(dim),
-                )
+                TvArt(remember(s.id) { backdropsOf(s) }, Modifier.fillMaxSize().scale(scale).alpha(dim))
             }
         }
         // Readability: dark towards the bottom and towards the text side.
@@ -296,13 +317,13 @@ private fun FeaturedBanner(
             Column(Modifier.padding(start = TvPadH, end = TvPadH, bottom = 22.dp).widthIn(max = 640.dp)) {
                 Text(stringResource(R.string.tv_featured), style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text(item.title, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, maxLines = 2,
+                Text(item.title, style = MaterialTheme.typography.displayMedium.copy(shadow = TextOnArt), fontWeight = FontWeight.Bold, maxLines = 2,
                     overflow = TextOverflow.Ellipsis)
-                Text(seriesMeta(item), style = MaterialTheme.typography.titleMedium,
+                Text(seriesMeta(item), style = MaterialTheme.typography.titleMedium.copy(shadow = TextOnArt),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 item.overview?.let {
-                    Text(it, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 10.dp))
+                    Text(it, style = MaterialTheme.typography.bodyLarge.copy(shadow = TextOnArt), maxLines = 3,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
                 }
             }
         }
