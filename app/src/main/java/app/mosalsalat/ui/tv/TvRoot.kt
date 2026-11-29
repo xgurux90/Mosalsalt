@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.material.icons.filled.Favorite
+import app.mosalsalat.ui.dedication.DedicationContent
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalContext
@@ -94,6 +96,7 @@ sealed interface TvDest {
     data object MyList : TvDest
     data object Settings : TvDest
     data object Profiles : TvDest
+    data object Dedication : TvDest
     data class Detail(val id: String) : TvDest
     data class Person(val name: String) : TvDest
     data class Play(val seriesId: String, val videoId: String) : TvDest
@@ -164,7 +167,14 @@ fun TvRoot() {
     var splash by rememberSaveable { mutableStateOf(true) }
     val current = nav.current
 
-    // Switching profile starts fresh on Home.
+    // The dedication opens by itself the first time.
+    LaunchedEffect(Unit) {
+        if (!container.settings.dedicationShown) {
+            container.settings.dedicationShown = true
+            nav.go(TvDest.Dedication)
+        }
+    }
+        // Switching profile starts fresh on Home.
     LaunchedEffect(profile.id) { nav.forgetAll() }
 
     MaterialTheme(colorScheme = MaterialTheme.colorScheme, typography = tvTypography(MaterialTheme.typography), shapes = MaterialTheme.shapes) {
@@ -219,6 +229,7 @@ private fun Screen(nav: TvNav, dest: TvDest) {
         TvDest.MyList -> TvMyListScreen(nav)
         TvDest.Settings -> TvSettingsScreen(nav)
         TvDest.Profiles -> TvProfilesScreen(nav)
+        TvDest.Dedication -> TvDedicationScreen(nav)
         is TvDest.Detail -> TvSeriesScreen(nav, dest.id)
         is TvDest.Person -> TvPersonScreen(nav, dest.name)
         is TvDest.Play -> TvPlayerScreen(nav, dest.seriesId, dest.videoId)
@@ -357,5 +368,23 @@ fun ProfileAvatar(p: Profile, size: Dp) {
         contentAlignment = Alignment.Center,
     ) {
         Text(p.emoji, style = TextStyle(fontSize = (size.value * 0.55f).sp))
+    }
+}
+
+/** The dedication on TV: the words roll slowly; OK or Back closes it. */
+@Composable
+private fun TvDedicationScreen(nav: TvNav) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(200)
+        runCatching { focus.requestFocus() }
+    }
+    Box(Modifier.fillMaxSize()) {
+        DedicationContent(autoScroll = true)
+        TvButton(
+            stringResource(R.string.dedication_continue), Icons.Filled.Favorite, primary = true,
+            onClick = { nav.back() },
+            modifier = Modifier.align(Alignment.TopEnd).padding(TvPadH).focusRequester(focus),
+        )
     }
 }

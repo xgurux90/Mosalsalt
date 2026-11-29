@@ -70,7 +70,12 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("tv_youtube_app", false)
         set(v) = prefs.edit { putBoolean("tv_youtube_app", v) }
 
-    var askedNotificationPermission: Boolean
+    /** The dedication page is shown once by itself, then from Settings. */
+    var dedicationShown: Boolean
+        get() = prefs.getBoolean("dedication_shown", false)
+        set(v) = prefs.edit { putBoolean("dedication_shown", v) }
+
+        var askedNotificationPermission: Boolean
         get() = prefs.getBoolean("asked_notif", false)
         set(v) = prefs.edit { putBoolean("asked_notif", v) }
 

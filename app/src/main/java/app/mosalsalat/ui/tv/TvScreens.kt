@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.material.icons.filled.Favorite
 import app.mosalsalat.ui.components.EmptyIllustration
 import app.mosalsalat.ui.components.EmptyArt
 import android.text.format.DateUtils
@@ -336,6 +337,9 @@ fun TvSettingsScreen(nav: TvNav) {
             Section(stringResource(R.string.tv_screensaver))
             Text(stringResource(R.string.tv_screensaver_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = TvPadH))
+            Row(Modifier.padding(horizontal = TvPadH, vertical = 8.dp)) {
+                TvButton(stringResource(R.string.dedication_entry), Icons.Filled.Favorite, onClick = { nav.go(TvDest.Dedication) })
+            }
             Section(stringResource(R.string.settings_about))
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), modifier = Modifier.padding(horizontal = TvPadH),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)

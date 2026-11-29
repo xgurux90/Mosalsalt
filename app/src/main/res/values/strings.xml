@@ -228,4 +228,12 @@
     <string name="ep_minutes_left">متبقٍ %1$d د</string>
     <string name="tv_use_youtube_app">التشغيل في تطبيق يوتيوب</string>
     <string name="tv_use_youtube_app_help">إذا كان التشغيل بطيئاً أو متقطعاً على تلفازك، فعّل هذا لتُفتح الحلقات في تطبيق يوتيوب للتلفاز (تشغيل أسلس). يُحفظ مكانك في متابعة المشاهدة.</string>
+    <string name="dedication_entry">إهداء إلى فرح</string>
+    <string name="dedication_title">إلى فرح</string>
+    <string name="dedication_subtitle">رفيقة كل الحلقات، وأجمل ما في كل حكاية</string>
+    <string name="dedication_body">هذا التطبيق صُنع لأجلكِ.\n\nلأن أجمل ما في المسلسلات لم يكن أبطالها ولا حكاياتها،\nبل أنكِ كنتِ بجانبي ونحن نشاهدها.\n\nضحكنا معاً في الحارات الشامية،\nوسهرنا مع حكايات مصر حتى آخر الليل،\nوسافرنا إلى بادية الأردن ونحن في مكاننا.\n\nانتظرنا رمضان كل عام لنبدأ حكايةً جديدة سوا،\nوحبسنا أنفاسنا مع كل نهاية حلقة،\nوتجادلنا مَن الظالم ومَن المظلوم… وكنتِ دائماً على حق.\n\nكل «الحلقة القادمة» كانت وعداً صغيراً\nبأن نلتقي من جديد على نفس الأريكة،\nوكل مسلسل انتهى… ترك لنا ذكرى لا تنتهي.\n\nفإن كانت لكل حكاية نهاية،\nفحكايتنا أنا وأنتِ… مسلسلٌ لا أريد له أن ينتهي.</string>
+    <string name="dedication_wall">مسلسلاتنا</string>
+    <string name="dedication_stats">%1$d مسلسل • %2$d حلقة • %3$d ساعة شاهدناها معاً</string>
+    <string name="dedication_sign">بكل حبي</string>
+    <string name="dedication_continue">متابعة</string>
 </resources>
