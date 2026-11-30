@@ -2,6 +2,10 @@
 
 package app.mosalsalat.ui.home
 
+import app.mosalsalat.ui.plural
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import app.mosalsalat.ui.components.LoadEpisodes
 import app.mosalsalat.ui.components.FirstLoad
 import app.mosalsalat.ui.theme.titleLettering
 import androidx.compose.foundation.background
@@ -186,6 +190,10 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
         Discover.becauseYouWatched(seeds, index, exclude = user.lastWatched.keys + user.ratings.keys)
             ?.let { (seed, list) -> seed to list.filter { it.kind == kind && it.id !in disliked } }?.takeIf { it.second.size >= 3 }
     }
+    val container = LocalContainer.current
+    val homeScope = rememberCoroutineScope()
+    // Continue watching needs those series' episodes (the series list has none).
+    LoadEpisodes(user.lastWatched.entries.sortedByDescending { it.value.at }.take(30).map { it.key })
     val continueItems = remember(index, kind, user.lastWatched, user.watched) {
         user.continueWatching(index).filter { it.series.kind == kind }
     }
@@ -206,8 +214,9 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
     val ramadan = remember(index, kind) {
         latestRamadan?.let { index.browse(Filter(ramadan = it, kind = kind)).take(ROW_SIZE) }.orEmpty()
     }
-    val byCountry = remember(index, kind) {
-        if (kind == Series.KIND_CARTOON) emptyMap() else Labels.favouriteCountries.associateWith { c ->
+    val homeCountries = Labels.favouriteCountries
+    val byCountry = remember(index, kind, homeCountries) {
+        if (kind == Series.KIND_CARTOON) emptyMap() else homeCountries.associateWith { c ->
             index.sort(index.browse(Filter(countries = setOf(c), kind = kind)), SortOrder.RECENT)
                 .sortedByDescending { it.poster != null }.take(ROW_SIZE)
         }
@@ -242,7 +251,13 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
                 FeaturedBanner(
                     featured,
                     onOpen = open,
-                    onPlay = { s -> user.resumePoint(s)?.let { nav.play(s.id, it.ref.episode.v) } },
+                    onPlay = { s ->
+                        homeScope.launch {
+                            container.catalog.withEpisodes(s.id)?.let { full ->
+                                user.resumePoint(full)?.let { nav.play(s.id, it.ref.episode.v) }
+                            } ?: nav.openSeries(s.id)
+                        }
+                    },
                     inMyList = { it.id in user.myList },
                 )
             }
@@ -262,7 +277,7 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
         }
         item(key = "mylist-new") {
             SeriesRow(stringResource(R.string.row_mylist_new), myListNew, "mylistnew", open,
-                badge = { stringResource(R.string.new_episodes_badge, user.newEpisodes(it)) })
+                badge = { user.newEpisodes(it).let { n -> plural(R.plurals.new_episodes_badge, n, n) } })
         }
         if (top10.isNotEmpty()) {
             item(key = "top10") { Top10Row(stringResource(R.string.row_top10), top10, open) }
@@ -298,9 +313,10 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
                 val title = when (code) {
                     "SY" -> stringResource(R.string.row_country_SY)
                     "EG" -> stringResource(R.string.row_country_EG)
-                    else -> stringResource(R.string.row_country_JO)
+                    "JO" -> stringResource(R.string.row_country_JO)
+                    else -> null
                 }
-                val rowTitle = if (isSeries) title else "${stringResource(Labels.kindRes(kind))} ${countryLabel(code)}"
+                val rowTitle = if (isSeries && title != null) title else "${stringResource(Labels.kindRes(kind))} ${countryLabel(code)}"
                 SeriesRow("${flagOf(code)}  $rowTitle", byCountry[code].orEmpty(), "c$code", open,
                     onSeeAll = { nav.browse(Filter(countries = setOf(code), kind = kind)) })
             }
@@ -408,7 +424,7 @@ private fun FeaturedBanner(
                                 s.year?.toString(),
                                 s.countries.firstOrNull()?.let { flagOf(it) },
                                 s.genres.firstOrNull()?.let { genreLabel(it) },
-                                stringResource(R.string.episodes_count, s.episodeCount),
+                                plural(R.plurals.episodes_count, s.episodeCount, s.episodeCount),
                             ).joinToString(" • "),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xDDFFFFFF),

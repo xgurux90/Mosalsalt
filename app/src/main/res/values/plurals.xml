@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Counted words: Arabic has six forms (zero, one, two, few = 3-10, many = 11-99, other). -->
+<resources>
+    <plurals name="series_count">
+        <item quantity="zero">%1$d مسلسل</item>
+        <item quantity="one">مسلسل واحد</item>
+        <item quantity="two">مسلسلان</item>
+        <item quantity="few">%1$d مسلسلات</item>
+        <item quantity="many">%1$d مسلسلاً</item>
+        <item quantity="other">%1$d مسلسل</item>
+    </plurals>
+    <plurals name="episodes_count">
+        <item quantity="zero">%1$d حلقة</item>
+        <item quantity="one">حلقة واحدة</item>
+        <item quantity="two">حلقتان</item>
+        <item quantity="few">%1$d حلقات</item>
+        <item quantity="many">%1$d حلقة</item>
+        <item quantity="other">%1$d حلقة</item>
+    </plurals>
+    <plurals name="new_episodes_badge">
+        <item quantity="zero">%1$d جديدة</item>
+        <item quantity="one">%1$d جديدة</item>
+        <item quantity="two">%1$d جديدة</item>
+        <item quantity="few">%1$d جديدة</item>
+        <item quantity="many">%1$d جديدة</item>
+        <item quantity="other">%1$d جديدة</item>
+    </plurals>
+    <plurals name="catalog_info">
+        <item quantity="zero">%1$d مسلسل • آخر تحديث %2$s</item>
+        <item quantity="one">مسلسل واحد • آخر تحديث %2$s</item>
+        <item quantity="two">مسلسلان • آخر تحديث %2$s</item>
+        <item quantity="few">%1$d مسلسلات • آخر تحديث %2$s</item>
+        <item quantity="many">%1$d مسلسلاً • آخر تحديث %2$s</item>
+        <item quantity="other">%1$d مسلسل • آخر تحديث %2$s</item>
+    </plurals>
+    <plurals name="notif_body_one">
+        <item quantity="zero">%1$s: %2$d حلقة جديدة</item>
+        <item quantity="one">%1$s: حلقة جديدة</item>
+        <item quantity="two">%1$s: حلقتان جديدتان</item>
+        <item quantity="few">%1$s: %2$d حلقات جديدة</item>
+        <item quantity="many">%1$s: %2$d حلقة جديدة</item>
+        <item quantity="other">%1$s: %2$d حلقة جديدة</item>
+    </plurals>
+    <plurals name="notif_body_many">
+        <item quantity="zero">%1$d مسلسل في قائمتك لديها حلقات جديدة</item>
+        <item quantity="one">مسلسل واحد في قائمتك لديه حلقات جديدة</item>
+        <item quantity="two">مسلسلان في قائمتك لديهما حلقات جديدة</item>
+        <item quantity="few">%1$d مسلسلات في قائمتك لديها حلقات جديدة</item>
+        <item quantity="many">%1$d مسلسلاً في قائمتك لديها حلقات جديدة</item>
+        <item quantity="other">%1$d مسلسل في قائمتك لديها حلقات جديدة</item>
+    </plurals>
+    <plurals name="sleep_minutes">
+        <item quantity="zero">بعد %1$d دقيقة</item>
+        <item quantity="one">بعد دقيقة</item>
+        <item quantity="two">بعد دقيقتين</item>
+        <item quantity="few">بعد %1$d دقائق</item>
+        <item quantity="many">بعد %1$d دقيقة</item>
+        <item quantity="other">بعد %1$d دقيقة</item>
+    </plurals>
+    <plurals name="kids_time_more">
+        <item quantity="zero">إضافة %1$d دقيقة</item>
+        <item quantity="one">إضافة دقيقة</item>
+        <item quantity="two">إضافة دقيقتين</item>
+        <item quantity="few">إضافة %1$d دقائق</item>
+        <item quantity="many">إضافة %1$d دقيقة</item>
+        <item quantity="other">إضافة %1$d دقيقة</item>
+    </plurals>
+    <plurals name="hours_together">
+        <item quantity="zero">%1$d ساعة شاهدناها معاً</item>
+        <item quantity="one">ساعة شاهدناها معاً</item>
+        <item quantity="two">ساعتان شاهدناهما معاً</item>
+        <item quantity="few">%1$d ساعات شاهدناها معاً</item>
+        <item quantity="many">%1$d ساعة شاهدناها معاً</item>
+        <item quantity="other">%1$d ساعة شاهدناها معاً</item>
+    </plurals>
+</resources>

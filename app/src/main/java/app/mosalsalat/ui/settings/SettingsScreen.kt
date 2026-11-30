@@ -1,7 +1,8 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package app.mosalsalat.ui.settings
 
+import app.mosalsalat.ui.plural
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.graphics.Color
@@ -115,6 +116,25 @@ fun SettingsScreen(nav: Nav) {
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Section(stringResource(R.string.settings_home_countries))
+            var homeCountries by remember { mutableStateOf(settings.homeCountries) }
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                app.mosalsalat.ui.Labels.allCountries.forEach { code ->
+                    FilterChip(
+                        selected = code in homeCountries,
+                        onClick = {
+                            homeCountries = if (code in homeCountries) homeCountries - code
+                            else app.mosalsalat.ui.Labels.allCountries.filter { it in homeCountries || it == code }
+                            settings.homeCountries = homeCountries
+                        },
+                        label = { Text("${app.mosalsalat.ui.components.flagOf(code)} ${app.mosalsalat.ui.countryLabel(code)}") },
+                    )
+                }
+            }
+            Text(stringResource(R.string.settings_home_countries_help), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(stringResource(R.string.settings_theme))
             val theme by settings.theme.collectAsStateWithLifecycle()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -127,6 +147,15 @@ fun SettingsScreen(nav: Nav) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     FilterChip(selected = theme == Settings.THEME_DYNAMIC, onClick = { settings.setTheme(Settings.THEME_DYNAMIC) },
                         label = { Text(stringResource(R.string.theme_dynamic)) })
+                }
+            }
+
+            Section(stringResource(R.string.settings_text_size))
+            val textScale by settings.textScale.collectAsStateWithLifecycle()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Settings.TEXT_SCALES.forEachIndexed { i, sc ->
+                    FilterChip(selected = textScale == sc, onClick = { settings.setTextScale(sc) },
+                        label = { Text(stringResource(TEXT_SIZE_LABELS[i])) })
                 }
             }
 
@@ -157,8 +186,8 @@ fun SettingsScreen(nav: Nav) {
             Section(stringResource(R.string.settings_catalog))
             val count = state.index?.catalog?.series?.size ?: 0
             Text(
-                stringResource(
-                    R.string.catalog_info, count,
+                plural(
+                    R.plurals.catalog_info, count, count,
                     if (state.lastUpdated > 0) relativeTime(state.lastUpdated) else stringResource(R.string.catalog_never),
                 ),
                 style = MaterialTheme.typography.bodyMedium,
@@ -211,7 +240,7 @@ fun SettingsScreen(nav: Nav) {
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(stringResource(R.string.sync_title))
-            TvSyncSection()
+            TvSyncSection(onRemote = { nav.remote() })
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(stringResource(R.string.backup_title))
@@ -256,6 +285,10 @@ fun SettingsScreen(nav: Nav) {
             Text(stringResource(R.string.made_by, AUTHOR), style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary)
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)
+            val upToDate = stringResource(R.string.update_none)
+            OutlinedButton(onClick = {
+                scope.launch { if (container.updater.check(force = true) == null) toast(upToDate) }
+            }) { Text(stringResource(R.string.update_check)) }
             TmdbAttribution(Modifier.fillMaxWidth().padding(top = 4.dp))
             OutlinedButton(onClick = { nav.licenses() }) { Text(stringResource(R.string.licenses_title)) }
         }
@@ -281,3 +314,6 @@ private fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Uni
 
 /** The app's author (GitHub name). */
 const val AUTHOR = "xgurux90"
+
+/** Labels for Settings.TEXT_SCALES. */
+internal val TEXT_SIZE_LABELS = listOf(R.string.text_size_normal, R.string.text_size_large, R.string.text_size_larger)

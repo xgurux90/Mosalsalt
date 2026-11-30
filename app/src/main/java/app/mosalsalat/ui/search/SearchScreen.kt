@@ -2,6 +2,14 @@
 
 package app.mosalsalat.ui.search
 
+import app.mosalsalat.ui.plural
+import app.mosalsalat.ui.currentLocale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.Mic
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.speech.RecognizerIntent
+import android.content.Intent
 import app.mosalsalat.core.SearchResult
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +87,17 @@ fun SearchScreen(nav: Nav) {
     }
     LaunchedEffect(Unit) { if (query.isEmpty()) runCatching { focus.requestFocus() } }
 
+    // Voice search: the phone's own speech recognition, in the app's language.
+    val context = LocalContext.current
+    val canSpeak = remember {
+        context.packageManager.queryIntentActivities(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0).isNotEmpty()
+    }
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { query = it }
+    }
+    val speakPrompt = stringResource(R.string.voice_search)
+    val lang = currentLocale().language
+
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             OutlinedTextField(
@@ -93,6 +112,17 @@ fun SearchScreen(nav: Nav) {
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, stringResource(R.string.filter_clear)) }
+                    } else if (canSpeak) {
+                        IconButton(onClick = {
+                            runCatching {
+                                speech.launch(
+                                    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (lang == "en") "en" else "ar")
+                                        .putExtra(RecognizerIntent.EXTRA_PROMPT, speakPrompt),
+                                )
+                            }
+                        }) { Icon(Icons.Filled.Mic, speakPrompt) }
                     }
                 },
                 singleLine = true,
@@ -198,7 +228,7 @@ fun SearchScreen(nav: Nav) {
                         }
                     }
                     item {
-                        SectionHeader(stringResource(R.string.results_count, result.series.size))
+                        SectionHeader(plural(R.plurals.series_count, result.series.size, result.series.size))
                     }
                     items(result.series, key = { it.series.id }) { hit ->
                         SeriesListItem(

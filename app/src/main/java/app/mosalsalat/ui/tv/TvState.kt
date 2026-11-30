@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -58,6 +59,8 @@ class TvScreenMemory {
     }
 
     /** Focus requesters a card needs: restore target and/or first-of-row target. */
+    // A state holder's method, not a Modifier extension: it reads this screen's remembered focus.
+    @SuppressLint("ModifierFactoryExtensionFunction")
     fun modifierFor(rowKey: String, itemKey: String, index: Int): Modifier {
         var m: Modifier = Modifier
         if (focusKey == "$rowKey/$itemKey") m = m.focusRequester(restore)

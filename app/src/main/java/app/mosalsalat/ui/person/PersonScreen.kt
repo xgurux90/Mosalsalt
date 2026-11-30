@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.person
 
+import app.mosalsalat.ui.plural
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,7 +89,7 @@ fun PersonScreen(nav: Nav, name: String) {
                     Text(name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 10.dp))
                     Text(
                         listOfNotNull(
-                            stringResource(R.string.person_works, works.size),
+                            plural(R.plurals.series_count, works.size, works.size),
                             if (years.isNotEmpty()) "${years.min()} – ${years.max()}" else null,
                         ).joinToString(" • "),
                         style = MaterialTheme.typography.bodyMedium,

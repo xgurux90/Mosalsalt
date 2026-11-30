@@ -3,6 +3,7 @@ package app.mosalsalat.core
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.cbor.Cbor
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import java.io.InputStream
@@ -24,7 +25,14 @@ data class Catalog(
             explicitNulls = false
         }
 
+        /** The binary (CBOR) files: the series list and episode files load several times faster than JSON. */
+        @OptIn(ExperimentalSerializationApi::class)
+        val cbor = Cbor { ignoreUnknownKeys = true }
+
         fun parse(text: String): Catalog = json.decodeFromString(serializer(), text)
+
+        @OptIn(ExperimentalSerializationApi::class)
+        fun parseCbor(bytes: ByteArray): Catalog = cbor.decodeFromByteArray(serializer(), bytes)
 
         /** Parses straight from a stream, without holding the whole (large) file as text. */
         @OptIn(ExperimentalSerializationApi::class)
@@ -51,6 +59,9 @@ data class CatalogDelta(
     companion object {
         @OptIn(ExperimentalSerializationApi::class)
         fun parse(input: InputStream): CatalogDelta = Catalog.json.decodeFromStream(serializer(), input)
+
+        @OptIn(ExperimentalSerializationApi::class)
+        fun parseCbor(bytes: ByteArray): CatalogDelta = Catalog.cbor.decodeFromByteArray(serializer(), bytes)
     }
 }
 
@@ -105,24 +116,41 @@ data class Series(
     val weekViews: Long = 0,
     /** When new episodes usually appear (ongoing series only). */
     val airs: Airs? = null,
+    /** TV programmes keep their newest episodes; this many older ones are on YouTube only. */
+    val older: Int = 0,
 ) {
     val isShow: Boolean get() = kind == KIND_SHOW
-    val episodeCount: Int get() = seasons.sumOf { it.episodes.size }
+    val episodeCount: Int get() = seasons.sumOf { it.size }
+
+    /** False while only the series list is loaded (episodes come with its episode file). */
+    val hasEpisodes: Boolean get() = seasons.all { it.episodes.size == it.size }
     val isOngoing: Boolean get() = status == STATUS_ONGOING
     val image: String? get() = poster ?: thumb
+
+    /** The first episode's YouTube id, also before the episodes are loaded (from the thumbnail). */
+    val firstVideoId: String?
+        get() = allEpisodes.firstOrNull()?.episode?.v
+            ?: thumb?.substringAfter("/vi/", "")?.substringBefore('/')?.takeIf { it.isNotEmpty() }
 
     /** All episodes in watch order, across seasons. */
     val allEpisodes: List<EpisodeRef> by lazy {
         seasons.flatMap { s -> s.episodes.mapIndexed { i, e -> EpisodeRef(s, i, e) } }
     }
 
-    fun episodeAfter(videoId: String): EpisodeRef? {
-        val all = allEpisodes
-        val idx = all.indexOfFirst { it.episode.v == videoId }
-        return if (idx >= 0 && idx + 1 < all.size) all[idx + 1] else null
+    /** Where each episode is in [allEpisodes]: finding one is instant, even with 20,000. */
+    private val positions: Map<String, Int> by lazy {
+        HashMap<String, Int>(allEpisodes.size * 2).also { m -> allEpisodes.forEachIndexed { i, r -> m[r.episode.v] = i } }
     }
 
-    fun find(videoId: String): EpisodeRef? = allEpisodes.firstOrNull { it.episode.v == videoId }
+    /** The position of [videoId] in [allEpisodes], or -1. */
+    fun indexOf(videoId: String): Int = positions[videoId] ?: -1
+
+    fun episodeAfter(videoId: String): EpisodeRef? {
+        val idx = indexOf(videoId)
+        return if (idx >= 0 && idx + 1 < allEpisodes.size) allEpisodes[idx + 1] else null
+    }
+
+    fun find(videoId: String): EpisodeRef? = indexOf(videoId).takeIf { it >= 0 }?.let { allEpisodes[it] }
 
     companion object {
         const val STATUS_COMPLETE = "complete"
@@ -160,7 +188,24 @@ data class Season(
     val n: Int = 1,
     val playlistId: String? = null,
     val episodes: List<Episode> = emptyList(),
-)
+    /** Episode count, in the series list where the episodes themselves aren't included. */
+    @SerialName("c") val count: Int = 0,
+) {
+    /** Number of episodes, whether or not they are loaded. */
+    val size: Int get() = if (episodes.isEmpty()) count else episodes.size
+}
+
+/** One episode file: the seasons (with episodes) of the series in it, for one full catalog. */
+@Serializable
+data class EpisodeShard(val base: String = "", val series: Map<String, List<Season>> = emptyMap()) {
+    companion object {
+        @OptIn(ExperimentalSerializationApi::class)
+        fun parseCbor(bytes: ByteArray): EpisodeShard = Catalog.cbor.decodeFromByteArray(serializer(), bytes)
+
+        /** Which episode file a series is in: "s8b038f5795" -> "8b" (as the catalog job writes them). */
+        fun of(seriesId: String): String = seriesId.substring(1, 3)
+    }
+}
 
 @Serializable
 data class Episode(
@@ -174,6 +219,10 @@ data class Episode(
     val p: Long = 0,
     /** 1 = the channel disabled embedding; must be opened in the YouTube app. */
     @SerialName("x") val notEmbeddable: Int = 0,
+    /** Episode title (from elCinema), if known. */
+    @SerialName("t") val title: String? = null,
+    /** Short episode summary (from elCinema), if known. */
+    @SerialName("s") val summary: String? = null,
 ) {
     val embeddable: Boolean get() = notEmbeddable == 0
 }

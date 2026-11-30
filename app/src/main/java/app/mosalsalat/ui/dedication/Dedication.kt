@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.dedication
 
+import app.mosalsalat.ui.plural
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -127,7 +128,7 @@ fun DedicationContent(
                 Spacer(Modifier.height(30.dp))
                 Text(stringResource(R.string.dedication_wall), style = titleLettering(30f), color = Color(0xFFF3C76A))
                 Text(
-                    stringResource(R.string.dedication_stats, together.series.size, together.episodes, together.hours),
+                    listOf(plural(R.plurals.series_count, together.series.size, together.series.size), plural(R.plurals.episodes_count, together.episodes, together.episodes), plural(R.plurals.hours_together, together.hours, together.hours)).joinToString(" • "),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

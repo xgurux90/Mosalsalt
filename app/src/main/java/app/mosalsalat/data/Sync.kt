@@ -1,5 +1,9 @@
 package app.mosalsalat.data
 
+import app.mosalsalat.MainActivity
+import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import android.content.Intent
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
@@ -166,6 +170,32 @@ class SyncServer(context: Context, private val userData: UserDataRepository, pri
         wrongCodes = 0
         when {
             req.method == "GET" && req.path == "/hello" -> reply(200, "\"ok\"")
+            // "Play on TV": open this episode in the TV app, at the phone's position.
+            req.method == "POST" && req.path == "/play" -> {
+                val play = runCatching { syncJson.decodeFromString(PlayRequest.serializer(), req.body) }.getOrNull()
+                    ?: return reply(400, "\"not a play request\"")
+                if (play.start > 1) userData.saveProgress(play.series, play.video, play.start, play.duration)
+                TvRemote.requestPlay(play)
+                // In the background, start the app (allowed for TV apps the user opened recently).
+                if (!ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    runCatching {
+                        app.startActivity(Intent(app, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            .putExtra(MainActivity.EXTRA_PLAY_SERIES, play.series)
+                            .putExtra(MainActivity.EXTRA_PLAY_VIDEO, play.video))
+                    }
+                }
+                reply(200, "\"ok\"")
+            }
+            // The phone remote.
+            req.method == "POST" && req.path == "/remote" -> {
+                val cmd = req.body.trim().trim('"')
+                if (cmd !in TvRemote.COMMANDS) return reply(400, "\"unknown command\"")
+                TvRemote.send(cmd)
+                reply(200, "\"ok\"")
+            }
+            req.method == "GET" && req.path == "/status" ->
+                reply(200, TvRemote.status.value?.let { syncJson.encodeToString(RemoteStatus.serializer(), it) } ?: "null")
             req.method == "POST" && req.path == "/sync" -> {
                 val phone = runCatching { syncJson.decodeFromString(UserData.serializer(), req.body) }.getOrNull()
                     ?: return reply(400, "\"not user data\"")
@@ -286,11 +316,59 @@ class SyncClient(context: Context, private val userData: UserDataRepository, pri
 
     fun unpair() = prefs.edit { clear() }
 
+    /** The paired TV's address on the network, found again when it stops answering. */
+    @Volatile private var lastTv: FoundTv? = null
+
+    private suspend fun pairedTv(fresh: Boolean = false): FoundTv? {
+        val id = pairedTvId ?: return null
+        if (!fresh) lastTv?.let { return it }
+        return discover(3_000).firstOrNull { it.id == id }.also { lastTv = it }
+    }
+
+    /** One request to the paired TV (looked up again once if the old address fails). */
+    private suspend fun <T> call(build: (FoundTv) -> Request, read: (okhttp3.Response) -> T?): T? = withContext(Dispatchers.IO) {
+        val code = pairedCode ?: return@withContext null
+        for (fresh in listOf(false, true)) {
+            val tv = pairedTv(fresh) ?: continue
+            val result = runCatching {
+                client.newCall(build(tv).newBuilder().header("X-Sync-Code", code).build()).execute().use { resp ->
+                    if (resp.isSuccessful) read(resp) else null
+                }
+            }.getOrNull()
+            if (result != null) return@withContext result
+        }
+        null
+    }
+
+    /** Opens this episode in the TV app at [startSeconds]. Returns whether the TV took it. */
+    suspend fun playOnTv(seriesId: String, videoId: String, startSeconds: Int, durationSeconds: Int): Boolean =
+        call({ tv ->
+            Request.Builder().url("http://${tv.host}:${tv.port}/play").post(
+                syncJson.encodeToString(PlayRequest.serializer(), PlayRequest(seriesId, videoId, startSeconds, durationSeconds))
+                    .toRequestBody("application/json; charset=utf-8".toMediaType()),
+            ).build()
+        }) { true } ?: false
+
+    /** A remote button (TvRemote.TOGGLE, ...). */
+    suspend fun remote(command: String): Boolean =
+        call({ tv ->
+            Request.Builder().url("http://${tv.host}:${tv.port}/remote")
+                .post("\"$command\"".toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+        }) { true } ?: false
+
+    /** What the TV is playing (null: nothing, or the TV can't be reached). */
+    suspend fun status(): RemoteStatus? =
+        call({ tv -> Request.Builder().url("http://${tv.host}:${tv.port}/status").build() }) { resp ->
+            resp.body?.string()?.takeIf { it != "null" }?.let {
+                runCatching { syncJson.decodeFromString(RemoteStatus.serializer(), it) }.getOrNull()
+            }
+        }
+
     /** Syncs with the paired TV if it can be found; returns whether it worked. */
     suspend fun sync(): Boolean = withContext(Dispatchers.IO) {
-        val id = pairedTvId ?: return@withContext false
+        pairedTvId ?: return@withContext false
         val code = pairedCode ?: return@withContext false
-        val tv = discover(3_000).firstOrNull { it.id == id } ?: return@withContext false
+        val tv = pairedTv(fresh = true) ?: return@withContext false
         runCatching {
             val body = syncJson.encodeToString(UserData.serializer(), userData.data.value)
                 .toRequestBody("application/json; charset=utf-8".toMediaType())

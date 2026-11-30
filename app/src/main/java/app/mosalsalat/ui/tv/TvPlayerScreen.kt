@@ -1,5 +1,14 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.plural
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.derivedStateOf
+import app.mosalsalat.ui.components.LoadEpisodes
+import app.mosalsalat.data.RemoteStatus
+import app.mosalsalat.data.TvRemote
+import app.mosalsalat.data.Settings
+import androidx.compose.material.icons.filled.ClosedCaption
+import app.mosalsalat.data.KidsMeter
 import app.mosalsalat.data.WatchNext
 import android.text.format.DateFormat
 import android.view.ViewGroup
@@ -106,7 +115,8 @@ fun TvPlayerScreen(nav: TvNav, seriesId: String, videoId: String) {
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val series = state.index?.byId?.get(seriesId)
     val context = LocalContext.current
-    if (series == null || series.allEpisodes.isEmpty()) {
+    LoadEpisodes(listOf(seriesId))
+    if (series == null || !series.hasEpisodes || series.allEpisodes.isEmpty()) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     } else if (container.settings.tvUseYouTubeApp) {
         // Hand the episode to the YouTube app (native playback) and come back here afterwards.
@@ -133,7 +143,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     var currentVid by remember { mutableStateOf(initialVideoId) }
     val ref = series.find(currentVid) ?: series.allEpisodes.first()
     val all = series.allEpisodes
-    val pos = all.indexOfFirst { it.episode.v == ref.episode.v }
+    val pos = series.indexOf(ref.episode.v)
     val next = all.getOrNull(pos + 1)
     val prev = all.getOrNull(pos - 1)
 
@@ -151,6 +161,10 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     var sleepAtMs by remember { mutableStateOf<Long?>(null) }
     var autoplayStreak by remember { mutableIntStateOf(0) }
     var stillWatching by remember { mutableStateOf(false) }
+    // Kids profile: daily viewing limit (pauses and asks for the parent PIN when used up).
+    val kids = LocalKids.current
+    val kidsMeter = remember(kids) { if (kids) KidsMeter(container.kidsTime) else null }
+    var timeUp by remember { mutableStateOf(kids && container.kidsTime.isUsedUp()) }
     var introEnd by remember(series.id) { mutableIntStateOf(container.settings.introSeconds(series.id)) }
     val tracker = host.tracker
     val rootFocus = remember { FocusRequester() }
@@ -189,6 +203,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                     PlayerConstants.PlayerState.PLAYING -> {
                         error = null; countdown = null; setPlaying(true)
                         youTubePlayer.setPlaybackRate(rateFor(currentSpeed))
+                        if (kidsMeter != null && container.kidsTime.isUsedUp()) { youTubePlayer.pause(); timeUp = true }
                     }
                     PlayerConstants.PlayerState.PAUSED -> { setPlaying(false); saveProgress(tracker.currentSecond) }
                     PlayerConstants.PlayerState.ENDED -> { setPlaying(false); onEnded() }
@@ -198,6 +213,11 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
 
             override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
                 setSecond(second.toInt())
+                if (kidsMeter?.tick(second.toInt()) == true) {
+                    kidsMeter.flush()
+                    youTubePlayer.pause()
+                    timeUp = true
+                }
                 if (abs(second - lastSaved) >= SAVE_EVERY_SECONDS) {
                     lastSaved = second
                     saveProgress(second)
@@ -206,12 +226,17 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
 
             override fun onVideoDuration(youTubePlayer: YouTubePlayer, duration: Float) = setDuration(duration.toInt())
 
+            // "e": "error" is this screen\'s own state
+
+            @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
+
             override fun onError(youTubePlayer: YouTubePlayer, e: PlayerConstants.PlayerError) {
                 error = e
                 overlay = true
             }
         }
         onDispose {
+            kidsMeter?.flush()
             saveProgress(tracker.currentSecond)
             host.listener = null
             host.player?.pause()
@@ -283,8 +308,12 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         error == PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER ||
         error == PlayerConstants.PlayerError.VIDEO_NOT_FOUND ||
         error == PlayerConstants.PlayerError.REQUEST_MISSING_HTTP_REFERER
-    val showSkipIntro = !blocked && introEnd > 5 && second in 2 until introEnd - 2
-    val showNextCard = !blocked && next != null && (countdown != null || (duration > 60 && duration - second in 1..40))
+    // The position changes every second; these only redraw the screen when their answer changes.
+    val showSkipIntro by remember(series.id, blocked) { derivedStateOf { !blocked && introEnd > 5 && second in 2 until introEnd - 2 } }
+    val showNextCard by remember(series.id, blocked, next) {
+        derivedStateOf { !blocked && next != null && (countdown != null || (duration > 60 && duration - second in 1..40)) }
+    }
+    val started by remember { derivedStateOf { second > 0 } }
 
     fun openInYouTube() {
         player?.pause()
@@ -303,6 +332,30 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     }
     fun playNext() { next?.let { countdown = null; currentVid = it.episode.v } }
 
+    // The phone remote: act on its buttons, and tell it what is playing.
+    val episodeText = episodeLabel(series, ref.season.n, ref.episode.n)
+    val handleRemote by rememberUpdatedState { cmd: String ->
+            when (cmd) {
+                TvRemote.TOGGLE -> togglePlay()
+                TvRemote.BACK -> seek(-10)
+                TvRemote.FORWARD -> seek(10)
+                TvRemote.NEXT -> playNext()
+                TvRemote.PREVIOUS -> prev?.let { currentVid = it.episode.v }
+                TvRemote.SUBTITLES -> {
+                    val order = listOf(Settings.SUBS_OFF, "ar", "en")
+                    saveProgress(tracker.currentSecond)
+                    container.settings.subtitles = order[(order.indexOf(container.settings.subtitles) + 1).mod(order.size)]
+                }
+                TvRemote.STOP -> nav.back()
+            }
+    }
+    LaunchedEffect(Unit) { TvRemote.commands.collect { handleRemote(it) } }
+    LaunchedEffect(episodeText) {
+        snapshotFlow { RemoteStatus(series.title, episodeText, second, duration, playing, container.settings.subtitles) }
+            .collect { TvRemote.report(it) }
+    }
+    DisposableEffect(Unit) { onDispose { TvRemote.report(null) } }
+
     BackHandler(enabled = overlay && playing && !stillWatching) { overlay = false }
 
     Box(
@@ -312,7 +365,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                 lastInput = System.currentTimeMillis()
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 autoplayStreak = 0
-                if (stillWatching) return@onPreviewKeyEvent false
+                if (stillWatching || timeUp) return@onPreviewKeyEvent false
                 when (e.key) {
                     Key.MediaPlayPause -> { togglePlay(); overlay = true; return@onPreviewKeyEvent true }
                     Key.MediaPlay -> { player?.play(); return@onPreviewKeyEvent true }
@@ -383,18 +436,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                     Clock()
                 }
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 24.dp)) {
-                    if (duration > 0) {
-                        Row(Modifier.padding(horizontal = TvPadH), verticalAlignment = Alignment.CenterVertically) {
-                            Text(clock(second), color = Color.White, style = MaterialTheme.typography.labelLarge)
-                            LinearProgressIndicator(
-                                progress = { (second.toFloat() / duration).coerceIn(0f, 1f) },
-                                modifier = Modifier.weight(1f).padding(horizontal = 14.dp).height(5.dp),
-                                trackColor = Color(0x55FFFFFF),
-                            )
-                            Text("-" + clock((duration - second).coerceAtLeast(0)), color = Color.White,
-                                style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
+                    if (duration > 0) TimeBar({ second }, duration)
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = TvPadH, vertical = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -436,11 +478,29 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                                 )
                             }
                             item {
+                                // Subtitles: Off -> Arabic -> English. YouTube's player takes this when it
+                                // starts, so the player restarts and the episode resumes at the same second.
+                                var subs by remember { mutableStateOf(container.settings.subtitles) }
+                                TvButton(
+                                    stringResource(R.string.settings_subtitles) + ": " + stringResource(
+                                        when (subs) { "ar" -> R.string.lang_ar; "en" -> R.string.lang_en; else -> R.string.subs_off },
+                                    ),
+                                    Icons.Filled.ClosedCaption,
+                                    primary = subs != Settings.SUBS_OFF,
+                                    onClick = {
+                                        val order = listOf(Settings.SUBS_OFF, "ar", "en")
+                                        subs = order[(order.indexOf(subs) + 1).mod(order.size)]
+                                        saveProgress(tracker.currentSecond)
+                                        container.settings.subtitles = subs
+                                    },
+                                )
+                            }
+                            item {
                                 TvButton(
                                     when (sleep) {
                                         null -> stringResource(R.string.sleep_timer)
                                         0 -> stringResource(R.string.sleep_end_of_episode)
-                                        else -> stringResource(R.string.sleep_minutes, sleep!!)
+                                        else -> plural(R.plurals.sleep_minutes, sleep!!, sleep!!)
                                     },
                                     Icons.Filled.Bedtime,
                                     primary = sleep != null,
@@ -497,13 +557,16 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                 }
             }
         }
-        if (!overlay && !blocked && !playing && player != null && second > 0 && !stillWatching && countdown == null) {
+        if (!overlay && !blocked && !playing && player != null && started && !stillWatching && countdown == null) {
             Icon(Icons.Filled.Pause, null, tint = Color.White,
                 modifier = Modifier.align(Alignment.Center).size(96.dp)
                     .background(Color(0x66000000), RoundedCornerShape(48.dp)).padding(16.dp))
         }
 
         // "Are you still watching?"
+        if (timeUp) {
+            app.mosalsalat.ui.player.KidsTimeUp(onExtended = { timeUp = false; player?.play() }, tv = true)
+        }
         if (stillWatching) {
             Box(Modifier.fillMaxSize().background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -574,4 +637,20 @@ private fun clock(seconds: Int): String {
     val m = (seconds % 3600) / 60
     val s = seconds % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}
+
+/** Position and progress bar: the only part redrawn every second while the controls show. */
+@Composable
+private fun TimeBar(second: () -> Int, duration: Int) {
+    val now = second()
+    Row(Modifier.padding(horizontal = TvPadH), verticalAlignment = Alignment.CenterVertically) {
+        Text(clock(now), color = Color.White, style = MaterialTheme.typography.labelLarge)
+        LinearProgressIndicator(
+            progress = { (second().toFloat() / duration).coerceIn(0f, 1f) },
+            modifier = Modifier.weight(1f).padding(horizontal = 14.dp).height(5.dp),
+            trackColor = Color(0x55FFFFFF),
+        )
+        Text("-" + clock((duration - now).coerceAtLeast(0)), color = Color.White,
+            style = MaterialTheme.typography.labelLarge)
+    }
 }

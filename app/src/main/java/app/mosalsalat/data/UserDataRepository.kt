@@ -59,6 +59,9 @@ data class ResumePoint(val ref: EpisodeRef, val startSeconds: Int, val isContinu
 /** Watch progress, My List and history, stored as a small JSON file. */
 const val MAIN_PROFILE = "main"
 
+/** Episodes whose playback position is kept (older positions are dropped; watched marks stay). */
+private const val MAX_PROGRESS = 3_000
+
 class UserDataRepository(context: Context, private val scope: CoroutineScope) {
     private val dir = context.filesDir
     private val lock = Any()
@@ -169,8 +172,14 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
 
     fun saveProgress(seriesId: String, videoId: String, positionSec: Int, durationSec: Int) = update { d ->
         val finished = durationSec > 0 && (positionSec >= durationSec * 0.9 || durationSec - positionSec < 45)
+        var progress = d.progress + (videoId to EpisodeProgress(positionSec, durationSec, System.currentTimeMillis()))
+        // Keeps the save small: positions of the latest episodes only (watched marks are kept separately).
+        if (progress.size > MAX_PROGRESS) {
+            progress = progress.entries.sortedByDescending { it.value.at }.take(MAX_PROGRESS * 5 / 6)
+                .associate { it.key to it.value }
+        }
         d.copy(
-            progress = d.progress + (videoId to EpisodeProgress(positionSec, durationSec, System.currentTimeMillis())),
+            progress = progress,
             lastWatched = d.lastWatched + (seriesId to LastWatched(videoId, System.currentTimeMillis())),
             watched = if (finished) d.watched + videoId else d.watched,
         )

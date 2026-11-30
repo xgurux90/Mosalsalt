@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.components.LoadEpisodes
 import app.mosalsalat.ui.components.FirstLoad
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
@@ -110,7 +111,7 @@ private data class TvRow(val key: String, val title: String, val items: List<Ser
  * first episode from sharpest to the one that always exists.
  */
 fun backdropsOf(s: Series): List<String> {
-    val v = s.allEpisodes.firstOrNull()?.episode?.v
+    val v = s.firstVideoId
     val frames = if (v == null) emptyList() else listOf("maxresdefault", "sddefault", "hqdefault").map { YouTubeLinks.thumbnail(v, it) }
     // TMDB backdrops come as 780 px wide; full-screen on a TV the 1280 px size looks sharper.
     val tmdb = listOfNotNull(s.backdrop?.replace("/w780/", "/w1280/"), s.backdrop).distinct()
@@ -215,7 +216,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (state.refreshing) FirstLoad(state.progress)
             else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                EmptyIllustration(if (state.error != null) EmptyArt.OFFLINE else EmptyArt.SPARKLE, 180.dp)
+                EmptyIllustration(if (state.error != null) EmptyArt.OFFLINE else EmptyArt.SPARKLE, size = 180.dp)
                 Text(state.error?.let { stringResource(R.string.catalog_error, it) } ?: stringResource(R.string.tv_link_hint),
                     style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(32.dp).tvFocusTrap())
             }
@@ -229,6 +230,8 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
         Discover.featured(pool.filter { it.backdrop != null }.ifEmpty { pool }, System.currentTimeMillis() / 1000, 7)
     }
     val rows = tvRows(index, user, kind, kids)
+    // Continue watching needs those series' episodes (the series list has none).
+    LoadEpisodes(user.lastWatched.entries.sortedByDescending { it.value.at }.take(30).map { it.key })
     val continueItems = remember(index, user.lastWatched, user.watched, kind, kids) {
         user.continueWatching(index).filter { (kind == null || it.series.kind == kind) && (!kids || it.series.isForKids()) }
     }
@@ -295,7 +298,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
                                                     }
                                                 },
                                                 onLongClick = { chrome.quickMenu = item.series },
-                                                focusModifier = memory.modifierFor("continue", item.series.id, i),
+                                                modifier = memory.modifierFor("continue", item.series.id, i),
                                             )
                                         }
                                     }
@@ -438,7 +441,8 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
     }
     val genreTitles = genreKeys.associateWith { genreLabel(it) }
     val ramadanTitle = stringResource(R.string.ramadan_badge, 0).substringBefore("0").trim()
-    return remember(index, kind, kids, user.myList, user.ratings) {
+    val homeCountries = Labels.favouriteCountries
+    return remember(index, kind, kids, user.myList, user.ratings, homeCountries) {
         val disliked = user.disliked
         val now = System.currentTimeMillis() / 1000
         val ok: (Series) -> Boolean = { (kind == null || it.kind == kind) && (!kids || it.isForKids()) && it.id !in disliked }
@@ -466,7 +470,7 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
                 }
             }
             if (kind != Series.KIND_CARTOON && !kids) {
-                Labels.favouriteCountries.forEach { c ->
+                homeCountries.forEach { c ->
                     add(TvRow("country-$c", countryTitles.getValue(c),
                         poster(index.sort(index.browse(Filter(countries = setOf(c), kind = kind)), SortOrder.RECENT))))
                 }

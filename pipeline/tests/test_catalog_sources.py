@@ -385,3 +385,42 @@ def test_elcinema_parsing_and_matching():
     assert refresh_elcinema(state, wanted, today, client=Fake()) == 1
     assert state["sources"]["elcinema"]["k"]["data"]["id"] == 1400743
     assert refresh_elcinema(state, wanted, today, client=Fake()) == 0   # cached
+
+
+def test_elcinema_episode_counts_pick_the_right_version():
+    from mosalsalat.elcinema import _episode_gap
+    assert _episode_gap(30, 30) == 0 and _episode_gap(28, 30) == 2
+    assert _episode_gap(30, 15) == 500 > _episode_gap(None, 15) == 100   # a different-length remake ranks last
+
+
+def test_programmes_keep_their_newest_episodes_series_keep_all():
+    from mosalsalat.build import trim_programme
+    show = {"kind": "show", "seasons": [{"n": 1, "episodes": [{"v": f"v{i}", "p": i} for i in range(10)]}]}
+    trim_programme(show, keep=3)
+    assert [e["v"] for e in show["seasons"][0]["episodes"]] == ["v7", "v8", "v9"] and show["older"] == 7
+    series = {"kind": "series", "seasons": [{"n": 1, "episodes": [{"v": f"v{i}", "p": i} for i in range(10)]}]}
+    trim_programme(series, keep=3)
+    assert len(series["seasons"][0]["episodes"]) == 10 and "older" not in series
+
+
+def test_split_catalog(tmp_path):
+    import cbor2
+    import gzip as gz
+    from mosalsalat.build import episode_shard, write_split_catalog
+    catalog = {"generatedAt": "T1", "channels": [], "people": {}, "series": [
+        {"id": "s8b038f5795", "title": "a", "seasons": [{"n": 1, "playlistId": "PL1", "episodes": [{"v": "x", "n": 1}]}]},
+        {"id": "s8b11111111", "title": "b", "seasons": [{"n": 1, "episodes": [{"v": "y", "n": 1}, {"v": "z", "n": 2}]}]},
+    ]}
+    write_split_catalog(tmp_path, catalog)
+    index = cbor2.loads(gz.open(tmp_path / "catalog-index.cbor.gz").read())
+    assert index["series"][0]["seasons"] == [{"n": 1, "playlistId": "PL1", "c": 1}]
+    assert index["series"][1]["seasons"][0]["c"] == 2 and index["generatedAt"] == "T1"
+    shard = cbor2.loads(gz.open(tmp_path / "episodes" / f"{episode_shard('s8b038f5795')}.cbor.gz").read())
+    assert shard["base"] == "T1" and set(shard["series"]) == {"s8b038f5795", "s8b11111111"}
+    assert shard["series"]["s8b11111111"][0]["episodes"][1]["v"] == "z"
+
+
+def test_cbor_ready():
+    from mosalsalat.build import cbor_ready
+    assert cbor_ready({"rating": 7, "titleEn": None, "seasons": [{"playlistId": None, "n": 1}]}) == \
+        {"rating": 7.0, "seasons": [{"n": 1}]}

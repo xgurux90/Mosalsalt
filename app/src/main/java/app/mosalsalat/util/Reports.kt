@@ -1,8 +1,8 @@
 package app.mosalsalat.util
 
+import androidx.core.net.toUri
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import app.mosalsalat.BuildConfig
 import java.io.File
@@ -60,7 +60,7 @@ object Reports {
     fun openIssue(context: Context, title: String, body: String) {
         runCatching {
             context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(issueUrl(title, body))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                Intent(Intent.ACTION_VIEW, (issueUrl(title, body)).toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }
     }
@@ -94,7 +94,7 @@ fun problemReport(series: app.mosalsalat.core.Series, reason: String): Pair<Stri
         appendLine("**Series:** ${series.title} (`${series.id}`)")
         appendLine("**Channel:** https://www.youtube.com/channel/${series.channelId}")
         series.seasons.forEach { s ->
-            s.playlistId?.let { appendLine("**Season ${s.n}:** https://www.youtube.com/playlist?list=$it (${s.episodes.size} episodes)") }
+            s.playlistId?.let { appendLine("**Season ${s.n}:** https://www.youtube.com/playlist?list=$it (${s.size} episodes)") }
         }
         appendLine()
         appendLine("Details: ")

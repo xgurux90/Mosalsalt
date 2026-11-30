@@ -1,5 +1,9 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.plural
+import app.mosalsalat.ui.components.LoadEpisodes
+import androidx.compose.material.icons.filled.SystemUpdate
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Mic
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -207,7 +211,7 @@ fun TvSearchScreen(nav: TvNav) {
                     }
                 }
                 series.isEmpty() && people.isEmpty() -> {
-                    EmptyIllustration(EmptyArt.SEARCH, 140.dp, Modifier.padding(start = TvPadH, top = 8.dp))
+                    EmptyIllustration(EmptyArt.SEARCH, Modifier.padding(start = TvPadH, top = 8.dp), size = 140.dp)
                     SubTitle(stringResource(R.string.search_no_results))
                     didYouMean?.let { s -> ChipRow(listOf(stringResource(R.string.did_you_mean, s))) { type(s) } }
                 }
@@ -268,6 +272,7 @@ fun TvMyListScreen(nav: TvNav) {
     val user by container.userData.data.collectAsStateWithLifecycle()
     val index = state.index ?: return
     val memory = nav.memoryFor(TvDest.MyList)
+    LoadEpisodes(user.lastWatched.keys + user.myList.keys)   // history and list need their episodes
     val mine = remember(index, user.myList, kids) {
         user.myList.entries.sortedByDescending { it.value }.mapNotNull { index.byId[it.key] }.filter { !kids || it.isForKids() }
     }
@@ -281,7 +286,7 @@ fun TvMyListScreen(nav: TvNav) {
         ScreenTitle(stringResource(R.string.nav_mylist))
         if (mine.isEmpty() && history.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(TvPadH), horizontalAlignment = Alignment.CenterHorizontally) {
-                EmptyIllustration(EmptyArt.LIST, 170.dp)
+                EmptyIllustration(EmptyArt.LIST, size = 170.dp)
                 Text(stringResource(R.string.mylist_empty), style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(top = 12.dp).tvFocusTrap())
             }
@@ -303,7 +308,7 @@ fun TvMyListScreen(nav: TvNav) {
                             onFocus = { if (it) memory.onFocused("continue", item.series.id, i) },
                             onLongClick = { chrome.quickMenu = item.series },
                             width = 240.dp,
-                            focusModifier = memory.modifierFor("continue", item.series.id, i)
+                            modifier = memory.modifierFor("continue", item.series.id, i)
                                 .then(if (i == 0) Modifier.focusRequester(first) else Modifier),
                         )
                     }
@@ -359,6 +364,34 @@ fun TvSettingsScreen(nav: TvNav) {
                 TvButton(stringResource(R.string.lang_en), if (lang == "en") Icons.Filled.Check else null, primary = lang == "en",
                     onClick = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en")) })
             }
+            if (!kids) {
+                Section(stringResource(R.string.settings_home_countries))
+                var homeCountries by remember { mutableStateOf(settings.homeCountries) }
+                androidx.compose.foundation.lazy.LazyRow(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = TvPadH, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(app.mosalsalat.ui.Labels.allCountries.size) { i ->
+                        val code = app.mosalsalat.ui.Labels.allCountries[i]
+                        TvButton("${app.mosalsalat.ui.components.flagOf(code)} ${app.mosalsalat.ui.countryLabel(code)}",
+                            if (code in homeCountries) Icons.Filled.Check else null, primary = code in homeCountries,
+                            onClick = {
+                                homeCountries = if (code in homeCountries) homeCountries - code
+                                else app.mosalsalat.ui.Labels.allCountries.filter { it in homeCountries || it == code }
+                                settings.homeCountries = homeCountries
+                            })
+                    }
+                }
+            }
+            Section(stringResource(R.string.settings_text_size))
+            val textScale by settings.textScale.collectAsStateWithLifecycle()
+            Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Settings.TEXT_SCALES.forEachIndexed { i, sc ->
+                    TvButton(stringResource(app.mosalsalat.ui.settings.TEXT_SIZE_LABELS[i]),
+                        if (textScale == sc) Icons.Filled.Check else null, primary = textScale == sc,
+                        onClick = { settings.setTextScale(sc) })
+                }
+            }
             Section(stringResource(R.string.settings_playback))
             Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 TvButton(stringResource(R.string.settings_autoplay), if (autoplay) Icons.Filled.Check else Icons.Filled.Close,
@@ -405,7 +438,7 @@ fun TvSettingsScreen(nav: TvNav) {
                 val count = state.index?.catalog?.series?.size ?: 0
                 val updated = if (state.lastUpdated > 0) DateUtils.getRelativeTimeSpanString(state.lastUpdated).toString()
                 else stringResource(R.string.catalog_never)
-                Text(stringResource(R.string.catalog_info, count, updated), modifier = Modifier.padding(horizontal = TvPadH))
+                Text(plural(R.plurals.catalog_info, count, count, updated), modifier = Modifier.padding(horizontal = TvPadH))
                 state.error?.let {
                     Text(stringResource(R.string.catalog_error, it), color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(horizontal = TvPadH))
@@ -438,6 +471,15 @@ fun TvSettingsScreen(nav: TvNav) {
                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), modifier = Modifier.padding(horizontal = TvPadH),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            var updateStatus by remember { mutableStateOf<String?>(null) }
+            val upToDate = stringResource(R.string.update_none)
+            Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                TvButton(stringResource(R.string.update_check), Icons.Filled.SystemUpdate, onClick = {
+                    scope.launch { updateStatus = if (container.updater.check(force = true) == null) upToDate else null }
+                })
+                updateStatus?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
+            }
             app.mosalsalat.ui.about.TmdbAttribution(Modifier.padding(horizontal = TvPadH).width(640.dp))
             Row(Modifier.padding(horizontal = TvPadH)) {
                 TvButton(stringResource(R.string.licenses_title), null, onClick = { nav.go(TvDest.Licenses) })

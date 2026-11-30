@@ -1,10 +1,10 @@
 package app.mosalsalat.widget
 
+import androidx.core.net.toUri
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
-import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -110,7 +110,7 @@ class ContinueWidget : GlanceAppWidget() {
     @Composable
     private fun Card(context: Context, item: ContinueItem, picture: Bitmap?, modifier: GlanceModifier) {
         val intent = Intent(context, MainActivity::class.java)
-            .setData(Uri.parse("mosalsalat://play/${item.series.id}/${item.ref.episode.v}"))
+            .setData(("mosalsalat://play/${item.series.id}/${item.ref.episode.v}").toUri())
             .putExtra(MainActivity.EXTRA_PLAY_SERIES, item.series.id)
             .putExtra(MainActivity.EXTRA_PLAY_VIDEO, item.ref.episode.v)
         Column(modifier.clickable(actionStartActivity(intent))) {

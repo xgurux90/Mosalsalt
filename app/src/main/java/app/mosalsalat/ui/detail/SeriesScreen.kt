@@ -2,6 +2,8 @@
 
 package app.mosalsalat.ui.detail
 
+import app.mosalsalat.ui.plural
+import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.MyLocation
 import kotlinx.coroutines.launch
@@ -131,6 +133,7 @@ fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
     val user by container.userData.data.collectAsStateWithLifecycle()
     val index = state.index
     val series = index?.byId?.get(seriesId)
+    LoadEpisodes(listOf(seriesId))   // the series list has no episodes; they arrive in a moment
 
     Scaffold(
         topBar = {
@@ -181,11 +184,25 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
         series.allEpisodes.firstOrNull { it.episode.v !in user.watched }
     }
 
+    val sentToTv = stringResource(R.string.play_on_tv_sent)
     fun watchOnTv(episodeIndex: Int, episode: Episode) {
         val open = {
             YouTubeLinks.open(context, episode.v, season?.playlistId, episodeIndex, user.startSecondsFor(episode.v))
         }
-        if (container.settings.showTvHint) tvHintFor = open else open()
+        val youtube = { if (container.settings.showTvHint) tvHintFor = open else open() }
+        // Paired with the TV app: play it there (at the same second), with the phone as remote.
+        if (container.syncClient.pairedTvName != null) {
+            scope.launch {
+                if (container.syncClient.playOnTv(series.id, episode.v, user.startSecondsFor(episode.v), episode.d)) {
+                    android.widget.Toast.makeText(context, sentToTv, android.widget.Toast.LENGTH_SHORT).show()
+                    nav.remote()
+                } else {
+                    youtube()
+                }
+            }
+        } else {
+            youtube()
+        }
     }
 
     tvHintFor?.let { action ->
@@ -357,7 +374,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            stringResource(R.string.episodes_count, season?.episodes?.size ?: 0),
+                            plural(R.plurals.episodes_count, season?.size ?: 0, season?.size ?: 0),
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.weight(1f),
                         )
@@ -562,6 +579,13 @@ private fun EpisodeRow(
             if (date != null) {
                 Text(stringResource(R.string.episode_n, episode.n), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            episode.title?.let {
+                Text(it, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            episode.summary?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (!watched && fraction > 0f && episode.d > 0) {
                 val left = ((1f - fraction) * episode.d / 60).toInt().coerceAtLeast(1)

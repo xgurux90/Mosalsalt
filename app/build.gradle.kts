@@ -14,12 +14,13 @@ val repoSlug = env("GITHUB_REPOSITORY") ?: "xgurux90/Mosalsalt"
 
 android {
     namespace = "app.mosalsalat"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.mosalsalat"
         minSdk = 21
-        targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        targetSdk = 36
         versionCode = runNumber
         versionName = "1.0.$runNumber"
         buildConfigField("String", "CATALOG_URL",
@@ -63,6 +64,10 @@ android {
         abortOnError = false
         // This lifecycle detector crashes with this lint version and stops the whole run.
         disable += "NullSafeMutableLiveData"
+        // The TV banner exists only at xhdpi, the density Android TV uses.
+        disable += "IconMissingDensityFolder"
+        // targetSdk 36 is the newest this Android Gradle Plugin (8.13) supports; Lint knows newer ones.
+        disable += "OldTargetApi"
         textReport = true
         textOutput = file("build/reports/lint-results-release.txt")
     }
@@ -113,4 +118,13 @@ dependencies {
     implementation(libs.androidx.profileinstaller)
 
     testImplementation(libs.junit)
+
+    // Smoke tests on an emulator (CI "UI tests" workflow): the app starts and the main
+    // screens open on a phone and on Android TV without crashing.
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.uiautomator)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

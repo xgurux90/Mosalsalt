@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Counted words in English. -->
+<resources>
+    <plurals name="series_count">
+        <item quantity="one">%1$d series</item>
+        <item quantity="other">%1$d series</item>
+    </plurals>
+    <plurals name="episodes_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <plurals name="new_episodes_badge">
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
+    <plurals name="catalog_info">
+        <item quantity="one">%1$d series • updated %2$s</item>
+        <item quantity="other">%1$d series • updated %2$s</item>
+    </plurals>
+    <plurals name="notif_body_one">
+        <item quantity="one">%1$s: %2$d new episode</item>
+        <item quantity="other">%1$s: %2$d new episodes</item>
+    </plurals>
+    <plurals name="notif_body_many">
+        <item quantity="one">%1$d series in your list has new episodes</item>
+        <item quantity="other">%1$d series in your list have new episodes</item>
+    </plurals>
+    <plurals name="sleep_minutes">
+        <item quantity="one">In %1$d minute</item>
+        <item quantity="other">In %1$d minutes</item>
+    </plurals>
+    <plurals name="kids_time_more">
+        <item quantity="one">Add %1$d minute</item>
+        <item quantity="other">Add %1$d minutes</item>
+    </plurals>
+    <plurals name="hours_together">
+        <item quantity="one">%1$d hour watched together</item>
+        <item quantity="other">%1$d hours watched together</item>
+    </plurals>
+</resources>

@@ -2,10 +2,16 @@
 
 package app.mosalsalat.ui
 
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import app.mosalsalat.ui.settings.RemoteScreen
+import app.mosalsalat.ui.components.UpdateDialog
 import app.mosalsalat.ui.components.CrashReportDialog
 import app.mosalsalat.ui.player.LocalPhonePlayerHost
 import app.mosalsalat.ui.player.PhonePlayerHost
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,6 +83,7 @@ object Routes {
     const val STATS = "stats"
     const val DEDICATION = "dedication"
     const val LICENSES = "licenses"
+    const val REMOTE = "remote"
     const val SERIES = "series/{id}?k={k}"
     const val PERSON = "person/{name}"
     const val PLAYER = "player/{sid}/{vid}"
@@ -117,6 +124,7 @@ class Nav(private val controller: NavHostController) {
     fun stats() = controller.navigate(Routes.STATS)
     fun dedication() = controller.navigate(Routes.DEDICATION)
     fun licenses() = controller.navigate(Routes.LICENSES)
+    fun remote() = controller.navigate(Routes.REMOTE)
     fun back() { controller.popBackStack() }
     fun tab(route: String) = controller.navigate(route) {
         popUpTo(controller.graph.findStartDestination().id) { saveState = true }
@@ -168,7 +176,15 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
     val playerConfig by container.settings.playerConfig.collectAsStateWithLifecycle()
     var playerHost by remember { mutableStateOf<PhonePlayerHost?>(null) }
     LaunchedEffect(playerConfig) {
-        if (playerHost == null) delay(1_500)
+        if (playerHost == null) {
+            // Starting the player's web view takes a moment of the main thread: not while the
+            // home screen is being scrolled, but when a series or player opens, or the app is idle.
+            withTimeoutOrNull(6_000) {
+                snapshotFlow { backStack?.destination?.route.orEmpty() }
+                    .first { it.startsWith("series") || it.startsWith("player") }
+            }
+            awaitMainThreadIdle()
+        }
         playerHost = PhonePlayerHost(context, container.settings)
     }
     DisposableEffect(lifecycleOwner, playerHost) {
@@ -184,9 +200,14 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
 
     // After a crash: offer to send the report.
     CrashReportDialog()
+    // A new version on GitHub Releases: offer to install it.
+    UpdateDialog()
 
+    // Navigating before the screens are set up crashes ("navigation graph has not been set"),
+    // so deep links and the first-start dedication wait for the first screen to exist.
     // The dedication opens by itself the first time.
     LaunchedEffect(Unit) {
+        controller.currentBackStackEntryFlow.first()
         if (!container.settings.dedicationShown && openPlay == null && openSeriesId == null) {
             container.settings.dedicationShown = true
             nav.dedication()
@@ -194,6 +215,8 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
     }
 
     LaunchedEffect(openSeriesId, openMyList, openPlay) {
+        if (openSeriesId == null && !openMyList && openPlay == null) return@LaunchedEffect
+        controller.currentBackStackEntryFlow.first()
         when {
             openPlay != null -> { nav.play(openPlay.first, openPlay.second); onDeepLinkHandled() }
             openSeriesId != null -> { nav.openSeries(openSeriesId); onDeepLinkHandled() }
@@ -251,6 +274,7 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
                     screen(Routes.STATS) { StatsScreen(nav) }
                     screen(Routes.DEDICATION) { DedicationScreen(onBack = nav::back) }
                     screen(Routes.LICENSES) { LicensesScreen(onBack = nav::back) }
+                    screen(Routes.REMOTE) { RemoteScreen(onBack = nav::back) }
                     screen(
                         Routes.SERIES,
                         arguments = listOf(
@@ -276,5 +300,13 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
             }
         }
     }
+    }
+}
+
+/** Suspends until the main thread has nothing else to do (no input, drawing or messages pending). */
+private suspend fun awaitMainThreadIdle() = suspendCancellableCoroutine { cont ->
+    android.os.Looper.myQueue().addIdleHandler {
+        if (cont.isActive) cont.resume(Unit)
+        false
     }
 }

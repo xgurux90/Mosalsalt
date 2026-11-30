@@ -26,12 +26,13 @@ import sys
 import time
 from pathlib import Path
 
+import cbor2
 import yaml
 
 from .arabic import has_arabic, normalize
 from .classify import clean_description, country_hints, detect_ramadan, detect_status, merge_genres
 from .discovery import Discovery
-from .elcinema import refresh_elcinema
+from .elcinema import DATA_VERSION as ELCINEMA_DATA_VERSION, refresh_elcinema, refresh_elcinema_extras
 from .feeds import Feeds
 from .sources import (TmdbIndex, match_key, refresh_arwiki_summaries, refresh_tmdb_index, refresh_wikidata,
                       wikidata_details, wikidata_playlists, wikidata_titles)
@@ -80,7 +81,9 @@ FULL_BUDGET = 6_800           # the daily full run; the rest is for the quick ru
 QUICK_BUDGET = 600            # a quick run: new episodes of channels with fresh uploads only
 QUICK_DETAILS = 10_000        # video lookups in a quick run (newest first, ~200 units)
 ELCINEMA_PER_RUN = 400          # series looked up on elCinema per day (about 3 pages each, 1 s apart)
-ELCINEMA_MINUTES = 14
+ELCINEMA_MINUTES = 12
+ELCINEMA_EXTRAS_PER_RUN = 500   # episode lists and actor photos (one page each)
+ELCINEMA_EXTRAS_MINUTES = 9
 ARWIKI_PER_RUN = 300           # Arabic Wikipedia summaries fetched per day (free, polite)
 RECENT_VIEWS_DAYS = 60        # series with an episode in this many days get daily view counts
 VIEWS_PER_RUN = 30_000        # at most ~600 units a day for those counts
@@ -736,6 +739,14 @@ def airing_schedule(episodes: list[dict], status: str, today: dt.date) -> dict |
     return {"days": week, "h": int(hour), "m": int((hour % 1) * 60) // 5 * 5}
 
 
+def _episode_text(entry: list | None) -> dict:
+    """Episode title ("t") and summary ("s") from elCinema, when known."""
+    if not entry:
+        return {}
+    title, summary = (entry + ["", ""])[:2]
+    return {**({"t": title} if title else {}), **({"s": summary} if summary else {})}
+
+
 def catalog_delta(base: dict, current: dict) -> dict:
     """What changed from the full catalog [base] to [current]: changed / new series in
     full, ids of removed ones, plus the (small) channel list and new people. The app
@@ -752,6 +763,73 @@ def catalog_delta(base: dict, current: dict) -> dict:
         "series": [s for s in current.get("series", []) if old.get(s["id"]) != s],
         "removed": sorted(i for i in old if i not in now_ids),
     }
+
+
+PROGRAMME_EPISODES = 300   # newest episodes kept per TV programme (series keep all of theirs)
+
+
+def trim_programme(series: dict, keep: int = PROGRAMME_EPISODES) -> None:
+    """A daily talk show can have 20,000 episodes; the app keeps the newest [keep] (by
+    publish date) and notes how many older ones exist ("older") for a YouTube link.
+    Drama series and cartoons are never trimmed."""
+    if series.get("kind") != KIND_SHOW:
+        return
+    episodes = [e for se in series["seasons"] for e in se["episodes"]]
+    if len(episodes) <= keep:
+        return
+    newest = {e["v"] for e in sorted(episodes, key=lambda e: -(e.get("p") or 0))[:keep]}
+    for se in series["seasons"]:
+        se["episodes"] = [e for e in se["episodes"] if e["v"] in newest]
+    series["seasons"] = [se for se in series["seasons"] if se["episodes"]]
+    series["older"] = len(episodes) - keep
+
+
+def write_split_catalog(out: Path, catalog: dict) -> None:
+    """The catalog the app loads: a series list without episodes (catalog-index.cbor.gz,
+    each season with its episode count "c") and the episodes in 256 small files
+    (episodes/<2 chars of the series id>.cbor.gz), fetched when a series is opened.
+    CBOR (binary JSON) parses faster than JSON text on slow TVs."""
+    index = {k: v for k, v in catalog.items() if k != "series"}
+    index["series"] = []
+    shards: dict[str, dict] = collections.defaultdict(dict)
+    for series in catalog["series"]:
+        stub = dict(series)
+        stub["seasons"] = [{**{k: v for k, v in se.items() if k != "episodes"}, "c": len(se["episodes"])}
+                           for se in series["seasons"]]
+        index["series"].append(stub)
+        shards[episode_shard(series["id"])][series["id"]] = series["seasons"]
+    _write_cbor_gz(out / "catalog-index.cbor.gz", index)
+    folder = out / "episodes"
+    folder.mkdir(exist_ok=True)
+    for old in folder.glob("*.cbor.gz"):
+        old.unlink()
+    for shard, series in shards.items():
+        _write_cbor_gz(folder / f"{shard}.cbor.gz", {"base": catalog["generatedAt"], "series": series})
+
+
+def episode_shard(series_id: str) -> str:
+    """Which episode file a series is in: "s8b038f5795" -> "8b"."""
+    return series_id[1:3]
+
+
+def _write_cbor_gz(path: Path, data: dict) -> None:
+    with gzip.open(path, "wb", compresslevel=9) as fh:
+        fh.write(cbor2.dumps(cbor_ready(data)))
+
+
+_FLOAT_FIELDS = {"rating"}
+
+
+def cbor_ready(value):
+    """Drops empty (None) values, so the app's defaults apply, and writes fields the
+    app reads as decimals as floats even when whole (7 -> 7.0): CBOR keeps the
+    difference between whole and decimal numbers, JSON doesn't."""
+    if isinstance(value, dict):
+        return {k: (float(v) if k in _FLOAT_FIELDS and isinstance(v, int) else cbor_ready(v))
+                for k, v in value.items() if v is not None}
+    if isinstance(value, list):
+        return [cbor_ready(v) for v in value]
+    return value
 
 
 def _read_json_gz(path: Path) -> dict | None:
@@ -819,8 +897,12 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     wiki = wikidata_details(state)
     arwiki = state.get("sources", {}).get("arwiki", {})
     elcinema = state.get("sources", {}).get("elcinema", {})
+    el_episodes = state.get("sources", {}).get("elcinemaEpisodes", {})
+    el_people = state.get("sources", {}).get("elcinemaPeople", {})
     wanted_articles: list[str] = []
     wanted_elcinema: list[dict] = []
+    wanted_works: list[int] = []
+    wanted_people: list[int] = []
     for key, seasons in by_series.items():
         seasons.sort(key=lambda c: c["season"])
         first = seasons[0]
@@ -888,9 +970,13 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         wd = wiki.get(match_key(first["title"])) or {}
         # elCinema for what TMDB doesn't have (looked up on the next full run if new).
         el = (elcinema.get(key) or {}).get("data") or {}
-        if key not in elcinema and kind != KIND_CARTOON and not (meta.get("poster") and meta.get("overview")):
+        el_entry = elcinema.get(key)
+        if (not el_entry or el_entry.get("v") != ELCINEMA_DATA_VERSION) and kind != KIND_CARTOON \
+                and not (meta.get("poster") and meta.get("overview")):
+            # (no YouTube upload year here: old series are often uploaded decades later)
             wanted_elcinema.append({"key": key, "title": first["title"], "countries": countries,
-                                    "year": first_upload.year if first_upload else None})
+                                    "year": (first_air.year if first_air else None) or wd.get("year"),
+                                    "episodes": len(first["episodes"])})
         if not meta.get("countries") and el.get("countries"):
             countries = el["countries"]
         if wd.get("arwiki") and not meta.get("overview") and wd["arwiki"] not in arwiki:
@@ -913,6 +999,26 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                                meta.get("episodeCount") if len(seasons) == 1 else None,
                                last_upload, today)
         cast = meta.get("cast") or el.get("cast") or next((s["starring"] for s in seasons if s["starring"]), [])
+        # elCinema: photos of the cast TMDB has no picture of, and episode titles / summaries.
+        for name, pid in (el.get("personIds") or {}).items():
+            if name in people or name not in cast + (meta.get("directors") or el.get("directors") or []):
+                continue
+            entry = el_people.get(str(pid))
+            if entry is None:
+                wanted_people.append(pid)
+            elif entry.get("photo"):
+                people[name] = entry["photo"]
+        season_eps: dict[int, dict] = {}
+        if el.get("id"):
+            for s in seasons:
+                wid = (el.get("parts") or {}).get(str(s["season"])) or (el["id"] if s["season"] == 1 else None)
+                if wid is None:
+                    continue
+                entry = el_episodes.get(str(wid))
+                if entry is None:
+                    wanted_works.append(wid)
+                else:
+                    season_eps[s["season"]] = entry.get("eps") or {}
         thumb_vid = first["episodes"][0]["v"]
         series_out.append({
             "id": _series_id(key),
@@ -940,17 +1046,22 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             "seasons": [{
                 "n": s["season"],
                 "playlistId": s["playlistId"],
-                "episodes": [{"v": e["v"], "n": e["n"] if isinstance(e["n"], int) and e["n"] > 0 else i,
-                              "d": e["d"] or 0, "p": e["p"] or 0, **({"x": 1} if not e["e"] else {})}
+                "episodes": [{"v": e["v"], "n": (n := e["n"] if isinstance(e["n"], int) and e["n"] > 0 else i),
+                              "d": e["d"] or 0, "p": e["p"] or 0, **({"x": 1} if not e["e"] else {}),
+                              **_episode_text(season_eps.get(s["season"], {}).get(str(n)))}
                              for i, e in enumerate(s["episodes"], 1)],
             } for s in seasons],
         })
         if tmdb and not meta:
             report.append(f"- no TMDB match: {first['title']}")
 
+    for series in series_out:
+        trim_programme(series)
     series_out.sort(key=lambda s: -s["updatedAt"])
     state["arwikiWanted"] = wanted_articles
     state["elcinemaWanted"] = wanted_elcinema
+    state["elcinemaWantedWorks"] = list(dict.fromkeys(wanted_works))
+    state["elcinemaWantedPeople"] = list(dict.fromkeys(wanted_people))
     channels_out = []
     for cid in sorted({s["channelId"] for s in series_out}):
         cfg = channel_cfg.get(cid, {})
@@ -1160,7 +1271,8 @@ def main(argv: list[str] | None = None) -> int:
     tmdb_index = TmdbIndex(state)
     have = {match_key(t) for t in state.get("lastTitles", [])} | \
         {match_key(extract_series_title(pl["title"]) or pl["title"]) for pl in state.get("playlists", {}).values()}
-    wanted_countries = ["SY", "EG", "JO"]
+    # Syria / Egypt / Jordan first; Lebanon, the Gulf, Iraq and Morocco as well.
+    wanted_countries = ["SY", "EG", "JO", "LB", "KW", "SA", "AE", "IQ", "MA"]
     titles = tmdb_index.wanted_titles(have, wanted_countries, 200) + wikidata_titles(state, have, 200)
     # Syrian titles first (most under-represented), then the rest, alternating sources.
     titles.sort(key=lambda t: t[1] != "SY")
@@ -1168,9 +1280,11 @@ def main(argv: list[str] | None = None) -> int:
     if not args.quick:
         # elCinema (free, polite) for series TMDB doesn't know: its own time budget,
         # before YouTube, so a long YouTube day can't crowd it out.
-        n = refresh_elcinema(state, state.get("elcinemaWanted", []), today, limit=ELCINEMA_PER_RUN,
-                             deadline=time.monotonic() + ELCINEMA_MINUTES * 60)
-        log.info("elCinema: %d series looked up", n)
+        until = time.monotonic() + ELCINEMA_MINUTES * 60
+        n = refresh_elcinema(state, state.get("elcinemaWanted", []), today, limit=ELCINEMA_PER_RUN, deadline=until)
+        m = refresh_elcinema_extras(state, state.get("elcinemaWantedWorks", []), state.get("elcinemaWantedPeople", []),
+                                    today, limit=ELCINEMA_EXTRAS_PER_RUN, deadline=until + ELCINEMA_EXTRAS_MINUTES * 60)
+        log.info("elCinema: %d series looked up, %d episode lists / photos", n, m)
     channel_cfg, resolved, quota_hit, queued = fetch_all(fetcher, discovery, entries,
                                                          cfg.get("playlists") or [], today,
                                                          feeds=Feeds(), titles=titles, quick=args.quick)
@@ -1203,9 +1317,11 @@ def main(argv: list[str] | None = None) -> int:
         delta = catalog_delta(base, catalog)
         log.info("delta against %s: %d changed, %d removed", delta["base"], len(delta["series"]), len(delta["removed"]))
     else:
-        _write_json_gz(out / "catalog.json.gz", catalog)
+        _write_json_gz(out / "catalog.json.gz", catalog)      # whole catalog: older app versions, APK snapshot
+        write_split_catalog(out, catalog)                    # series list + episode files (current app)
         delta = catalog_delta(catalog, catalog)
     _write_json_gz(out / "catalog-delta.json.gz", delta)
+    _write_cbor_gz(out / "catalog-delta.cbor.gz", delta)
     (out / "catalog.json").unlink(missing_ok=True)
     save_state(state_path, state)
 

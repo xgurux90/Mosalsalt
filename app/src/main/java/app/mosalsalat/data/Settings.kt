@@ -23,6 +23,10 @@ class Settings(context: Context) {
         get() = prefs.getString("catalog_etag", null)
         set(v) = prefs.edit { putString("catalog_etag", v) }
 
+    var indexEtag: String?
+        get() = prefs.getString("index_etag", null)
+        set(v) = prefs.edit { putString("index_etag", v) }
+
     var deltaEtag: String?
         get() = prefs.getString("delta_etag", null)
         set(v) = prefs.edit { putString("delta_etag", v) }
@@ -101,6 +105,24 @@ class Settings(context: Context) {
         get() = prefs.getString("parent_pin", "") ?: ""
         set(v) = prefs.edit { putString("parent_pin", v) }
 
+    /** Countries with their own home rows (comma-separated codes). */
+    var homeCountries: List<String>
+        get() = (prefs.getString("home_countries", null) ?: "SY,EG,JO").split(',').filter { it.length == 2 }
+        set(v) {
+            prefs.edit { putString("home_countries", v.joinToString(",")) }
+            app.mosalsalat.ui.Labels.favouriteCountries = v
+        }
+
+    private val _textScale = MutableStateFlow(prefs.getFloat("text_scale", 1f))
+
+    /** Text size on top of the system font size: 1 = normal (TEXT_SCALES). Per device. */
+    val textScale: StateFlow<Float> = _textScale.asStateFlow()
+
+    fun setTextScale(v: Float) {
+        prefs.edit { putFloat("text_scale", v) }
+        _textScale.value = v
+    }
+
     var askedNotificationPermission: Boolean
         get() = prefs.getBoolean("asked_notif", false)
         set(v) = prefs.edit { putBoolean("asked_notif", v) }
@@ -111,5 +133,6 @@ class Settings(context: Context) {
         const val THEME_DYNAMIC = "dynamic"
         const val THEME_CREAM = "cream"
         const val SUBS_OFF = "off"
+        val TEXT_SCALES = listOf(1f, 1.15f, 1.3f)
     }
 }

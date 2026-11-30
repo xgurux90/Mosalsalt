@@ -22,11 +22,12 @@ from .arabic import normalize
 
 log = logging.getLogger(__name__)
 
-INDEX_COUNTRIES = ["SY", "EG", "JO", "LB", "KW", "SA", "AE", "IQ", "PS"]
+INDEX_COUNTRIES = ["SY", "EG", "JO", "LB", "KW", "SA", "AE", "IQ", "PS", "MA", "QA", "BH", "OM", "TN", "DZ"]
 REFRESH_DAYS = 7
 MAX_PAGES = 120          # TMDB stops at 500; 120 pages x 20 = 2400 per country is plenty
 WIKIDATA = "https://query.wikidata.org/sparql"
-WIKIDATA_COUNTRIES = {"Q858": "SY", "Q79": "EG", "Q810": "JO", "Q822": "LB"}
+WIKIDATA_COUNTRIES = {"Q858": "SY", "Q79": "EG", "Q810": "JO", "Q822": "LB", "Q817": "KW", "Q851": "SA",
+                      "Q878": "AE", "Q796": "IQ", "Q1028": "MA", "Q846": "QA", "Q398": "BH", "Q842": "OM"}
 
 _PREFIX = re.compile(r"^(?:مسلسل|المسلسل)\s+")
 _SEASON = re.compile(r"\s+(?:الجزء|الموسم)\s+\S+$")

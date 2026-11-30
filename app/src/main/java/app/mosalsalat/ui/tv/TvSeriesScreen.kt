@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.plural
+import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Flag
@@ -87,6 +89,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
     val user by container.userData.data.collectAsStateWithLifecycle()
     val index = state.index
     val series = index?.byId?.get(seriesId)
+    LoadEpisodes(listOf(seriesId))   // the series list has no episodes; they arrive in a moment
     if (index == null || series == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
@@ -235,8 +238,11 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                     }
                     item(key = "episodes-$seasonIdx") {
                         val rowKey = "episodes-$seasonIdx"
+                        // The focused episode's summary (from elCinema) shows under the row.
+                        var focusedSummary by remember(rowKey) { mutableStateOf<String?>(null) }
+                        Column {
                         Box(Modifier.padding(top = 24.dp)) {
-                            TvRowFrame(stringResource(R.string.episodes_count, season.episodes.size)) {
+                            TvRowFrame(plural(R.plurals.episodes_count, season.size, season.size)) {
                                 val rowState = memory.row(rowKey)
                                 LaunchedEffect(rowKey) {
                                     if (memory.focusedRow != rowKey && resume?.ref?.season == season) {
@@ -253,17 +259,26 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                         TvWideCard(
                                             image = YouTubeLinks.thumbnail(ep.v),
                                             title = episodeLabel(series, season.n, ep.n),
-                                            subtitle = if (ep.d > 0) stringResource(R.string.minutes, (ep.d + 30) / 60) else null,
+                                            subtitle = listOfNotNull(
+                                                ep.title,
+                                                if (ep.d > 0) stringResource(R.string.minutes, (ep.d + 30) / 60) else null,
+                                            ).joinToString(" · ").ifEmpty { null },
                                             progress = if (watched) 0f else user.progress[ep.v]?.fraction ?: 0f,
                                             onClick = { nav.go(TvDest.Play(series.id, ep.v)) },
-                                            onFocus = { if (it) memory.onFocused(rowKey, ep.v, i) },
+                                            onFocus = { if (it) { memory.onFocused(rowKey, ep.v, i); focusedSummary = ep.summary } },
                                             width = 240.dp,
                                             badge = if (watched) Icons.Filled.CheckCircle else null,
-                                            focusModifier = memory.modifierFor(rowKey, ep.v, i),
+                                            modifier = memory.modifierFor(rowKey, ep.v, i),
                                         )
                                     }
                                 }
                             }
+                        }
+                        focusedSummary?.let {
+                            Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = TvPadH).widthIn(max = 900.dp))
+                        }
                         }
                     }
                 }
@@ -323,7 +338,7 @@ fun TvPersonScreen(nav: TvNav, name: String) {
             PersonAvatar(name, index.catalog.people[name], 110.dp)
             Column(Modifier.padding(start = 24.dp)) {
                 Text(name, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                Text(stringResource(R.string.person_works, works.size), style = MaterialTheme.typography.titleMedium,
+                Text(plural(R.plurals.series_count, works.size, works.size), style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

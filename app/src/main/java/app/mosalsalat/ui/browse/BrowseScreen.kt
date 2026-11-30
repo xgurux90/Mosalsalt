@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.browse
 
+import app.mosalsalat.ui.plural
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +54,7 @@ fun BrowseScreen(nav: Nav, initial: Filter) {
                     state.index?.let { idx ->
                         val count = remember(idx, filter) { idx.browse(filter).size }
                         Text(
-                            stringResource(R.string.results_count, count),
+                            plural(R.plurals.series_count, count, count),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

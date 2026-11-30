@@ -1,9 +1,9 @@
 package app.mosalsalat.util
 
+import androidx.core.net.toUri
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 
 object YouTubeLinks {
     private const val YOUTUBE_PACKAGE = "com.google.android.youtube"
@@ -32,7 +32,7 @@ object YouTubeLinks {
 
     fun open(context: Context, videoId: String, playlistId: String? = null, indexInPlaylist: Int? = null,
              startSeconds: Int = 0) {
-        val uri = Uri.parse(watchUrl(videoId, playlistId, indexInPlaylist, startSeconds))
+        val uri = (watchUrl(videoId, playlistId, indexInPlaylist, startSeconds)).toUri()
         for (pkg in listOf(YOUTUBE_PACKAGE, YOUTUBE_TV_PACKAGE, null)) {
             val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (pkg != null) intent.setPackage(pkg)

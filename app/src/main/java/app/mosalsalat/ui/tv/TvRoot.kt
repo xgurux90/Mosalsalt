@@ -183,6 +183,18 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
     var splash by rememberSaveable { mutableStateOf(true) }
     val current = nav.current
 
+    // "Play on TV" from the phone: open the episode it asked for.
+    LaunchedEffect(Unit) {
+        app.mosalsalat.data.TvRemote.play.collect { req ->
+            app.mosalsalat.data.TvRemote.playHandled()
+            val series = container.catalog.state.value.index?.byId?.get(req.series)
+            if (container.profiles.current.value.kids && series != null && !series.isForKids()) return@collect
+            nav.top(TvDest.Section(null))
+            nav.go(TvDest.Detail(req.series))
+            nav.go(TvDest.Play(req.series, req.video))
+        }
+    }
+
     // Opened from the home screen's "Continue watching" row: go straight to the episode.
     LaunchedEffect(openPlay) {
         val (sid, vid) = openPlay ?: return@LaunchedEffect
@@ -196,6 +208,7 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
 
     // After a crash: offer the report as a QR code for the phone.
     TvCrashReportDialog()
+    TvUpdateDialog()
 
     // The dedication opens by itself the first time.
     LaunchedEffect(Unit) {
@@ -325,7 +338,8 @@ private fun Rail(current: TvDest, profile: Profile, showProfile: Boolean, chrome
                 if (item == null) {
                     ProfileAvatar(profile, 28.dp)
                 } else {
-                    Icon(item.icon, null, tint = tint, modifier = Modifier.size(26.dp))
+                    // Named for TalkBack (and tests) while the label beside it is hidden.
+                    Icon(item.icon, if (expanded) null else stringResource(item.label), tint = tint, modifier = Modifier.size(26.dp))
                 }
                 if (expanded) {
                     Spacer(Modifier.width(14.dp))

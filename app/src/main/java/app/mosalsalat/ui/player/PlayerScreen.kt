@@ -1,5 +1,14 @@
 package app.mosalsalat.ui.player
 
+import androidx.compose.ui.graphics.toAndroidRectF
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import app.mosalsalat.ui.plural
+import androidx.compose.runtime.derivedStateOf
+import app.mosalsalat.ui.components.LoadEpisodes
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import app.mosalsalat.data.KidsMeter
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -108,7 +117,8 @@ fun PlayerScreen(nav: Nav, seriesId: String, videoId: String) {
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val series = state.index?.byId?.get(seriesId)
     val host = LocalPhonePlayerHost.current
-    if (series == null || host == null) {
+    LoadEpisodes(listOf(seriesId))
+    if (series == null || host == null || !series.hasEpisodes || series.allEpisodes.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     } else {
         PlayerContent(nav, series, videoId, host)
@@ -126,7 +136,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     var currentVid by rememberSaveable { mutableStateOf(initialVideoId) }
     val ref: EpisodeRef = series.find(currentVid) ?: series.allEpisodes.first()
     val all = series.allEpisodes
-    val pos = all.indexOfFirst { it.episode.v == ref.episode.v }
+    val pos = series.indexOf(ref.episode.v)
     val next = all.getOrNull(pos + 1)
     val prev = all.getOrNull(pos - 1)
 
@@ -167,11 +177,24 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     }
 
     val setSecond: (Int) -> Unit = { if (it != second) second = it }
+    // The position changes every second; these only redraw the screen when their answer changes.
+    val showSkipIntro by remember(series.id) { derivedStateOf { introEnd > 5 && second in 2 until introEnd - 2 } }
+    val showNextButton by remember(series.id, next) {
+        derivedStateOf { next != null && countdown == null && duration > 60 && duration - second in 1..40 }
+    }
     val setDuration: (Int) -> Unit = { duration = it }
+
+    // Kids profile: daily viewing limit (pauses and asks for the parent PIN when used up).
+    val kids = container.profiles.current.collectAsStateWithLifecycle().value.kids
+    val kidsMeter = remember(kids) { if (kids) KidsMeter(container.kidsTime) else null }
+    var timeUp by remember { mutableStateOf(kids && container.kidsTime.isUsedUp()) }
+    val setTimeUp: (Boolean) -> Unit = { timeUp = it }
 
     // Borrow the shared player while this screen is open.
     DisposableEffect(host) {
         host.fullscreen = object : FullscreenListener {
+            // "view" / "exit": the library\'s names are this screen\'s own state
+            @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
             override fun onEnterFullscreen(view: View, exit: () -> Unit) {
                 fullscreenView = view
                 exitFullscreen = exit
@@ -191,6 +214,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                         error = null
                         countdown = null
                         youTubePlayer.setPlaybackRate(rateFor(currentSpeed))
+                        if (kidsMeter != null && container.kidsTime.isUsedUp()) { youTubePlayer.pause(); setTimeUp(true) }
                     }
                     PlayerConstants.PlayerState.PAUSED -> saveProgress(tracker.currentSecond)
                     PlayerConstants.PlayerState.ENDED -> onEnded()
@@ -200,6 +224,11 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
 
             override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
                 setSecond(second.toInt())
+                if (kidsMeter?.tick(second.toInt()) == true) {
+                    kidsMeter.flush()
+                    youTubePlayer.pause()
+                    setTimeUp(true)
+                }
                 if (abs(second - lastSaved) >= 15f) {   // and on pause / exit
                     lastSaved = second
                     saveProgress(second)
@@ -210,11 +239,16 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                 setDuration(duration.toInt())
             }
 
+            // "e": "error" is this screen\'s own state
+
+            @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
+
             override fun onError(youTubePlayer: YouTubePlayer, e: PlayerConstants.PlayerError) {
                 error = e
             }
         }
         onDispose {
+            kidsMeter?.flush()
             saveProgress(tracker.currentSecond)
             exitFullscreen?.invoke()
             host.listener = null
@@ -287,12 +321,28 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     }
     BackHandler(enabled = fullscreenView != null) { exitFullscreen?.invoke() }
 
+    val tvScope = rememberCoroutineScope()
+    val sentToTv = stringResource(R.string.play_on_tv_sent)
     fun openOnTv() {
         player?.pause()
         val s = user.startSecondsFor(ref.episode.v).coerceAtLeast(tracker.currentSecond.toInt().takeIf {
             tracker.videoId == ref.episode.v
         } ?: 0)
-        YouTubeLinks.open(context, ref.episode.v, ref.season.playlistId, ref.indexInSeason, s)
+        val youtube = { YouTubeLinks.open(context, ref.episode.v, ref.season.playlistId, ref.indexInSeason, s) }
+        // Paired with the TV app: continue there at the same second, with the phone as remote.
+        if (container.syncClient.pairedTvName != null) {
+            val ep = ref.episode
+            tvScope.launch {
+                if (container.syncClient.playOnTv(series.id, ep.v, s, ep.d)) {
+                    android.widget.Toast.makeText(context, sentToTv, android.widget.Toast.LENGTH_SHORT).show()
+                    nav.remote()
+                } else {
+                    youtube()
+                }
+            }
+        } else {
+            youtube()
+        }
     }
 
     if (tvHint) {
@@ -331,8 +381,15 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                     },
                     // Hand the view back when the screen closes, so the next one can show it.
                     onRelease = { (host.view.parent as? ViewGroup)?.removeView(host.view) },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().onGloballyPositioned { c ->
+                        (activity as? MainActivity)?.setPipSource(c.boundsInWindow().toAndroidRectF().let { r ->
+                            android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
+                        })
+                    },
                 )
+                if (timeUp) {
+                    KidsTimeUp(onExtended = { timeUp = false; player?.play() })
+                }
                 val blocked = !ref.episode.embeddable ||
                     error == PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER ||
                     error == PlayerConstants.PlayerError.VIDEO_NOT_FOUND ||
@@ -345,16 +402,16 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                 }
                 if (!inPip && !blocked) {
                     // Skip intro (first minutes, when an intro length is set for this series).
-                    if (introEnd > 5 && second in 2 until introEnd - 2) {
+                    if (showSkipIntro) {
                         FilledTonalButton(
                             onClick = { player?.seekTo(introEnd.toFloat()) },
                             modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
                         ) { Text(stringResource(R.string.skip_intro)) }
                     }
                     // Next episode near the end.
-                    if (next != null && countdown == null && duration > 60 && duration - second in 1..40) {
+                    if (showNextButton) {
                         FilledTonalButton(
-                            onClick = { currentVid = next.episode.v },
+                            onClick = { next?.let { currentVid = it.episode.v } },
                             modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
                         ) {
                             Text(stringResource(R.string.next_episode))
@@ -383,7 +440,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                             }
                         },
                         introEnd = introEnd,
-                        currentSecond = second,
+                        currentSecond = { second },
                         onSetIntro = { sec ->
                             introEnd = sec
                             container.settings.setIntroSeconds(series.id, sec)
@@ -514,7 +571,7 @@ private fun PlayerTools(
     sleepAfterEpisode: Boolean,
     onSleep: (Int?) -> Unit,
     introEnd: Int,
-    currentSecond: Int,
+    currentSecond: () -> Int,
     onSetIntro: (Int) -> Unit,
 ) {
     var speedMenu by remember { mutableStateOf(false) }
@@ -549,7 +606,7 @@ private fun PlayerTools(
             DropdownMenu(expanded = sleepMenu, onDismissRequest = { sleepMenu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.sleep_end_of_episode)) }, onClick = { onSleep(0); sleepMenu = false })
                 listOf(15, 30, 45, 60).forEach { m ->
-                    DropdownMenuItem(text = { Text(stringResource(R.string.sleep_minutes, m)) }, onClick = { onSleep(m); sleepMenu = false })
+                    DropdownMenuItem(text = { Text(plural(R.plurals.sleep_minutes, m, m)) }, onClick = { onSleep(m); sleepMenu = false })
                 }
                 if (active) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.sleep_off)) }, onClick = { onSleep(null); sleepMenu = false })
@@ -563,9 +620,9 @@ private fun PlayerTools(
             }
             DropdownMenu(expanded = introMenu, onDismissRequest = { introMenu = false }) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.intro_set_here, clock(currentSecond))) },
-                    onClick = { onSetIntro(currentSecond); introMenu = false },
-                    enabled = currentSecond in 10..600,
+                    text = { Text(stringResource(R.string.intro_set_here, clock(currentSecond()))) },
+                    onClick = { onSetIntro(currentSecond()); introMenu = false },
+                    enabled = currentSecond() in 10..600,
                 )
                 if (introEnd > 0) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.intro_clear, clock(introEnd))) },

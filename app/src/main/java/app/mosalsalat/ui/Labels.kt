@@ -1,5 +1,10 @@
 package app.mosalsalat.ui
 
+import androidx.compose.ui.platform.LocalResources
+import androidx.annotation.PluralsRes
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import android.text.format.DateUtils
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -11,9 +16,15 @@ import app.mosalsalat.core.Series
 import app.mosalsalat.core.SortOrder
 import java.util.Locale
 
+/** Syria, Egypt and Jordan: the app's home countries by default. */
+val DEFAULT_COUNTRIES = listOf("SY", "EG", "JO")
+
 object Labels {
-    /** Countries shown first, in this order. */
-    val favouriteCountries = listOf("SY", "EG", "JO")
+    /** Countries with their own home rows and filter chips, in this order (Settings). */
+    var favouriteCountries by mutableStateOf(DEFAULT_COUNTRIES)
+
+    /** Countries that can be chosen for home rows. */
+    val allCountries = listOf("SY", "EG", "JO", "LB", "KW", "SA", "AE", "IQ", "MA")
 
     private val genres = mapOf(
         "drama" to R.string.genre_drama, "comedy" to R.string.genre_comedy, "history" to R.string.genre_history,
@@ -62,7 +73,7 @@ fun genreLabel(key: String): String = Labels.genreRes(key)?.let { stringResource
 
 @Composable
 fun countryLabel(code: String): String {
-    val name = Locale("", code).getDisplayCountry(currentLocale())
+    val name = runCatching { Locale.Builder().setRegion(code).build().getDisplayCountry(currentLocale()) }.getOrDefault("")
     return name.ifBlank { code }
 }
 
@@ -83,6 +94,12 @@ fun seriesMeta(series: Series): String {
     if (series.kind != Series.KIND_SERIES) parts += stringResource(Labels.kindRes(series.kind))
     series.year?.let { parts += it.toString() }
     series.countries.take(2).forEach { parts += countryLabel(it) }
-    parts += stringResource(R.string.episodes_count, series.episodeCount)
+    parts += plural(R.plurals.episodes_count, series.episodeCount, series.episodeCount)
     return parts.joinToString(" • ")
+}
+
+/** A counted phrase in the right plural form ("حلقة واحدة", "حلقتان", "3 حلقات", "11 حلقة"...). */
+@Composable
+fun plural(@PluralsRes id: Int, count: Int, vararg args: Any): String {
+    return LocalResources.current.getQuantityString(id, count, *args)
 }

@@ -28,7 +28,7 @@ import app.mosalsalat.core.Series
 
 /** A big outlined rank number, as drawn beside the posters of a Top 10 row. */
 @Composable
-fun RankNumber(rank: Int, size: TextUnit = 96.sp, modifier: Modifier = Modifier) {
+fun RankNumber(rank: Int, modifier: Modifier = Modifier, size: TextUnit = 96.sp) {
     val outline = MaterialTheme.colorScheme.primary
     Box(modifier) {
         // Outline drawn under a dark fill: readable on any background.

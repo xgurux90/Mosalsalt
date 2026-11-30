@@ -89,8 +89,8 @@ fun FilterBar(
     index: CatalogIndex,
     filter: Filter,
     onChange: (Filter) -> Unit,
-    showSort: Boolean = true,
     modifier: Modifier = Modifier,
+    showSort: Boolean = true,
 ) {
     Row(
         modifier

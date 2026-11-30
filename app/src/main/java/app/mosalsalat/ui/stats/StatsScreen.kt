@@ -100,6 +100,7 @@ fun StatsScreen(nav: Nav) {
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val user by container.userData.data.collectAsStateWithLifecycle()
     val index = state.index
+    app.mosalsalat.ui.components.LoadEpisodes(user.lastWatched.keys)
 
     Scaffold(
         topBar = {

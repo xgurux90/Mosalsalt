@@ -4,6 +4,8 @@ import app.mosalsalat.util.CrashLog
 import app.mosalsalat.util.OldAndroidCertificates
 import app.mosalsalat.data.SyncClient
 import app.mosalsalat.data.SyncServer
+import app.mosalsalat.data.Updater
+import app.mosalsalat.data.KidsTime
 import app.mosalsalat.ui.tv.isTelevision
 import coil.memory.MemoryCache
 import coil.disk.DiskCache
@@ -31,6 +33,7 @@ class MosalsalatApp : Application(), ImageLoaderFactory {
         super.onCreate()
         CrashLog.install(this)
         container = AppContainer(this)
+        app.mosalsalat.ui.Labels.favouriteCountries = container.settings.homeCountries
         Notifications.createChannel(this)
         CatalogRefreshWorker.schedule(this)
         container.catalog.start()
@@ -66,9 +69,23 @@ class AppContainer(app: Application) {
     val userData = UserDataRepository(app, scope)
     val profiles = ProfileStore(app, userData, catalog)
 
+    init {
+        // Episodes loaded at start: recently watched series (continue watching) and My List.
+        catalog.wanted = {
+            val d = userData.data.value
+            d.lastWatched.entries.sortedByDescending { it.value.at }.take(40).map { it.key } + d.myList.keys
+        }
+    }
+
     /** Phone <-> TV sync over the home network (the TV answers, the phone asks). */
     val syncServer by lazy { SyncServer(app, userData, scope) }
     val syncClient by lazy { SyncClient(app, userData, http) }
+
+    /** Daily viewing limit for kids profiles. */
+    val kidsTime by lazy { KidsTime(app) }
+
+    /** New versions from GitHub Releases, installed from inside the app. */
+    val updater by lazy { Updater(app, http) }
 }
 
 val LocalContainer = staticCompositionLocalOf<AppContainer> { error("AppContainer not provided") }
