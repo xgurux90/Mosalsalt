@@ -70,6 +70,8 @@ TMDB_CACHE_VERSION = 2
 DETAILS_PER_RUN = 120_000     # video lookups per run (50 per unit): finishes the backlog in ~2 days
 RECHECK_PER_RUN = 25_000      # old videos re-checked per run (~500 units)
 SEARCH_RESERVE = 1_500        # quota kept back from searching
+NEW_PLAYLIST_DAYS = 3          # a newly read playlist gets its details until it is judged
+OTHER_PLAYLIST_RECHECK_DAYS = 30
 REFRESH_FLOOR = 3_500         # stop re-reading channels below this, so ~20 searches can still run
 ROTATE_DAYS = 7               # channels without feed news are still re-read this often
 LOW_YIELD = 3                 # fewer playlist series than this: also group the channel's uploads
@@ -190,6 +192,8 @@ class Fetcher:
                 old = self.state["playlists"].get(pid)
                 if old and old["itemCount"] == count and old.get("title") == title:
                     continue
+                if old and not self.wanted_playlist(pid, old):
+                    continue   # changed, but not one of ours: re-read at most monthly
                 self.store_playlist(pl, channelId=cid, channelTitle=ch["title"])
         if mode in ("uploads", "both"):
             known = self.state["uploads"].get(cid, [])
@@ -219,8 +223,32 @@ class Fetcher:
         for k in ("origin", "countries", "kind"):
             if k in old:
                 rec[k] = old[k]
+        rec["at"] = _today().isoformat()
         rec.update(extra)
         self.state["playlists"][pid] = rec
+
+    def wanted_playlist(self, pid: str, rec: dict) -> bool:
+        """Whether a known playlist is worth quota: it is in the catalog, is waiting to be
+        judged, was read in the last few days (new), or hasn't been re-read for a month.
+        Channels' other playlists (talk-show clips, songs...) change daily and would eat
+        the quota otherwise."""
+        in_catalog = self.state.get("lastPlaylists")
+        if not in_catalog:            # no catalog yet: everything counts
+            return True
+        if pid in self._catalog_set() or pid in set(self.state.get("discovery", {}).get("pending", [])):
+            return True
+        at = rec.get("at")
+        if not at:
+            return False
+        age = (_today() - dt.date.fromisoformat(at)).days
+        return age <= NEW_PLAYLIST_DAYS or age >= OTHER_PLAYLIST_RECHECK_DAYS
+
+    def _catalog_set(self) -> set[str]:
+        key = len(self.state.get("lastPlaylists", []))
+        if getattr(self, "_cat_key", None) != key:
+            self._cat_key = key
+            self._cat = set(self.state.get("lastPlaylists", []))
+        return self._cat
 
     def refresh_extra_playlists(self, wanted: dict[str, dict]) -> None:
         """Hand-picked and discovered playlists: re-fetch the ones whose size changed
@@ -279,6 +307,8 @@ class Fetcher:
         in_catalog = set(self.state.get("lastPlaylists", []))
         lists = []
         for pid, pl in self.state["playlists"].items():
+            if not self.wanted_playlist(pid, pl):
+                continue   # not shown in the app: its videos' lengths don't matter
             newest = max((i[3] for i in pl["items"]), default=0)
             lists.append((pid in in_catalog, newest, [i[0] for i in pl["items"]]))
         for items in self.state["uploads"].values():

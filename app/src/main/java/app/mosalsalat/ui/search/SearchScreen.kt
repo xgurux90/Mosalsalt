@@ -2,6 +2,9 @@
 
 package app.mosalsalat.ui.search
 
+import app.mosalsalat.core.SearchResult
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -103,7 +106,23 @@ fun SearchScreen(nav: Nav) {
             if (index != null) {
             FilterBar(index, filter, { filter = it }, showSort = false, modifier = Modifier.padding(bottom = 4.dp))
 
-            val result = remember(index, debounced, filter) { index.search.search(debounced, filter) }
+            // Search off the main thread (keeps typing smooth on slower devices); the previous
+            // results stay on screen until the new ones are ready.
+            val key = debounced to filter
+            var found by remember(index) { mutableStateOf(Found(null, SearchResult(emptyList(), emptyList()), null, emptyList())) }
+            LaunchedEffect(index, key) {
+                found = withContext(Dispatchers.Default) {
+                    val r = index.search.search(debounced, filter)
+                    val empty = r.series.isEmpty() && r.people.isEmpty()
+                    Found(
+                        key, r,
+                        if (empty && debounced.isNotBlank()) index.search.didYouMean(debounced) else null,
+                        if (debounced.isBlank()) emptyList()
+                        else index.search.suggest(debounced).filter { ArabicText.normalize(it) != ArabicText.normalize(debounced) },
+                    )
+                }
+            }
+            val result = found.result
             if (debounced.isBlank()) {
                 LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                     item {
@@ -135,17 +154,15 @@ fun SearchScreen(nav: Nav) {
                         }
                     }
                 }
-            } else if (result.series.isEmpty() && result.people.isEmpty()) {
-                val guess = remember(index, debounced) { index.search.didYouMean(debounced) }
+            } else if (result.series.isEmpty() && result.people.isEmpty() && found.key == key) {
+                val guess = found.guess
                 EmptyState(stringResource(R.string.search_no_results), stringResource(R.string.search_tip), art = EmptyArt.SEARCH) {
                     guess?.let { g ->
                         TextButton(onClick = { query = g }) { Text(stringResource(R.string.did_you_mean, g)) }
                     }
                 }
             } else {
-                val suggestions = remember(index, query) {
-                    index.search.suggest(query).filter { ArabicText.normalize(it) != ArabicText.normalize(query) }
-                }
+                val suggestions = found.suggestions
                 LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                     if (suggestions.isNotEmpty()) {
                         item {
@@ -199,3 +216,11 @@ fun SearchScreen(nav: Nav) {
         }
     }
 }
+
+/** Results of one search, computed in the background. */
+private data class Found(
+    val key: Pair<String, Filter>?,
+    val result: SearchResult,
+    val guess: String?,
+    val suggestions: List<String>,
+)

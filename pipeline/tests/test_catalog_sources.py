@@ -146,3 +146,19 @@ def test_title_search_keeps_only_matching_playlists_and_searches_once():
     # Already searched: the next run uses the general query instead.
     d.search(dt.date(2026, 1, 2), titles=[("ضيعة ضايعة", "SY")])
     assert yt.queries[-1] == "مسلسل سوري"
+
+
+def test_only_our_playlists_spend_quota(monkeypatch):
+    import mosalsalat.build as b
+    monkeypatch.setattr(b, "_today", lambda: dt.date(2026, 6, 30))
+    state = {"videos": {}, "uploads": {}, "lastPlaylists": ["IN"], "discovery": {"pending": ["WAIT"]},
+             "playlists": {
+                 "IN": {"items": [["a", "t", 0, 5]], "at": "2026-01-01"},
+                 "WAIT": {"items": [["b", "t", 0, 4]], "at": "2026-01-01"},
+                 "NEW": {"items": [["c", "t", 0, 3]], "at": "2026-06-29"},
+                 "OLD": {"items": [["d", "t", 0, 9]], "at": "2026-06-10"},
+                 "STALE": {"items": [["e", "t", 0, 1]], "at": "2026-05-01"},
+             }}
+    f = Fetcher(object(), state)
+    assert [p for p, r in state["playlists"].items() if f.wanted_playlist(p, r)] == ["IN", "WAIT", "NEW", "STALE"]
+    assert f.missing_details() == ["a", "b", "c", "e"]

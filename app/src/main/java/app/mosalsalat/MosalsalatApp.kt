@@ -1,5 +1,10 @@
 package app.mosalsalat
 
+import app.mosalsalat.ui.tv.isTelevision
+import coil.memory.MemoryCache
+import coil.disk.DiskCache
+import coil.ImageLoaderFactory
+import coil.ImageLoader
 import android.app.Application
 import androidx.compose.runtime.staticCompositionLocalOf
 import app.mosalsalat.data.CatalogRefreshWorker
@@ -14,7 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
-class MosalsalatApp : Application() {
+class MosalsalatApp : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
 
@@ -24,6 +29,21 @@ class MosalsalatApp : Application() {
         Notifications.createChannel(this)
         CatalogRefreshWorker.schedule(this)
         container.catalog.start()
+    }
+
+    /** One image loader for the app: a large disk cache so artwork doesn't reload, short fade-ins,
+     *  and on TVs a lighter pixel format for posters (half the memory). */
+    override fun newImageLoader(): ImageLoader {
+        val tv = isTelevision(this)
+        return ImageLoader.Builder(this)
+            .crossfade(200)
+            .memoryCache { MemoryCache.Builder(this).maxSizePercent(if (tv) 0.20 else 0.25).build() }
+            .diskCache {
+                DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(300L * 1024 * 1024).build()
+            }
+            .respectCacheHeaders(false)   // YouTube thumbnails say "cache briefly"; artwork rarely changes
+            .allowRgb565(tv)
+            .build()
     }
 }
 
