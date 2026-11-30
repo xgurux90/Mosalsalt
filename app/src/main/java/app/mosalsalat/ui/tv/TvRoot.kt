@@ -183,6 +183,18 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
     var splash by rememberSaveable { mutableStateOf(true) }
     val current = nav.current
 
+    // "Play on TV" from the phone: open the episode it asked for.
+    LaunchedEffect(Unit) {
+        app.mosalsalat.data.TvRemote.play.collect { req ->
+            app.mosalsalat.data.TvRemote.playHandled()
+            val series = container.catalog.state.value.index?.byId?.get(req.series)
+            if (container.profiles.current.value.kids && series != null && !series.isForKids()) return@collect
+            nav.top(TvDest.Section(null))
+            nav.go(TvDest.Detail(req.series))
+            nav.go(TvDest.Play(req.series, req.video))
+        }
+    }
+
     // Opened from the home screen's "Continue watching" row: go straight to the episode.
     LaunchedEffect(openPlay) {
         val (sid, vid) = openPlay ?: return@LaunchedEffect

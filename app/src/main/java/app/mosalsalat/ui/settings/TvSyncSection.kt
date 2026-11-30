@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 
 /** Phone settings: pair with the TV once, then My List and progress sync by themselves. */
 @Composable
-fun TvSyncSection() {
+fun TvSyncSection(onRemote: () -> Unit = {}) {
     val container = LocalContainer.current
     val sync = container.syncClient
     val scope = rememberCoroutineScope()
@@ -73,6 +73,7 @@ fun TvSyncSection() {
                         busy = false
                     }
                 }) { Text(stringResource(R.string.sync_now)) }
+                OutlinedButton(onClick = onRemote) { Text(stringResource(R.string.remote_open)) }
                 OutlinedButton(onClick = { sync.unpair(); paired = null }) { Text(stringResource(R.string.sync_unpair)) }
             }
             if (busy) CircularProgressIndicator(Modifier)

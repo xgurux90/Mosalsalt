@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.data.RemoteStatus
+import app.mosalsalat.data.TvRemote
 import app.mosalsalat.data.Settings
 import androidx.compose.material.icons.filled.ClosedCaption
 import app.mosalsalat.data.KidsMeter
@@ -316,6 +318,29 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         player?.seekTo(target.toFloat())
     }
     fun playNext() { next?.let { countdown = null; currentVid = it.episode.v } }
+
+    // The phone remote: act on its buttons, and tell it what is playing.
+    val episodeText = episodeLabel(series, ref.season.n, ref.episode.n)
+    val handleRemote by rememberUpdatedState { cmd: String ->
+            when (cmd) {
+                TvRemote.TOGGLE -> togglePlay()
+                TvRemote.BACK -> seek(-10)
+                TvRemote.FORWARD -> seek(10)
+                TvRemote.NEXT -> playNext()
+                TvRemote.PREVIOUS -> prev?.let { currentVid = it.episode.v }
+                TvRemote.SUBTITLES -> {
+                    val order = listOf(Settings.SUBS_OFF, "ar", "en")
+                    saveProgress(tracker.currentSecond)
+                    container.settings.subtitles = order[(order.indexOf(container.settings.subtitles) + 1).mod(order.size)]
+                }
+                TvRemote.STOP -> nav.back()
+            }
+    }
+    LaunchedEffect(Unit) { TvRemote.commands.collect { handleRemote(it) } }
+    LaunchedEffect(second, playing, duration, episodeText) {
+        TvRemote.report(RemoteStatus(series.title, episodeText, second, duration, playing, container.settings.subtitles))
+    }
+    DisposableEffect(Unit) { onDispose { TvRemote.report(null) } }
 
     BackHandler(enabled = overlay && playing && !stillWatching) { overlay = false }
 

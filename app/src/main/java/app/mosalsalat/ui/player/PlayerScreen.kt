@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.player
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import app.mosalsalat.data.KidsMeter
 import android.app.Activity
 import android.content.Context
@@ -301,12 +303,28 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     }
     BackHandler(enabled = fullscreenView != null) { exitFullscreen?.invoke() }
 
+    val tvScope = rememberCoroutineScope()
+    val sentToTv = stringResource(R.string.play_on_tv_sent)
     fun openOnTv() {
         player?.pause()
         val s = user.startSecondsFor(ref.episode.v).coerceAtLeast(tracker.currentSecond.toInt().takeIf {
             tracker.videoId == ref.episode.v
         } ?: 0)
-        YouTubeLinks.open(context, ref.episode.v, ref.season.playlistId, ref.indexInSeason, s)
+        val youtube = { YouTubeLinks.open(context, ref.episode.v, ref.season.playlistId, ref.indexInSeason, s) }
+        // Paired with the TV app: continue there at the same second, with the phone as remote.
+        if (container.syncClient.pairedTvName != null) {
+            val ep = ref.episode
+            tvScope.launch {
+                if (container.syncClient.playOnTv(series.id, ep.v, s, ep.d)) {
+                    android.widget.Toast.makeText(context, sentToTv, android.widget.Toast.LENGTH_SHORT).show()
+                    nav.remote()
+                } else {
+                    youtube()
+                }
+            }
+        } else {
+            youtube()
+        }
     }
 
     if (tvHint) {

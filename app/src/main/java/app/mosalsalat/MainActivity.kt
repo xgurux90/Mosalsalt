@@ -1,5 +1,7 @@
 package app.mosalsalat
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import android.app.PictureInPictureParams
 import androidx.annotation.RequiresApi
 import android.content.Intent
@@ -96,8 +98,15 @@ class MainActivity : AppCompatActivity() {
                     else SystemBarStyle.dark(0x801B1B1B.toInt()),
                 )
             }
+            // Text size from Settings, on top of the system's font size.
+            val textScale by container.settings.textScale.collectAsStateWithLifecycle()
+            val density = LocalDensity.current
             MosalsalatTheme(theme) {
-                CompositionLocalProvider(LocalContainer provides container, LocalPipMode provides inPip) {
+                CompositionLocalProvider(
+                    LocalContainer provides container,
+                    LocalPipMode provides inPip,
+                    LocalDensity provides Density(density.density, density.fontScale * textScale),
+                ) {
                     if (television) {
                         TvRoot(openPlay) { openPlay = null }
                     } else {

@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui
 
+import app.mosalsalat.ui.settings.RemoteScreen
 import app.mosalsalat.ui.components.UpdateDialog
 import app.mosalsalat.ui.components.CrashReportDialog
 import app.mosalsalat.ui.player.LocalPhonePlayerHost
@@ -78,6 +79,7 @@ object Routes {
     const val STATS = "stats"
     const val DEDICATION = "dedication"
     const val LICENSES = "licenses"
+    const val REMOTE = "remote"
     const val SERIES = "series/{id}?k={k}"
     const val PERSON = "person/{name}"
     const val PLAYER = "player/{sid}/{vid}"
@@ -118,6 +120,7 @@ class Nav(private val controller: NavHostController) {
     fun stats() = controller.navigate(Routes.STATS)
     fun dedication() = controller.navigate(Routes.DEDICATION)
     fun licenses() = controller.navigate(Routes.LICENSES)
+    fun remote() = controller.navigate(Routes.REMOTE)
     fun back() { controller.popBackStack() }
     fun tab(route: String) = controller.navigate(route) {
         popUpTo(controller.graph.findStartDestination().id) { saveState = true }
@@ -254,6 +257,7 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
                     screen(Routes.STATS) { StatsScreen(nav) }
                     screen(Routes.DEDICATION) { DedicationScreen(onBack = nav::back) }
                     screen(Routes.LICENSES) { LicensesScreen(onBack = nav::back) }
+                    screen(Routes.REMOTE) { RemoteScreen(onBack = nav::back) }
                     screen(
                         Routes.SERIES,
                         arguments = listOf(

@@ -109,6 +109,16 @@ class Settings(context: Context) {
             app.mosalsalat.ui.Labels.favouriteCountries = v
         }
 
+    private val _textScale = MutableStateFlow(prefs.getFloat("text_scale", 1f))
+
+    /** Text size on top of the system font size: 1 = normal (TEXT_SCALES). Per device. */
+    val textScale: StateFlow<Float> = _textScale.asStateFlow()
+
+    fun setTextScale(v: Float) {
+        prefs.edit { putFloat("text_scale", v) }
+        _textScale.value = v
+    }
+
     var askedNotificationPermission: Boolean
         get() = prefs.getBoolean("asked_notif", false)
         set(v) = prefs.edit { putBoolean("asked_notif", v) }
@@ -119,5 +129,6 @@ class Settings(context: Context) {
         const val THEME_DYNAMIC = "dynamic"
         const val THEME_CREAM = "cream"
         const val SUBS_OFF = "off"
+        val TEXT_SCALES = listOf(1f, 1.15f, 1.3f)
     }
 }

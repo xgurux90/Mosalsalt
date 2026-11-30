@@ -181,11 +181,25 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
         series.allEpisodes.firstOrNull { it.episode.v !in user.watched }
     }
 
+    val sentToTv = stringResource(R.string.play_on_tv_sent)
     fun watchOnTv(episodeIndex: Int, episode: Episode) {
         val open = {
             YouTubeLinks.open(context, episode.v, season?.playlistId, episodeIndex, user.startSecondsFor(episode.v))
         }
-        if (container.settings.showTvHint) tvHintFor = open else open()
+        val youtube = { if (container.settings.showTvHint) tvHintFor = open else open() }
+        // Paired with the TV app: play it there (at the same second), with the phone as remote.
+        if (container.syncClient.pairedTvName != null) {
+            scope.launch {
+                if (container.syncClient.playOnTv(series.id, episode.v, user.startSecondsFor(episode.v), episode.d)) {
+                    android.widget.Toast.makeText(context, sentToTv, android.widget.Toast.LENGTH_SHORT).show()
+                    nav.remote()
+                } else {
+                    youtube()
+                }
+            }
+        } else {
+            youtube()
+        }
     }
 
     tvHintFor?.let { action ->

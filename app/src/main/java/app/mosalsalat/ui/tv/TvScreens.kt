@@ -380,6 +380,15 @@ fun TvSettingsScreen(nav: TvNav) {
                     }
                 }
             }
+            Section(stringResource(R.string.settings_text_size))
+            val textScale by settings.textScale.collectAsStateWithLifecycle()
+            Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Settings.TEXT_SCALES.forEachIndexed { i, sc ->
+                    TvButton(stringResource(app.mosalsalat.ui.settings.TEXT_SIZE_LABELS[i]),
+                        if (textScale == sc) Icons.Filled.Check else null, primary = textScale == sc,
+                        onClick = { settings.setTextScale(sc) })
+                }
+            }
             Section(stringResource(R.string.settings_playback))
             Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 TvButton(stringResource(R.string.settings_autoplay), if (autoplay) Icons.Filled.Check else Icons.Filled.Close,

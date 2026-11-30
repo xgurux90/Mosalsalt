@@ -149,6 +149,15 @@ fun SettingsScreen(nav: Nav) {
                 }
             }
 
+            Section(stringResource(R.string.settings_text_size))
+            val textScale by settings.textScale.collectAsStateWithLifecycle()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Settings.TEXT_SCALES.forEachIndexed { i, sc ->
+                    FilterChip(selected = textScale == sc, onClick = { settings.setTextScale(sc) },
+                        label = { Text(stringResource(TEXT_SIZE_LABELS[i])) })
+                }
+            }
+
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(stringResource(R.string.settings_playback))
             SwitchRow(stringResource(R.string.settings_autoplay), autoplay) {
@@ -230,7 +239,7 @@ fun SettingsScreen(nav: Nav) {
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(stringResource(R.string.sync_title))
-            TvSyncSection()
+            TvSyncSection(onRemote = { nav.remote() })
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(stringResource(R.string.backup_title))
@@ -304,3 +313,6 @@ private fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Uni
 
 /** The app's author (GitHub name). */
 const val AUTHOR = "xgurux90"
+
+/** Labels for Settings.TEXT_SCALES. */
+internal val TEXT_SIZE_LABELS = listOf(R.string.text_size_normal, R.string.text_size_large, R.string.text_size_larger)
