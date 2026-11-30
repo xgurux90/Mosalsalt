@@ -174,6 +174,10 @@ data class Episode(
     val p: Long = 0,
     /** 1 = the channel disabled embedding; must be opened in the YouTube app. */
     @SerialName("x") val notEmbeddable: Int = 0,
+    /** Episode title (from elCinema), if known. */
+    @SerialName("t") val title: String? = null,
+    /** Short episode summary (from elCinema), if known. */
+    @SerialName("s") val summary: String? = null,
 ) {
     val embeddable: Boolean get() = notEmbeddable == 0
 }

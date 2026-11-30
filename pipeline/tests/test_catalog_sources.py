@@ -385,3 +385,9 @@ def test_elcinema_parsing_and_matching():
     assert refresh_elcinema(state, wanted, today, client=Fake()) == 1
     assert state["sources"]["elcinema"]["k"]["data"]["id"] == 1400743
     assert refresh_elcinema(state, wanted, today, client=Fake()) == 0   # cached
+
+
+def test_elcinema_episode_counts_pick_the_right_version():
+    from mosalsalat.elcinema import _episode_gap
+    assert _episode_gap(30, 30) == 0 and _episode_gap(28, 30) == 2
+    assert _episode_gap(30, 15) == 500 > _episode_gap(None, 15) == 100   # a different-length remake ranks last

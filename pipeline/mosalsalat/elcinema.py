@@ -24,6 +24,8 @@ USER_AGENT = "MosalsalatCatalog/1.0 (personal catalog builder)"
 FOUND_TTL_DAYS = 90
 MISSING_TTL_DAYS = 30
 REQUEST_GAP_S = 1.0
+DATA_VERSION = 3          # bump to look series up again after parsing changes
+SUMMARY_CHARS = 240
 
 _COUNTRY_CODES = {"sy": "SY", "eg": "EG", "jo": "JO", "lb": "LB", "kw": "KW", "sa": "SA", "ae": "AE",
                   "iq": "IQ", "ps": "PS", "ma": "MA", "tn": "TN", "dz": "DZ", "qa": "QA", "bh": "BH", "om": "OM"}
@@ -86,25 +88,69 @@ def parse_work(page: str) -> dict:
         if len(story) > 30:
             out["overview"] = story[:1200]
 
+    person_ids: dict[str, int] = {}
+
     def people(label: str, role: str | None = None) -> list[str]:
         block = re.search(r"<li>\s*%s:?\s*</li>(.*?)</ul>" % label, page, re.S)
         if not block:
             return []
         names = []
         for li in re.findall(r"<li>(.*?)</li>", block.group(1), re.S):
-            a = re.search(r'<a href="/person/\d+/">([^<]+)</a>', li)
+            a = re.search(r'<a href="/person/(\d+)/">([^<]+)</a>', li)
             if not a:
                 continue
             if role and role not in li:
                 continue
-            names.append(html.unescape(a.group(1)).strip())
+            name = html.unescape(a.group(2)).strip()
+            names.append(name)
+            person_ids[name] = int(a.group(1))
         return names
 
     out["directors"] = people("ﺇﺧﺮاﺝ", "(مخرج)")
     out["cast"] = people("طاقم العمل")
+    out["personIds"] = person_ids
+    # Other parts (seasons) of the series: part number -> work id.
+    block = re.search(r"<li>\s*أجزاء أخرى:?\s*</li>(.*?)</ul>", page, re.S)
+    parts: dict[str, int] = {}
+    for wid, name in re.findall(r'<a href="/work/(\d+)/">([^<]+)</a>', block.group(1) if block else ""):
+        n = part_number(html.unescape(name).strip())
+        if n:
+            parts[str(n)] = int(wid)
+    out["parts"] = parts
     if m := re.search(r"\((\d+) حلقة\)", page):
         out["episodes"] = int(m.group(1))
     return out
+
+
+def parse_episodes(page: str) -> dict[str, list[str]]:
+    """Episode number -> [title, summary] from a work's episodes page."""
+    out: dict[str, list[str]] = {}
+    for m in re.finditer(r'<li>\s*حلقة #(\d+)\s*</li>\s*</ul>(.*?)<a class="button', page, re.S):
+        n, body = m.group(1), m.group(2)
+        title = re.search(r"<h6[^>]*>(.*?)</h6>", body, re.S)
+        summary = re.search(r"<p>(.*?)</p>", body, re.S)
+        t = _text(title.group(1)) if title else ""
+        sm = _text(summary.group(1))[:SUMMARY_CHARS] if summary else ""
+        if t or sm:
+            out[n] = [t, sm]
+    return out
+
+
+def parse_person_photo(page: str) -> str | None:
+    """A person's photo, if the page has one of its own (not a placeholder)."""
+    m = re.search(r'<meta property="og:image" content="([^"]+)"', page)
+    if m and "/uploads/" in m.group(1):
+        return m.group(1)
+    return None
+
+
+def _episode_gap(theirs: int | None, ours: int | None) -> int:
+    """How well episode counts agree: small gap = same series; a clearly different
+    count ranks below an unknown one (a remake with another length)."""
+    if not theirs or not ours:
+        return 100
+    gap = abs(theirs - ours)
+    return gap if gap <= max(3, ours // 4) else 500
 
 
 def is_tv(work: dict) -> bool:
@@ -131,12 +177,14 @@ class ElCinema:
         r.raise_for_status()
         return r.text
 
-    def find(self, title: str, countries: list[str], year: int | None) -> dict | None:
+    def find(self, title: str, countries: list[str], year: int | None, episodes: int | None = None) -> dict | None:
         """The elCinema series for [title], or None if there's no clear match.
 
-        A result counts when its name (without part numbers like "ج2") is the same
-        title, it is a TV series or programme, and country / year don't contradict ours.
-        The first part is preferred, since it carries the series' poster and story."""
+        A result counts when its name (without part markers like "ج2") is the same
+        title, it is a TV series or programme, and its country doesn't contradict ours.
+        [year] must be reliable (TMDB / Wikidata, not the YouTube upload year): it rules
+        out works more than 3 years away. Among several matches, the one whose episode
+        count is closest to ours wins, then the closest year, then the first part."""
         page = self._get("/search/work/", q=title)
         if not page:
             return None
@@ -144,7 +192,8 @@ class ElCinema:
         hits = [(wid, name) for wid, name in parse_search(page)
                 if normalize(base_title(name)).replace(" ", "") == key]
         hits.sort(key=lambda h: (part_number(h[1]) or 1, h[0]))
-        for wid, _ in hits[:3]:
+        candidates = []
+        for wid, name in hits[:4]:
             work_page = self._get(f"/work/{wid}/")
             if not work_page:
                 continue
@@ -153,11 +202,26 @@ class ElCinema:
                 continue
             if countries and work.get("countries") and not set(countries) & set(work["countries"]):
                 continue
-            if year and work.get("year") and abs(work["year"] - year) > 4:
+            if year and work.get("year") and abs(work["year"] - year) > 3:
                 continue
             work["id"] = wid
-            return work
-        return None
+            candidates.append((
+                _episode_gap(work.get("episodes"), episodes),
+                abs(work["year"] - year) if year and work.get("year") else 99,
+                part_number(name) or 1,
+                work,
+            ))
+        if not candidates:
+            return None
+        return min(candidates, key=lambda c: c[:3])[3]
+
+    def episodes(self, wid: int) -> dict[str, list[str]]:
+        page = self._get(f"/work/{wid}/episodes")
+        return parse_episodes(page) if page else {}
+
+    def person_photo(self, pid: int) -> str | None:
+        page = self._get(f"/person/{pid}/")
+        return parse_person_photo(page) if page else None
 
 
 def refresh_elcinema(state: dict, wanted: list[dict], today: dt.date, limit: int = 250,
@@ -171,15 +235,44 @@ def refresh_elcinema(state: dict, wanted: list[dict], today: dt.date, limit: int
         if done >= limit or (deadline is not None and time.monotonic() > deadline):
             break
         entry = cache.get(w["key"])
-        if entry:
+        if entry and entry.get("v") == DATA_VERSION:
             ttl = FOUND_TTL_DAYS if entry.get("data") else MISSING_TTL_DAYS
             if (today - dt.date.fromisoformat(entry["at"])).days < ttl:
                 continue
         try:
-            data = el.find(w["title"], w.get("countries") or [], w.get("year"))
+            data = el.find(w["title"], w.get("countries") or [], w.get("year"), w.get("episodes"))
         except Exception as exc:   # optional source: never fail the run
             log.warning("elCinema unavailable: %s", exc)
             break
-        cache[w["key"]] = {"at": today.isoformat(), "data": data}
+        cache[w["key"]] = {"at": today.isoformat(), "data": data, "v": DATA_VERSION}
+        done += 1
+    return done
+
+
+def refresh_elcinema_extras(state: dict, works: list[int], people: list[int], today: dt.date,
+                            limit: int = 300, deadline: float | None = None, client: ElCinema | None = None) -> int:
+    """Episode titles / summaries of [works] and photos of [people] (one page each),
+    into state['sources']['elcinemaEpisodes'][workId] and ['elcinemaPeople'][personId]."""
+    src = state.setdefault("sources", {})
+    eps_cache = src.setdefault("elcinemaEpisodes", {})
+    people_cache = src.setdefault("elcinemaPeople", {})
+    el = client or ElCinema()
+    done = 0
+    jobs = [("w", w) for w in works] + [("p", p) for p in people]
+    for kind, ident in jobs:
+        if done >= limit or (deadline is not None and time.monotonic() > deadline):
+            break
+        cache = eps_cache if kind == "w" else people_cache
+        entry = cache.get(str(ident))
+        if entry and (today - dt.date.fromisoformat(entry["at"])).days < FOUND_TTL_DAYS:
+            continue
+        try:
+            if kind == "w":
+                cache[str(ident)] = {"at": today.isoformat(), "eps": el.episodes(ident)}
+            else:
+                cache[str(ident)] = {"at": today.isoformat(), "photo": el.person_photo(ident)}
+        except Exception as exc:   # optional source: never fail the run
+            log.warning("elCinema unavailable: %s", exc)
+            break
         done += 1
     return done

@@ -563,6 +563,13 @@ private fun EpisodeRow(
                 Text(stringResource(R.string.episode_n, episode.n), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            episode.title?.let {
+                Text(it, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            episode.summary?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
             if (!watched && fraction > 0f && episode.d > 0) {
                 val left = ((1f - fraction) * episode.d / 60).toInt().coerceAtLeast(1)
                 Text(stringResource(R.string.ep_minutes_left, left), style = MaterialTheme.typography.bodySmall,

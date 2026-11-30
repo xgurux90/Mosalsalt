@@ -235,6 +235,9 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                     }
                     item(key = "episodes-$seasonIdx") {
                         val rowKey = "episodes-$seasonIdx"
+                        // The focused episode's summary (from elCinema) shows under the row.
+                        var focusedSummary by remember(rowKey) { mutableStateOf<String?>(null) }
+                        Column {
                         Box(Modifier.padding(top = 24.dp)) {
                             TvRowFrame(stringResource(R.string.episodes_count, season.episodes.size)) {
                                 val rowState = memory.row(rowKey)
@@ -253,10 +256,13 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                         TvWideCard(
                                             image = YouTubeLinks.thumbnail(ep.v),
                                             title = episodeLabel(series, season.n, ep.n),
-                                            subtitle = if (ep.d > 0) stringResource(R.string.minutes, (ep.d + 30) / 60) else null,
+                                            subtitle = listOfNotNull(
+                                                ep.title,
+                                                if (ep.d > 0) stringResource(R.string.minutes, (ep.d + 30) / 60) else null,
+                                            ).joinToString(" · ").ifEmpty { null },
                                             progress = if (watched) 0f else user.progress[ep.v]?.fraction ?: 0f,
                                             onClick = { nav.go(TvDest.Play(series.id, ep.v)) },
-                                            onFocus = { if (it) memory.onFocused(rowKey, ep.v, i) },
+                                            onFocus = { if (it) { memory.onFocused(rowKey, ep.v, i); focusedSummary = ep.summary } },
                                             width = 240.dp,
                                             badge = if (watched) Icons.Filled.CheckCircle else null,
                                             focusModifier = memory.modifierFor(rowKey, ep.v, i),
@@ -264,6 +270,12 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                     }
                                 }
                             }
+                        }
+                        focusedSummary?.let {
+                            Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = TvPadH).widthIn(max = 900.dp))
+                        }
                         }
                     }
                 }

@@ -31,7 +31,7 @@ import yaml
 from .arabic import has_arabic, normalize
 from .classify import clean_description, country_hints, detect_ramadan, detect_status, merge_genres
 from .discovery import Discovery
-from .elcinema import refresh_elcinema
+from .elcinema import DATA_VERSION as ELCINEMA_DATA_VERSION, refresh_elcinema, refresh_elcinema_extras
 from .feeds import Feeds
 from .sources import (TmdbIndex, match_key, refresh_arwiki_summaries, refresh_tmdb_index, refresh_wikidata,
                       wikidata_details, wikidata_playlists, wikidata_titles)
@@ -80,7 +80,9 @@ FULL_BUDGET = 6_800           # the daily full run; the rest is for the quick ru
 QUICK_BUDGET = 600            # a quick run: new episodes of channels with fresh uploads only
 QUICK_DETAILS = 10_000        # video lookups in a quick run (newest first, ~200 units)
 ELCINEMA_PER_RUN = 400          # series looked up on elCinema per day (about 3 pages each, 1 s apart)
-ELCINEMA_MINUTES = 14
+ELCINEMA_MINUTES = 12
+ELCINEMA_EXTRAS_PER_RUN = 500   # episode lists and actor photos (one page each)
+ELCINEMA_EXTRAS_MINUTES = 9
 ARWIKI_PER_RUN = 300           # Arabic Wikipedia summaries fetched per day (free, polite)
 RECENT_VIEWS_DAYS = 60        # series with an episode in this many days get daily view counts
 VIEWS_PER_RUN = 30_000        # at most ~600 units a day for those counts
@@ -736,6 +738,14 @@ def airing_schedule(episodes: list[dict], status: str, today: dt.date) -> dict |
     return {"days": week, "h": int(hour), "m": int((hour % 1) * 60) // 5 * 5}
 
 
+def _episode_text(entry: list | None) -> dict:
+    """Episode title ("t") and summary ("s") from elCinema, when known."""
+    if not entry:
+        return {}
+    title, summary = (entry + ["", ""])[:2]
+    return {**({"t": title} if title else {}), **({"s": summary} if summary else {})}
+
+
 def catalog_delta(base: dict, current: dict) -> dict:
     """What changed from the full catalog [base] to [current]: changed / new series in
     full, ids of removed ones, plus the (small) channel list and new people. The app
@@ -819,8 +829,12 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     wiki = wikidata_details(state)
     arwiki = state.get("sources", {}).get("arwiki", {})
     elcinema = state.get("sources", {}).get("elcinema", {})
+    el_episodes = state.get("sources", {}).get("elcinemaEpisodes", {})
+    el_people = state.get("sources", {}).get("elcinemaPeople", {})
     wanted_articles: list[str] = []
     wanted_elcinema: list[dict] = []
+    wanted_works: list[int] = []
+    wanted_people: list[int] = []
     for key, seasons in by_series.items():
         seasons.sort(key=lambda c: c["season"])
         first = seasons[0]
@@ -888,9 +902,13 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         wd = wiki.get(match_key(first["title"])) or {}
         # elCinema for what TMDB doesn't have (looked up on the next full run if new).
         el = (elcinema.get(key) or {}).get("data") or {}
-        if key not in elcinema and kind != KIND_CARTOON and not (meta.get("poster") and meta.get("overview")):
+        el_entry = elcinema.get(key)
+        if (not el_entry or el_entry.get("v") != ELCINEMA_DATA_VERSION) and kind != KIND_CARTOON \
+                and not (meta.get("poster") and meta.get("overview")):
+            # (no YouTube upload year here: old series are often uploaded decades later)
             wanted_elcinema.append({"key": key, "title": first["title"], "countries": countries,
-                                    "year": first_upload.year if first_upload else None})
+                                    "year": (first_air.year if first_air else None) or wd.get("year"),
+                                    "episodes": len(first["episodes"])})
         if not meta.get("countries") and el.get("countries"):
             countries = el["countries"]
         if wd.get("arwiki") and not meta.get("overview") and wd["arwiki"] not in arwiki:
@@ -913,6 +931,26 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                                meta.get("episodeCount") if len(seasons) == 1 else None,
                                last_upload, today)
         cast = meta.get("cast") or el.get("cast") or next((s["starring"] for s in seasons if s["starring"]), [])
+        # elCinema: photos of the cast TMDB has no picture of, and episode titles / summaries.
+        for name, pid in (el.get("personIds") or {}).items():
+            if name in people or name not in cast + (meta.get("directors") or el.get("directors") or []):
+                continue
+            entry = el_people.get(str(pid))
+            if entry is None:
+                wanted_people.append(pid)
+            elif entry.get("photo"):
+                people[name] = entry["photo"]
+        season_eps: dict[int, dict] = {}
+        if el.get("id"):
+            for s in seasons:
+                wid = (el.get("parts") or {}).get(str(s["season"])) or (el["id"] if s["season"] == 1 else None)
+                if wid is None:
+                    continue
+                entry = el_episodes.get(str(wid))
+                if entry is None:
+                    wanted_works.append(wid)
+                else:
+                    season_eps[s["season"]] = entry.get("eps") or {}
         thumb_vid = first["episodes"][0]["v"]
         series_out.append({
             "id": _series_id(key),
@@ -940,8 +978,9 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             "seasons": [{
                 "n": s["season"],
                 "playlistId": s["playlistId"],
-                "episodes": [{"v": e["v"], "n": e["n"] if isinstance(e["n"], int) and e["n"] > 0 else i,
-                              "d": e["d"] or 0, "p": e["p"] or 0, **({"x": 1} if not e["e"] else {})}
+                "episodes": [{"v": e["v"], "n": (n := e["n"] if isinstance(e["n"], int) and e["n"] > 0 else i),
+                              "d": e["d"] or 0, "p": e["p"] or 0, **({"x": 1} if not e["e"] else {}),
+                              **_episode_text(season_eps.get(s["season"], {}).get(str(n)))}
                              for i, e in enumerate(s["episodes"], 1)],
             } for s in seasons],
         })
@@ -951,6 +990,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     series_out.sort(key=lambda s: -s["updatedAt"])
     state["arwikiWanted"] = wanted_articles
     state["elcinemaWanted"] = wanted_elcinema
+    state["elcinemaWantedWorks"] = list(dict.fromkeys(wanted_works))
+    state["elcinemaWantedPeople"] = list(dict.fromkeys(wanted_people))
     channels_out = []
     for cid in sorted({s["channelId"] for s in series_out}):
         cfg = channel_cfg.get(cid, {})
@@ -1168,9 +1209,11 @@ def main(argv: list[str] | None = None) -> int:
     if not args.quick:
         # elCinema (free, polite) for series TMDB doesn't know: its own time budget,
         # before YouTube, so a long YouTube day can't crowd it out.
-        n = refresh_elcinema(state, state.get("elcinemaWanted", []), today, limit=ELCINEMA_PER_RUN,
-                             deadline=time.monotonic() + ELCINEMA_MINUTES * 60)
-        log.info("elCinema: %d series looked up", n)
+        until = time.monotonic() + ELCINEMA_MINUTES * 60
+        n = refresh_elcinema(state, state.get("elcinemaWanted", []), today, limit=ELCINEMA_PER_RUN, deadline=until)
+        m = refresh_elcinema_extras(state, state.get("elcinemaWantedWorks", []), state.get("elcinemaWantedPeople", []),
+                                    today, limit=ELCINEMA_EXTRAS_PER_RUN, deadline=until + ELCINEMA_EXTRAS_MINUTES * 60)
+        log.info("elCinema: %d series looked up, %d episode lists / photos", n, m)
     channel_cfg, resolved, quota_hit, queued = fetch_all(fetcher, discovery, entries,
                                                          cfg.get("playlists") or [], today,
                                                          feeds=Feeds(), titles=titles, quick=args.quick)
