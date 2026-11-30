@@ -97,6 +97,10 @@ fun LicensesList(modifier: Modifier = Modifier, contentPadding: PaddingValues = 
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item { TmdbAttribution(Modifier.fillMaxWidth().padding(vertical = 8.dp)) }
+        item {
+            Text(stringResource(R.string.sources_credit), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         items(LIBS, key = { it.name }) { lib ->
             var focused by remember { mutableStateOf(false) }
             Column(

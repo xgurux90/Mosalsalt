@@ -13,7 +13,7 @@ official player. Everything runs on free services.
 | **Three sections** | Home has tabs for **مسلسلات** (drama series), **برامج** (TV programmes: talk shows, religious programmes, cooking, فوازير, games and pranks, kids' programmes, sports, documentaries) and **كرتون** (classic Arabic-dubbed cartoons). Programme episodes are dated and listed newest first. |
 | **Auto-discovery** | The daily job searches YouTube for more series: known titles from TMDB and Wikidata that aren't in the app yet, plus search phrases such as "مسلسل سوري كامل" or "مسلسل بدوي أردني". Only real series are kept: numbered, full-length episodes, no clips or promos. |
 | **New episodes, fast** | A full catalog update runs once a day, and quick updates run four more times a day. A quick update checks the channels' free RSS feeds and fetches only channels with new uploads. |
-| **Details** | Posters, story, cast, directors, year and rating come from TMDB. Cast is also read from "بطولة: …" lines in video descriptions. |
+| **Details** | Posters, story, cast, directors, year and rating come from TMDB, and for series TMDB doesn't know, from [elCinema](https://elcinema.com), Wikidata and Arabic Wikipedia. Cast is also read from "بطولة: …" lines in video descriptions. |
 | **Categories** | Country (Syria / Egypt / Jordan first), genre (social, comedy, Levantine period/شامي, Bedouin, historical, crime …), **Ramadan season**, decade, channel, actor/director, airing vs. complete. Sort by recently updated, newest, oldest, rating, A–Z or most episodes. |
 | **Search** | Arabic-aware: ignores diacritics and أ/إ/آ/ا, ة/ه, ى/ي differences, tolerates typos, and understands English letters and Arabizi (`bab al hara`, `day3a day3a`). Searches titles, actors, directors and channels. |
 | **Popular now** | **Most watched this week** (a Top 10 from YouTube view counts), "Because you watched" and "Because you loved" rows. **Loved it** / **Not for me** buttons tune the suggestions. |
@@ -120,6 +120,7 @@ cd pipeline && pip install -r requirements.txt && python -m pytest -q tests
 * Videos play in YouTube's official embedded player, as YouTube's terms require: ads are not blocked and nothing is downloaded.
 * Some channels disable embedding. Those episodes show an **Open in YouTube** button.
 * This product uses the TMDB API but is not endorsed or certified by TMDB.
+* Some posters, stories and details come from elCinema.com (read politely: about one page a second, cached for weeks), Wikidata (CC0) and Arabic Wikipedia (CC BY-SA).
 * Open-source licences of the libraries and fonts are listed in the app under **Settings → Open-source licences**.
 
 ## Author
