@@ -31,6 +31,7 @@ import yaml
 from .arabic import has_arabic, normalize
 from .classify import clean_description, country_hints, detect_ramadan, detect_status, merge_genres
 from .discovery import Discovery
+from .elcinema import refresh_elcinema
 from .feeds import Feeds
 from .sources import (TmdbIndex, match_key, refresh_arwiki_summaries, refresh_tmdb_index, refresh_wikidata,
                       wikidata_details, wikidata_playlists, wikidata_titles)
@@ -78,6 +79,8 @@ DAILY_QUOTA = 9_500           # all runs of one quota day together stay under Yo
 FULL_BUDGET = 6_800           # the daily full run; the rest is for the quick runs during the day
 QUICK_BUDGET = 600            # a quick run: new episodes of channels with fresh uploads only
 QUICK_DETAILS = 10_000        # video lookups in a quick run (newest first, ~200 units)
+ELCINEMA_PER_RUN = 400          # series looked up on elCinema per day (about 3 pages each, 1 s apart)
+ELCINEMA_MINUTES = 14
 ARWIKI_PER_RUN = 300           # Arabic Wikipedia summaries fetched per day (free, polite)
 RECENT_VIEWS_DAYS = 60        # series with an episode in this many days get daily view counts
 VIEWS_PER_RUN = 30_000        # at most ~600 units a day for those counts
@@ -815,7 +818,9 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     # Wikidata / Arabic Wikipedia fill in what TMDB doesn't know (poster, year, story).
     wiki = wikidata_details(state)
     arwiki = state.get("sources", {}).get("arwiki", {})
+    elcinema = state.get("sources", {}).get("elcinema", {})
     wanted_articles: list[str] = []
+    wanted_elcinema: list[dict] = []
     for key, seasons in by_series.items():
         seasons.sort(key=lambda c: c["season"])
         first = seasons[0]
@@ -881,10 +886,18 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             except ValueError:
                 pass
         wd = wiki.get(match_key(first["title"])) or {}
+        # elCinema for what TMDB doesn't have (looked up on the next full run if new).
+        el = (elcinema.get(key) or {}).get("data") or {}
+        if key not in elcinema and kind != KIND_CARTOON and not (meta.get("poster") and meta.get("overview")):
+            wanted_elcinema.append({"key": key, "title": first["title"], "countries": countries,
+                                    "year": first_upload.year if first_upload else None})
+        if not meta.get("countries") and el.get("countries"):
+            countries = el["countries"]
         if wd.get("arwiki") and not meta.get("overview") and wd["arwiki"] not in arwiki:
             wanted_articles.append(wd["arwiki"])
         wiki_text = (arwiki.get(wd.get("arwiki") or "") or {}).get("text") or None
-        year = first_air.year if first_air else (wd.get("year") or (first_upload.year if first_upload else None))
+        year = first_air.year if first_air else (
+            el.get("year") or wd.get("year") or (first_upload.year if first_upload else None))
         texts = [first["title"]] + [t for s in seasons for t in s["texts"]]
         latest_season = seasons[-1]
         span = (_date(max(e["p"] for e in latest_season["episodes"] if e["p"])) -
@@ -899,15 +912,15 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         status = detect_status(meta.get("status"), numbers,
                                meta.get("episodeCount") if len(seasons) == 1 else None,
                                last_upload, today)
-        cast = meta.get("cast") or next((s["starring"] for s in seasons if s["starring"]), [])
+        cast = meta.get("cast") or el.get("cast") or next((s["starring"] for s in seasons if s["starring"]), [])
         thumb_vid = first["episodes"][0]["v"]
         series_out.append({
             "id": _series_id(key),
             "title": first["title"],
-            "titleEn": meta.get("nameEn"),
-            "overview": meta.get("overview") or wiki_text or next(
+            "titleEn": meta.get("nameEn") or el.get("nameEn"),
+            "overview": meta.get("overview") or el.get("overview") or wiki_text or next(
                 (d for d in (clean_description(t) for s in seasons for t in s["texts"][1:]) if d), None),
-            "poster": meta.get("poster") or wd.get("image"),
+            "poster": meta.get("poster") or el.get("poster") or wd.get("image"),
             "backdrop": meta.get("backdrop"),
             "thumb": f"https://i.ytimg.com/vi/{thumb_vid}/hqdefault.jpg",
             "year": year,
@@ -916,9 +929,9 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             "kind": kind,
             "ramadan": ramadan,
             "status": status,
-            "rating": meta.get("rating"),
+            "rating": meta.get("rating") or el.get("rating"),
             "cast": cast,
-            "directors": meta.get("directors", []),
+            "directors": meta.get("directors") or el.get("directors", []),
             "channelId": first["channelId"],
             "tmdbId": meta.get("tmdbId"),
             "updatedAt": uploads[-1] if uploads else 0,
@@ -937,6 +950,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
 
     series_out.sort(key=lambda s: -s["updatedAt"])
     state["arwikiWanted"] = wanted_articles
+    state["elcinemaWanted"] = wanted_elcinema
     channels_out = []
     for cid in sorted({s["channelId"] for s in series_out}):
         cfg = channel_cfg.get(cid, {})
@@ -1151,6 +1165,12 @@ def main(argv: list[str] | None = None) -> int:
     # Syrian titles first (most under-represented), then the rest, alternating sources.
     titles.sort(key=lambda t: t[1] != "SY")
 
+    if not args.quick:
+        # elCinema (free, polite) for series TMDB doesn't know: its own time budget,
+        # before YouTube, so a long YouTube day can't crowd it out.
+        n = refresh_elcinema(state, state.get("elcinemaWanted", []), today, limit=ELCINEMA_PER_RUN,
+                             deadline=time.monotonic() + ELCINEMA_MINUTES * 60)
+        log.info("elCinema: %d series looked up", n)
     channel_cfg, resolved, quota_hit, queued = fetch_all(fetcher, discovery, entries,
                                                          cfg.get("playlists") or [], today,
                                                          feeds=Feeds(), titles=titles, quick=args.quick)
@@ -1200,7 +1220,10 @@ def main(argv: list[str] | None = None) -> int:
         f"* TMDB calls: {tmdb.calls if tmdb else 'disabled (no TMDB_API_KEY)'}; "
         f"TMDB list of known series: {len(tmdb_index)} titles",
         f"* With poster: {sum(1 for x in catalog['series'] if x.get('poster'))} "
-        f"({sum(1 for x in catalog['series'] if 'wikimedia' in (x.get('poster') or ''))} from Wikidata), "
+        f"({sum(1 for x in catalog['series'] if 'wikimedia' in (x.get('poster') or ''))} from Wikidata, "
+        f"{sum(1 for x in catalog['series'] if 'elcinema' in (x.get('poster') or ''))} from elCinema), "
+        f"elCinema: {sum(1 for v in state.get('sources', {}).get('elcinema', {}).values() if v.get('data'))} found "
+        f"/ {len(state.get('sources', {}).get('elcinema', {}))} looked up, "
         f"Arabic Wikipedia stories: {sum(1 for v in state.get('sources', {}).get('arwiki', {}).values() if v.get('text'))}, "
         f"matched on TMDB: {sum(1 for x in catalog['series'] if x.get('tmdbId'))}",
         f"* Episode lengths still unknown: {len(fetcher.missing_details())}",

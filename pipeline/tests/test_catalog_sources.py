@@ -322,3 +322,66 @@ def test_catalog_delta():
     assert [x["id"] for x in d["series"]] == ["s2", "s4"]
     assert d["removed"] == ["s3"] and d["people"] == {"b": "2"} and d["channels"] == [{"id": "c"}]
     assert catalog_delta(now, now)["series"] == []
+
+
+ELCINEMA_WORK = """
+<h1>
+ <span class="left notranslate" dir="rtl">ضيعة ضايعة ج1</span>
+ <span class="left">
+ (2008)
+ </span>
+ <span class= "right" dir="ltr">Deiaa Dayea 1</span>
+</h1>
+<div class="intro-box"><div class="row">
+ <li><a href="/work/1400743/gallery/1/"><img src="https://media0110.elcinema.com/uploads/_315x420_abc.jpg" alt="" /></a></li>
+ <a title="x" href="/work/1400743/stats"><div class="stars-orange-60"><i class="fa fa-star fa-1x "></i><div>8.8</div></div></a>
+ <ul class="list-separator"><li><a href="/index/work/category/3">مسلسل</a></li><li><a href="/index/work/country/sy">سوريا</a></li></ul>
+ <hr/>
+ <p>يعرض المسلسل تفاصيل حياة البسطاء في قرية صغيرة<a href='#' id='read-more'>...اقرأ المزيد</a><span class='hide'> منسية في الجبال السورية.</span></p>
+ <ul class="list-separator list-title">
+ <li>ﺇﺧﺮاﺝ:</li>
+ <li><a href="/person/1/">الليث حجو</a> <span class="subheader">(مخرج)</span></li>
+ <li><a href="/person/2/">مساعد</a> <span class="subheader">(مخرج منفذ)</span></li>
+ </ul>
+ <ul class="list-separator list-title">
+ <li>طاقم العمل:</li>
+ <li><a href="/person/3/">نضال سيجري</a> </li>
+ <li><a href="/person/4/">باسم ياخور</a> </li>
+ <li><a href="/work/1400743/cast">(المزيد)</a></li>
+ </ul>
+</div></div>
+<h3 class="section-title"><a href="/work/1400743/episodes">حلقات المسلسل</a> (27 حلقة)</h3>
+"""
+
+
+def test_elcinema_parsing_and_matching():
+    from mosalsalat.elcinema import ElCinema, base_title, parse_search, parse_work, refresh_elcinema
+    w = parse_work(ELCINEMA_WORK)
+    assert w["year"] == 2008 and w["nameEn"] == "Deiaa Dayea" and w["countries"] == ["SY"] and w["rating"] == 8.8
+    assert w["poster"].endswith("_315x420_abc.jpg") and w["episodes"] == 27
+    assert w["overview"] == "يعرض المسلسل تفاصيل حياة البسطاء في قرية صغيرة منسية في الجبال السورية."
+    assert w["directors"] == ["الليث حجو"] and w["cast"] == ["نضال سيجري", "باسم ياخور"]
+    assert base_title("ضيعة ضايعة ج2") == "ضيعة ضايعة" and base_title("الهيبة (العودة)") == "الهيبة"
+    search = '<a href="/work/9/">ضيعة ضايعة ج2</a><a href="/work/1400743/">ضيعة ضايعة ج1</a><a href="/work/5/">الضايعة</a>'
+    assert parse_search(search) == [(9, "ضيعة ضايعة ج2"), (1400743, "ضيعة ضايعة ج1"), (5, "الضايعة")]
+
+    class Fake(ElCinema):
+        def __init__(self):
+            super().__init__(gap=0)
+            self.paths = []
+        def _get(self, path, **params):
+            self.paths.append(path)
+            return search if path.startswith("/search") else ELCINEMA_WORK
+
+    el = Fake()
+    found = el.find("مسلسل ضيعة ضايعة", ["SY"], 2009)
+    assert found["id"] == 1400743 and el.paths[1] == "/work/1400743/"    # the first part first
+    assert Fake().find("ضيعة ضايعة", ["EG"], None) is None                # wrong country
+    assert Fake().find("ضيعة ضايعة", ["SY"], 2020) is None                # far from the year
+
+    state: dict = {}
+    today = dt.date(2026, 1, 1)
+    wanted = [{"key": "k", "title": "ضيعة ضايعة", "countries": ["SY"], "year": 2008}]
+    assert refresh_elcinema(state, wanted, today, client=Fake()) == 1
+    assert state["sources"]["elcinema"]["k"]["data"]["id"] == 1400743
+    assert refresh_elcinema(state, wanted, today, client=Fake()) == 0   # cached

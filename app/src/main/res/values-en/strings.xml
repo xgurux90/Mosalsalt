@@ -306,4 +306,5 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="jump_to_episode">Go to episode %1$d</string>
     <string name="season_mark_watched">Mark season as watched</string>
     <string name="season_mark_unwatched">Mark season as unwatched</string>
+    <string name="sources_credit">Some posters, stories and series details come from elCinema.com, Wikidata and Arabic Wikipedia.</string>
 </resources>

@@ -308,4 +308,5 @@
     <string name="jump_to_episode">انتقل إلى الحلقة %1$d</string>
     <string name="season_mark_watched">تحديد الموسم كمُشاهَد</string>
     <string name="season_mark_unwatched">إلغاء مشاهدة الموسم</string>
+    <string name="sources_credit">بعض الملصقات والقصص والمعلومات عن المسلسلات من elCinema.com وويكي بيانات (Wikidata) وويكيبيديا العربية.</string>
 </resources>
