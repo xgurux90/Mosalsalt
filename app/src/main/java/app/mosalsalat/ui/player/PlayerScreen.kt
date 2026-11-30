@@ -54,7 +54,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -119,7 +118,7 @@ fun PlayerScreen(nav: Nav, seriesId: String, videoId: String) {
     val host = LocalPhonePlayerHost.current
     LoadEpisodes(listOf(seriesId))
     if (series == null || host == null || !series.hasEpisodes || series.allEpisodes.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        app.mosalsalat.ui.components.WaitingOrUnavailable(missing = state.index != null && series == null, onBack = nav::back)
     } else {
         PlayerContent(nav, series, videoId, host)
     }

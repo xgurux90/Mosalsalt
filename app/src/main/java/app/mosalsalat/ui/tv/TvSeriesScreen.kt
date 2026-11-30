@@ -92,7 +92,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
     val series = index?.byId?.get(seriesId)
     LoadEpisodes(listOf(seriesId))   // the series list has no episodes; they arrive in a moment
     if (index == null || series == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        app.mosalsalat.ui.components.WaitingOrUnavailable(missing = index != null, onBack = { nav.back() })
         return
     }
     val memory = nav.memoryFor(TvDest.Detail(seriesId))

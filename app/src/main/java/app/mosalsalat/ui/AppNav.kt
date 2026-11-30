@@ -14,6 +14,8 @@ import app.mosalsalat.ui.player.LocalPhonePlayerHost
 import app.mosalsalat.ui.player.PhonePlayerHost
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -115,21 +117,50 @@ object Routes {
 }
 
 /** Callbacks screens use to move around. */
-class Nav(private val controller: NavHostController) {
-    fun openSeries(id: String, sharedKey: String? = null) = controller.navigate(Routes.series(id, sharedKey))
-    fun openPerson(name: String) = controller.navigate(Routes.person(name))
-    fun play(seriesId: String, videoId: String) = controller.navigate(Routes.player(seriesId, videoId))
-    fun browse(filter: Filter) = controller.navigate(Routes.browse(filter))
-    fun settings() = controller.navigate(Routes.SETTINGS)
-    fun stats() = controller.navigate(Routes.STATS)
-    fun dedication() = controller.navigate(Routes.DEDICATION)
-    fun licenses() = controller.navigate(Routes.LICENSES)
-    fun remote() = controller.navigate(Routes.REMOTE)
+class Nav(private val controller: NavHostController, private val currentTab: () -> String = { Routes.HOME }) {
+    /**
+     * Opens [route] from the screen on top only once that screen is fully shown, so a quick
+     * double tap (or a tap during the page animation) doesn't open the same page twice,
+     * which then needed Back twice.
+     */
+    private fun go(route: String) {
+        if (controller.currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == false) return
+        controller.navigate(route)
+    }
+
+    fun openSeries(id: String, sharedKey: String? = null) = go(Routes.series(id, sharedKey))
+    fun openPerson(name: String) = go(Routes.person(name))
+    fun play(seriesId: String, videoId: String) = go(Routes.player(seriesId, videoId))
+    fun browse(filter: Filter) = go(Routes.browse(filter))
+    fun settings() = go(Routes.SETTINGS)
+    fun stats() = go(Routes.STATS)
+    fun dedication() = go(Routes.DEDICATION)
+    fun licenses() = go(Routes.LICENSES)
+    fun remote() = go(Routes.REMOTE)
     fun back() { controller.popBackStack() }
-    fun tab(route: String) = controller.navigate(route) {
-        popUpTo(controller.graph.findStartDestination().id) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
+
+    /** Links from outside the app (notifications, the TV, widgets): opened even during start-up. */
+    fun openLink(route: String) = controller.navigate(route)
+
+    /**
+     * Bottom bar. Another tab: switch to it, where it was left. The tab already in use:
+     * back to its first page (a series opened from Home -> Home again). Without this,
+     * the saved tab state brought the same series straight back.
+     */
+    fun tab(route: String) {
+        if (route == currentTab()) {
+            val pattern = if (route == Routes.BROWSE) Routes.browsePattern else route
+            val root = runCatching { controller.getBackStackEntry(pattern) }.getOrNull()
+            if (root != null) {
+                if (controller.currentBackStackEntry?.id != root.id) controller.popBackStack(root.destination.id, inclusive = false)
+                return
+            }
+        }
+        controller.navigate(route) {
+            popUpTo(controller.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
     }
 }
 
@@ -163,9 +194,12 @@ private fun NavGraphBuilder.screen(
 @Composable
 fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, String>?, onDeepLinkHandled: () -> Unit) {
     val controller = rememberNavController()
-    val nav = Nav(controller)
     val backStack by controller.currentBackStackEntryAsState()
     val route = backStack?.destination?.route.orEmpty()
+    // The tab the pages on screen belong to (stays lit while a series from it is open).
+    var currentTab by rememberSaveable { mutableStateOf(Routes.HOME) }
+    LaunchedEffect(route) { tabs.firstOrNull { it.route == route.substringBefore('?') }?.let { currentTab = it.route } }
+    val nav = remember(controller) { Nav(controller) { currentTab } }
     val showBar = !route.startsWith("player") && route != Routes.DEDICATION
     val container = LocalContainer.current
 
@@ -210,7 +244,7 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
         controller.currentBackStackEntryFlow.first()
         if (!container.settings.dedicationShown && openPlay == null && openSeriesId == null) {
             container.settings.dedicationShown = true
-            nav.dedication()
+            nav.openLink(Routes.DEDICATION)
         }
     }
 
@@ -218,8 +252,8 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
         if (openSeriesId == null && !openMyList && openPlay == null) return@LaunchedEffect
         controller.currentBackStackEntryFlow.first()
         when {
-            openPlay != null -> { nav.play(openPlay.first, openPlay.second); onDeepLinkHandled() }
-            openSeriesId != null -> { nav.openSeries(openSeriesId); onDeepLinkHandled() }
+            openPlay != null -> { nav.openLink(Routes.player(openPlay.first, openPlay.second)); onDeepLinkHandled() }
+            openSeriesId != null -> { nav.openLink(Routes.series(openSeriesId, null)); onDeepLinkHandled() }
             openMyList -> { nav.tab(Routes.MY_LIST); onDeepLinkHandled() }
         }
     }
@@ -231,7 +265,7 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
                 NavigationBar {
                     tabs.forEach { tab ->
                         NavigationBarItem(
-                            selected = route.substringBefore('?') == tab.route,
+                            selected = currentTab == tab.route,
                             onClick = { nav.tab(tab.route) },
                             icon = { Icon(tab.icon, null) },
                             label = { Text(stringResource(tab.label)) },
