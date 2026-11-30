@@ -77,6 +77,8 @@ DAILY_QUOTA = 9_500           # all runs of one quota day together stay under Yo
 FULL_BUDGET = 6_800           # the daily full run; the rest is for the quick runs during the day
 QUICK_BUDGET = 600            # a quick run: new episodes of channels with fresh uploads only
 QUICK_DETAILS = 10_000        # video lookups in a quick run (newest first, ~200 units)
+RECENT_VIEWS_DAYS = 60        # series with an episode in this many days get daily view counts
+VIEWS_PER_RUN = 30_000        # at most ~600 units a day for those counts
 ROTATE_DAYS = 7               # channels without feed news are still re-read this often
 LOW_YIELD = 3                 # fewer playlist series than this: also group the channel's uploads
 NEW_UPLOAD_CHANNELS_PER_RUN = 8
@@ -341,6 +343,26 @@ class Fetcher:
         ids = (known[start:] + known[:start])[:max_videos]
         self._store_details(ids)
         st["cursor"] = (start + len(ids)) % len(known)
+        return len(ids)
+
+    def recent_catalog_videos(self, days: int = RECENT_VIEWS_DAYS) -> list[str]:
+        """Episodes of catalog playlists that got a new episode in the last [days] days
+        (what "most watched this week" is about), newest playlists first."""
+        cutoff = time.time() - days * 86_400
+        catalog = self._catalog_set()
+        recent = []
+        for pid in catalog:
+            items = self.state["playlists"].get(pid, {}).get("items") or []
+            newest = max((i[3] for i in items if len(i) > 3 and i[3]), default=0)
+            if newest >= cutoff:
+                recent.append((newest, [i[0] for i in items]))
+        recent.sort(key=lambda r: -r[0])
+        return [v for _, ids in recent for v in ids if self.state["videos"].get(v, [0, 0, 0]) != [0, 0, 0]]
+
+    def refresh_views(self, max_videos: int) -> int:
+        """Daily view counts for recent series (1 unit per 50 videos), for the weekly Top 10."""
+        ids = self.recent_catalog_videos()[:max_videos]
+        self._store_details(ids)
         return len(ids)
 
     def channels_with_news(self, feeds: Feeds, channel_ids: list[str]) -> set[str]:
@@ -892,7 +914,7 @@ def fetch_all(fetcher: Fetcher, discovery: Discovery, entries: list[dict], playl
     2. playlists waiting to be judged, then re-reading channels whose free RSS feed
        shows new uploads (plus a slow rotation through all channels as a safety net)
     3. searching for new series (100 units each) with what is left
-    4. re-checking a slice of old videos for deletions.
+    4. today's view counts of recent series, then re-checking a slice of old videos for deletions.
 
     A quick run (several times a day) only does the cheap part of 2: channels whose feed
     shows new uploads, and the lengths of those new episodes.
@@ -980,7 +1002,11 @@ def fetch_all(fetcher: Fetcher, discovery: Discovery, entries: list[dict], playl
             queued = discovery.search(today, titles, max_searches=max(0, (left() - SEARCH_RESERVE) // 100))
             fetcher.fetch_details_for(discovery.pending_video_ids())
 
-        # 4. Weed out deleted videos.
+        # 4. Today's view counts of recent series (for "most watched this week").
+        if left() > 300:
+            fetcher.refresh_views(min(VIEWS_PER_RUN, (left() - 200) * 50))
+
+        # 5. Weed out deleted videos.
         if left() > 200:
             fetcher.recheck_videos(min(RECHECK_PER_RUN, (left() - 100) * 50))
     except QuotaExhausted as exc:

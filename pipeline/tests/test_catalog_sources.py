@@ -239,3 +239,16 @@ def test_quick_run_only_reads_channels_with_news():
     state["feedSeen"] = {"UC2": ["OLD"]}
     fetch_all(f, D(), [{"id": "UC1"}, {"id": "UC2"}], [], dt.date(2026, 1, 1), feeds=feeds, quick=True)
     assert f.yt.read == ["UC1"]    # even though UC1 was already read today
+
+
+def test_view_counts_refresh_recent_series_first():
+    import time as t
+    now = int(t.time())
+    state = {"lastPlaylists": ["NEW", "OLD", "MID"], "videos": {"n1": [1, 1, 0], "m1": [1, 1, 0], "o1": [1, 1, 0], "gone": [0, 0, 0]},
+             "playlists": {
+                 "NEW": {"items": [["n1", "t", 0, now - 86_400], ["gone", "t", 1, now]]},
+                 "MID": {"items": [["m1", "t", 0, now - 20 * 86_400]]},
+                 "OLD": {"items": [["o1", "t", 0, now - 400 * 86_400]]},
+             }}
+    f = Fetcher(object(), state)
+    assert f.recent_catalog_videos() == ["n1", "m1"]   # newest first; old series and deleted videos skipped
