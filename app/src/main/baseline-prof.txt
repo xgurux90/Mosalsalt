@@ -1,0 +1,6 @@
+# Start-up profile: Android compiles these ahead of time when the app is installed
+# (profileinstaller does it for APKs installed outside the Play Store), so the first
+# screens open faster, especially on slow TVs. Compose and the other libraries add
+# their own rules automatically.
+HSPLapp/mosalsalat/**;->**(**)**
+Lapp/mosalsalat/**;

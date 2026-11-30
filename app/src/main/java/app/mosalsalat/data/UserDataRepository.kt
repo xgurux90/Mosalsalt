@@ -206,6 +206,17 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
         )
     }
 
+    /** Marks a whole season as watched (or not). */
+    fun setSeasonWatched(seriesId: String, videoIds: List<String>, watched: Boolean) = update { d ->
+        if (watched) {
+            val last = videoIds.lastOrNull() ?: return@update d
+            d.copy(watched = d.watched + videoIds,
+                lastWatched = d.lastWatched + (seriesId to LastWatched(last, System.currentTimeMillis())))
+        } else {
+            d.copy(watched = d.watched - videoIds.toSet(), progress = d.progress - videoIds.toSet())
+        }
+    }
+
     fun removeFromHistory(seriesId: String) = update { it.copy(lastWatched = it.lastWatched - seriesId) }
 
     fun clearHistory() = update { it.copy(lastWatched = emptyMap(), progress = emptyMap(), watched = emptySet()) }

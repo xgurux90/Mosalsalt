@@ -12,6 +12,10 @@
     <queries>
         <package android:name="com.google.android.youtube" />
         <package android:name="com.google.android.youtube.tv" />
+        <!-- Voice search on TV. -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
     </queries>
 
     <!-- Also installable on Android TV (remote / D-pad navigation). -->

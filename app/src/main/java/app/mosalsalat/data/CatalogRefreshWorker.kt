@@ -37,7 +37,7 @@ class CatalogRefreshWorker(context: Context, params: WorkerParameters) : Corouti
     override suspend fun doWork(): Result {
         val container = (applicationContext as MosalsalatApp).container
         container.catalog.refresh()
-        val index = container.catalog.state.value.index ?: return Result.success()
+        val index = container.catalog.fullState.value.index ?: return Result.success()
         val data = container.userData.data.value
         val ids = if (container.settings.notifyNewEpisodes) data.myList.keys + data.reminders else data.reminders
         val updates = ids.mapNotNull { id ->

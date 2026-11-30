@@ -286,4 +286,26 @@
     <string name="sync_tv_code">رمز الربط: %1$s</string>
     <string name="sync_tv_help">في تطبيق الهاتف: الإعدادات ← المزامنة ← البحث عن التلفاز، ثم أدخل هذا الرمز. بعدها تتم المزامنة تلقائياً عند فتح التطبيق على الهاتف.</string>
     <string name="sync_tv_last">آخر مزامنة: %1$s</string>
+    <string name="close">إغلاق</string>
+    <string name="crash_title">توقّف التطبيق فجأة</string>
+    <string name="crash_body">هل ترسل تقرير الخطأ حتى نصلحه؟ يحتوي على الخطأ وطراز جهازك فقط، ولا يُرسل شيء دون موافقتك.</string>
+    <string name="crash_body_tv">امسح الرمز بكاميرا هاتفك لإرسال تقرير الخطأ على GitHub. يحتوي على الخطأ وطراز الجهاز فقط.</string>
+    <string name="crash_subject">تقرير خطأ في تطبيق مسلسلات</string>
+    <string name="crash_send">إرسال</string>
+    <string name="crash_github">فتح على GitHub</string>
+    <string name="crash_no">لا، شكراً</string>
+    <string name="problem_title">الإبلاغ عن مشكلة</string>
+    <string name="problem_order">ترتيب الحلقات خاطئ</string>
+    <string name="problem_missing">حلقات ناقصة</string>
+    <string name="problem_not_series">ليس مسلسلاً (مقاطع أو إعلانات)</string>
+    <string name="problem_unofficial">نسخة غير رسمية</string>
+    <string name="problem_info">معلومات أو صورة خاطئة</string>
+    <string name="problem_playback">لا تعمل الحلقات</string>
+    <string name="problem_tv_scan">امسح الرمز بكاميرا هاتفك لفتح البلاغ على GitHub وإرساله.</string>
+    <string name="voice_search">البحث بالصوت</string>
+    <string name="key_space">مسافة</string>
+    <string name="key_delete">حذف</string>
+    <string name="jump_to_episode">انتقل إلى الحلقة %1$d</string>
+    <string name="season_mark_watched">تحديد الموسم كمُشاهَد</string>
+    <string name="season_mark_unwatched">إلغاء مشاهدة الموسم</string>
 </resources>

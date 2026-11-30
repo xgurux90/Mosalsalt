@@ -1,5 +1,10 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.material.icons.filled.Mic
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.speech.RecognizerIntent
+import android.content.Intent
 import app.mosalsalat.ui.settings.AUTHOR
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -127,6 +132,23 @@ fun TvSearchScreen(nav: TvNav) {
     fun type(text: String) { query = text }
     fun open() { if (query.isNotBlank()) container.userData.addRecentSearch(query) }
 
+    // Voice search with the remote's microphone (the TV's own speech recognition).
+    val context = LocalContext.current
+    val canSpeak = remember {
+        context.packageManager.queryIntentActivities(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0).isNotEmpty()
+    }
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { type(it) }
+    }
+    val speakPrompt = stringResource(R.string.voice_search)
+    fun listen() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (latin) "en" else "ar")
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, speakPrompt)
+        runCatching { speech.launch(intent) }
+    }
+
     Row(Modifier.fillMaxSize()) {
         // Keyboard.
         Column(Modifier.width(400.dp).fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(top = TvPadV)) {
@@ -158,10 +180,17 @@ fun TvSearchScreen(nav: TvNav) {
                 }
             }
             Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Key(null, Icons.Filled.SpaceBar, 92.dp, onClick = { if (query.isNotEmpty() && !query.endsWith(" ")) type("$query ") })
-                Key(null, Icons.AutoMirrored.Filled.Backspace, 66.dp, onClick = { type(query.dropLast(1)) })
+                Key(null, Icons.Filled.SpaceBar, 92.dp, onClick = { if (query.isNotEmpty() && !query.endsWith(" ")) type("$query ") },
+                    description = stringResource(R.string.key_space))
+                Key(null, Icons.AutoMirrored.Filled.Backspace, 66.dp, onClick = { type(query.dropLast(1)) },
+                    description = stringResource(R.string.key_delete))
                 Key(stringResource(R.string.filter_clear), null, 76.dp, onClick = { type("") })
                 Key(if (latin) "أبج" else "ABC", null, 66.dp, onClick = { latin = !latin })
+            }
+            if (canSpeak) {
+                Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                    Key(speakPrompt, Icons.Filled.Mic, 352.dp, onClick = { listen() })
+                }
             }
         }
         // Results.
@@ -193,7 +222,10 @@ fun TvSearchScreen(nav: TvNav) {
 }
 
 @Composable
-private fun Key(label: String?, icon: ImageVector?, width: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun Key(
+    label: String?, icon: ImageVector?, width: Dp, onClick: () -> Unit, modifier: Modifier = Modifier,
+    description: String? = null,
+) {
     var focused by remember { mutableStateOf(false) }
     Box(
         modifier.width(width).height(42.dp)
@@ -205,8 +237,10 @@ private fun Key(label: String?, icon: ImageVector?, width: Dp, onClick: () -> Un
         contentAlignment = Alignment.Center,
     ) {
         val fg = if (focused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-        if (icon != null) Icon(icon, null, tint = fg)
-        if (label != null) Text(label, color = fg, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (icon != null) Icon(icon, if (label == null) description else null, tint = fg)
+            if (label != null) Text(label, color = fg, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 

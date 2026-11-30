@@ -2,6 +2,13 @@
 
 package app.mosalsalat.ui.detail
 
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.MyLocation
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.rememberLazyListState
+import app.mosalsalat.ui.components.ProblemReportDialog
+import androidx.compose.material.icons.outlined.Flag
 import app.mosalsalat.ui.theme.titleLettering
 import app.mosalsalat.ui.components.BadgeStyle
 import app.mosalsalat.ui.components.AppBadge
@@ -166,6 +173,8 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
     var overviewExpanded by remember { mutableStateOf(false) }
     var tvHintFor by remember { mutableStateOf<(() -> Unit)?>(null) }
     val inMyList = series.id in user.myList
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val similar = remember(series.id, index) { Discover.similarTo(series, index.catalog.series, 15) }
     val nextUnwatched = remember(series, user.watched) {
@@ -195,7 +204,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
             .fillMaxSize()
             .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.55f), 0.45f to background, 1f to background)),
     ) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
             item(key = "header") {
                 Box(Modifier.fillMaxWidth()) {
                     AsyncImage(
@@ -290,6 +299,13 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                             notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
                     })
+                    var reporting by remember { mutableStateOf(false) }
+                    TextButton(onClick = { reporting = true }) {
+                        Icon(Icons.Outlined.Flag, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.problem_title))
+                    }
+                    if (reporting) ProblemReportDialog(series, onDismiss = { reporting = false })
                 }
             }
 
@@ -363,6 +379,33 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                             Icon(Icons.Filled.FastForward, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.next_unwatched, next.episode.n))
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // Jump down the list to where you are.
+                        resume?.ref?.takeIf { it.season == season }?.let { cur ->
+                            TextButton(onClick = {
+                                // The episode rows come right after this item, in the order shown.
+                                val tools = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "episode-tools" }?.index
+                                val order = cur.season.episodes.map { it.v }.let { if (descending) it.reversed() else it }
+                                val pos = order.indexOf(cur.episode.v)
+                                if (tools != null && pos >= 0) scope.launch { listState.animateScrollToItem(tools + 1 + pos) }
+                            }) {
+                                Icon(Icons.Filled.MyLocation, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.jump_to_episode, cur.episode.n))
+                            }
+                        }
+                        season?.let { s ->
+                            val allWatched = s.episodes.all { it.v in user.watched }
+                            TextButton(onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                container.userData.setSeasonWatched(series.id, s.episodes.map { it.v }, !allWatched)
+                            }) {
+                                Icon(if (allWatched) Icons.Filled.RadioButtonUnchecked else Icons.Filled.DoneAll, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(if (allWatched) R.string.season_mark_unwatched else R.string.season_mark_watched))
+                            }
                         }
                     }
                 }
@@ -538,3 +581,4 @@ private fun EpisodeRow(
         }
     }
 }
+

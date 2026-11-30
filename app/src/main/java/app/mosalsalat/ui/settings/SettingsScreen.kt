@@ -72,6 +72,7 @@ fun SettingsScreen(nav: Nav) {
     val settings = container.settings
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val kids = container.profiles.current.collectAsStateWithLifecycle().value.kids
     val state by container.catalog.state.collectAsStateWithLifecycle()
     var autoplay by remember { mutableStateOf(settings.autoplayNext) }
     var notify by remember { mutableStateOf(settings.notifyNewEpisodes) }
@@ -99,6 +100,10 @@ fun SettingsScreen(nav: Nav) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Section(stringResource(R.string.tv_profiles))
+            ProfilesSection()
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(stringResource(R.string.settings_language))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = lang == "ar", onClick = {
@@ -147,6 +152,7 @@ fun SettingsScreen(nav: Nav) {
                 }
             }
 
+            if (!kids) {   // a kids profile can't change the catalog, history, sync or backups
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(stringResource(R.string.settings_catalog))
             val count = state.index?.catalog?.series?.size ?: 0
@@ -237,6 +243,7 @@ fun SettingsScreen(nav: Nav) {
                 }
             }
 
+            }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             FilledTonalButton(onClick = { nav.dedication() }) {
                 Icon(Icons.Filled.Favorite, null, tint = Color(0xFFE5484D))

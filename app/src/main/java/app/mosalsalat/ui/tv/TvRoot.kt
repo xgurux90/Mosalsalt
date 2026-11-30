@@ -194,6 +194,9 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
         nav.go(TvDest.Play(sid, vid))
     }
 
+    // After a crash: offer the report as a QR code for the phone.
+    TvCrashReportDialog()
+
     // The dedication opens by itself the first time.
     LaunchedEffect(Unit) {
         if (!container.settings.dedicationShown) {

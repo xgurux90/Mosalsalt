@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.TextStyle
@@ -37,6 +38,7 @@ fun RankNumber(rank: Int, size: TextUnit = 96.sp, modifier: Modifier = Modifier)
         )
         Text(
             rank.toString(),
+            modifier = Modifier.clearAndSetSemantics {},   // the outline above already reads the number
             style = TextStyle(
                 fontSize = size, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.background,
                 shadow = Shadow(Color(0x66000000), Offset(0f, 4f), 8f),

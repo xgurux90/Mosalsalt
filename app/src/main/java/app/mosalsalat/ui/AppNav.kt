@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui
 
+import app.mosalsalat.ui.components.CrashReportDialog
 import app.mosalsalat.ui.player.LocalPhonePlayerHost
 import app.mosalsalat.ui.player.PhonePlayerHost
 import kotlinx.coroutines.delay
@@ -180,6 +181,9 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
             }
         }
     }
+
+    // After a crash: offer to send the report.
+    CrashReportDialog()
 
     // The dedication opens by itself the first time.
     LaunchedEffect(Unit) {

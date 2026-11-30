@@ -23,6 +23,10 @@ class Settings(context: Context) {
         get() = prefs.getString("catalog_etag", null)
         set(v) = prefs.edit { putString("catalog_etag", v) }
 
+    var deltaEtag: String?
+        get() = prefs.getString("delta_etag", null)
+        set(v) = prefs.edit { putString("delta_etag", v) }
+
     var catalogFetchedAt: Long
         get() = prefs.getLong("catalog_fetched_at", 0)
         set(v) = prefs.edit { putLong("catalog_fetched_at", v) }

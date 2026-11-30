@@ -1,11 +1,16 @@
 package app.mosalsalat.data
 
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.combine
 import java.io.InputStream
 import java.io.FilterInputStream
 import android.content.Context
 import android.util.Log
 import app.mosalsalat.core.Catalog
+import app.mosalsalat.core.CatalogDelta
 import app.mosalsalat.core.CatalogIndex
+import app.mosalsalat.core.withDelta
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,10 +49,34 @@ class CatalogRepository(
     private val http: OkHttpClient,
     private val scope: CoroutineScope,
 ) {
+    /** The full catalog (changes once a day). */
     private val file = File(context.filesDir, "catalog.json")
+    /** The latest changes since that full catalog (from the catalog's quick runs). */
+    private val deltaFile = File(context.filesDir, "catalog-delta.json")
+    @Volatile private var base: Catalog? = null
     private val mutex = Mutex()
     private val _state = MutableStateFlow(CatalogState())
-    val state: StateFlow<CatalogState> = _state.asStateFlow()
+
+    /** The whole catalog, whatever profile is open (background checks use it). */
+    val fullState: StateFlow<CatalogState> = _state.asStateFlow()
+
+    private val kidsOnly = MutableStateFlow(false)
+    private var kidsCache: Pair<CatalogIndex, CatalogIndex>? = null
+
+    /** A kids profile sees cartoons and children's programmes only, on every screen. */
+    fun setKidsOnly(value: Boolean) { kidsOnly.value = value }
+
+    private fun kidsIndex(full: CatalogIndex): CatalogIndex {
+        kidsCache?.takeIf { it.first === full }?.let { return it.second }
+        val kids = CatalogIndex(full.catalog.copy(series = full.catalog.series.filter { it.isForKids() }))
+        kidsCache = full to kids
+        return kids
+    }
+
+    /** What the screens show: the catalog, or its kids part for a kids profile. */
+    val state: StateFlow<CatalogState> = combine(_state, kidsOnly) { s, kids ->
+        if (kids && s.index != null) s.copy(index = kidsIndex(s.index)) else s
+    }.stateIn(scope, SharingStarted.Eagerly, CatalogState())
 
     fun start() {
         scope.launch(Dispatchers.IO) {
@@ -63,7 +92,44 @@ class CatalogRepository(
                 .onFailure { Log.w(TAG, "no readable local catalog", it) }
                 .getOrNull()
         if (catalog != null && _state.value.index == null) {
-            _state.update { it.copy(index = CatalogIndex(catalog), lastUpdated = settings.catalogFetchedAt) }
+            base = catalog
+            val delta = if (deltaFile.exists()) runCatching { deltaFile.inputStream().buffered().use { CatalogDelta.parse(it) } }.getOrNull() else null
+            val current = delta?.let { catalog.withDelta(it) } ?: catalog
+            _state.update { it.copy(index = CatalogIndex(current), lastUpdated = settings.catalogFetchedAt) }
+        }
+    }
+
+    /** Where the quick-run changes are published, next to the full catalog (null for other URLs). */
+    private fun deltaUrl(): String? = settings.catalogUrl.takeIf { it.endsWith("/catalog.json") }
+        ?.removeSuffix("catalog.json")?.plus("catalog-delta.json.gz")
+
+    /**
+     * Tries the small change file first. Returns UPDATED / UNCHANGED when that was enough,
+     * or null when the full catalog has to be downloaded (new day's base, or no delta).
+     */
+    private fun refreshFromDelta(): RefreshOutcome? {
+        val url = deltaUrl() ?: return null
+        val current = base ?: return null
+        val builder = Request.Builder().url(url)
+        settings.deltaEtag?.takeIf { deltaFile.exists() }?.let { builder.header("If-None-Match", it) }
+        http.newCall(builder.build()).execute().use { resp ->
+            val now = System.currentTimeMillis()
+            if (resp.code == 304) {
+                settings.catalogFetchedAt = now
+                _state.update { it.copy(refreshing = false, lastUpdated = now) }
+                return RefreshOutcome.UNCHANGED
+            }
+            if (!resp.isSuccessful) return null
+            val bytes = resp.body?.bytes() ?: return null
+            val text = (if (bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte())
+                GZIPInputStream(bytes.inputStream()).readBytes() else bytes)
+            val delta = runCatching { CatalogDelta.parse(text.inputStream()) }.getOrNull() ?: return null
+            if (delta.base != current.generatedAt) return null   // a new full catalog is out
+            deltaFile.writeBytes(text)
+            settings.deltaEtag = resp.header("ETag")
+            settings.catalogFetchedAt = now
+            _state.update { CatalogState(CatalogIndex(current.withDelta(delta)), false, null, now, null) }
+            return RefreshOutcome.UPDATED
         }
     }
 
@@ -77,6 +143,8 @@ class CatalogRepository(
         mutex.withLock {
             _state.update { it.copy(refreshing = true, error = null) }
             try {
+                runCatching { refreshFromDelta() }.onFailure { Log.w(TAG, "delta update failed", it) }
+                    .getOrNull()?.let { return@withLock it }
                 // The compressed copy is ~5x smaller; fall back to the plain file if it isn't there.
                 val url = settings.catalogUrl
                 val urls = if (url.endsWith(".json")) listOf("$url.gz", url) else listOf(url)
@@ -116,7 +184,13 @@ class CatalogRepository(
                             }
                             settings.catalogEtag = resp.header("ETag")
                             settings.catalogFetchedAt = now
+                            // A new full catalog: the old changes no longer apply.
+                            base = catalog
+                            deltaFile.delete()
+                            settings.deltaEtag = null
                             _state.update { CatalogState(CatalogIndex(catalog), false, null, now, null) }
+                            // Today's changes since it, if any (a few KB).
+                            runCatching { refreshFromDelta() }
                             RefreshOutcome.UPDATED
                         }
                         resp.code == 404 -> throw IOException(

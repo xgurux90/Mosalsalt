@@ -32,6 +32,42 @@ data class Catalog(
     }
 }
 
+/**
+ * What changed since a full catalog ([base] = its generatedAt): published by the
+ * catalog's quick runs during the day, so apps download a few KB instead of everything.
+ */
+@Serializable
+data class CatalogDelta(
+    val version: Int = 1,
+    val base: String = "",
+    val generatedAt: String = "",
+    val channels: List<Channel> = emptyList(),
+    val people: Map<String, String> = emptyMap(),
+    /** New and changed series, in full. */
+    val series: List<Series> = emptyList(),
+    /** Ids of series no longer in the catalog. */
+    val removed: List<String> = emptyList(),
+) {
+    companion object {
+        @OptIn(ExperimentalSerializationApi::class)
+        fun parse(input: InputStream): CatalogDelta = Catalog.json.decodeFromStream(serializer(), input)
+    }
+}
+
+/** [this] full catalog with [delta] applied (newest updates first, as in the full file). */
+fun Catalog.withDelta(delta: CatalogDelta): Catalog {
+    if (delta.base != generatedAt) return this
+    val changed = delta.series.associateBy { it.id }
+    val gone = delta.removed.toSet()
+    val kept = series.filter { it.id !in gone && it.id !in changed }
+    return copy(
+        generatedAt = delta.generatedAt,
+        channels = delta.channels.ifEmpty { channels },
+        people = people + delta.people,
+        series = (delta.series + kept).sortedByDescending { it.updatedAt },
+    )
+}
+
 @Serializable
 data class Channel(
     val id: String,

@@ -1,5 +1,8 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -46,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -189,6 +193,9 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                     },
                                 )
                             }
+                            var reporting by remember { mutableStateOf(false) }
+                            TvButton(stringResource(R.string.problem_title), Icons.Outlined.Flag, onClick = { reporting = true })
+                            if (reporting) TvProblemReport(series, onDismiss = { reporting = false })
                             resume?.let { r ->
                                 TvButton(
                                     text = stringResource(R.string.open_youtube),
@@ -216,6 +223,16 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                     }
                 }
                 if (season != null) {
+                    item(key = "season-tools-$seasonIdx") {
+                        val allWatched = season.episodes.all { it.v in user.watched }
+                        Row(Modifier.padding(start = TvPadH, top = 20.dp)) {
+                            TvButton(
+                                stringResource(if (allWatched) R.string.season_mark_unwatched else R.string.season_mark_watched),
+                                if (allWatched) Icons.Filled.RadioButtonUnchecked else Icons.Filled.DoneAll,
+                                onClick = { container.userData.setSeasonWatched(series.id, season.episodes.map { it.v }, !allWatched) },
+                            )
+                        }
+                    }
                     item(key = "episodes-$seasonIdx") {
                         val rowKey = "episodes-$seasonIdx"
                         Box(Modifier.padding(top = 24.dp)) {
