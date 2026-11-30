@@ -20,6 +20,10 @@ class RateLimited(QuotaExhausted):
     """A per-feature daily limit (e.g. search queries); other calls may still work."""
 
 
+class Unavailable(QuotaExhausted):
+    """YouTube kept timing out: stop fetching for this run (everything so far is kept)."""
+
+
 class YouTube:
     def __init__(self, api_key: str, budget: int = 9000, session: requests.Session | None = None,
                  deadline: float | None = None):
@@ -38,7 +42,15 @@ class YouTube:
         params["key"] = self.key
         for attempt in range(4):
             self.used += cost
-            r = self.http.get(API + endpoint, params=params, timeout=30)
+            try:
+                r = self.http.get(API + endpoint, params=params, timeout=30)
+            except requests.RequestException as exc:
+                # A timeout or dropped connection must not crash the whole run.
+                log.warning("YouTube %s network error (try %d): %s", endpoint, attempt + 1, exc)
+                if attempt == 3:
+                    raise Unavailable(f"network error: {exc}") from exc
+                time.sleep(3 * (attempt + 1))
+                continue
             if r.status_code == 200:
                 return r.json()
             if r.status_code == 403 and "quota" in r.text.lower():
@@ -48,6 +60,8 @@ class YouTube:
             if r.status_code == 404:
                 return {"items": []}
             if r.status_code >= 500:
+                if attempt == 3:
+                    raise Unavailable(f"YouTube error {r.status_code}")
                 time.sleep(2 ** attempt)
                 continue
             log.warning("YouTube %s %s -> %s %s", endpoint, params.get("id") or params.get("playlistId"),

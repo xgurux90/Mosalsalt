@@ -32,7 +32,12 @@ class Tmdb:
         params.update(self.params)
         for attempt in range(4):
             self.calls += 1
-            r = self.http.get(API + path, params=params, headers=self.headers, timeout=30)
+            try:
+                r = self.http.get(API + path, params=params, headers=self.headers, timeout=30)
+            except requests.RequestException as exc:
+                log.warning("TMDB %s network error (try %d): %s", path, attempt + 1, exc)
+                time.sleep(2 * (attempt + 1))
+                continue
             if r.status_code == 200:
                 return r.json()
             if r.status_code == 429 or r.status_code >= 500:

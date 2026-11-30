@@ -40,7 +40,7 @@ class FakeYT:
             yield {"id": pid, "snippet": {"channelId": ch, "channelTitle": cht, "title": title, "description": ""},
                    "contentDetails": {"itemCount": len(items)}}
 
-    def playlist_items(self, pid, stop_at=None):
+    def playlist_items(self, pid, stop_at=None, **kw):
         return [{"snippet": {"title": t, "position": n, "description": "", "publishedAt": _iso(T0 + n * 86400)},
                  "contentDetails": {"videoId": v}, "status": {"privacyStatus": "public"}}
                 for n, (v, t, _) in enumerate(self.PLAYLISTS[pid][3])]

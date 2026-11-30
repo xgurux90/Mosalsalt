@@ -16,7 +16,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.BufferedInputStream
 import java.io.File
+import java.util.zip.GZIPInputStream
 import java.io.IOException
 
 data class CatalogState(
@@ -65,12 +67,17 @@ class CatalogRepository(
         mutex.withLock {
             _state.update { it.copy(refreshing = true, error = null) }
             try {
-                val builder = Request.Builder().url(settings.catalogUrl)
-                settings.githubToken.takeIf { it.isNotBlank() }?.let { builder.header("Authorization", "token $it") }
-                if (file.exists() && _state.value.index != null) {
-                    settings.catalogEtag?.let { builder.header("If-None-Match", it) }
+                // The compressed copy is ~5x smaller; fall back to the plain file if it isn't there.
+                val url = settings.catalogUrl
+                val urls = if (url.endsWith(".json")) listOf("$url.gz", url) else listOf(url)
+                var call = request(urls[0])
+                var resp = http.newCall(call).execute()
+                if (resp.code == 404 && urls.size > 1) {
+                    resp.close()
+                    call = request(urls[1])
+                    resp = http.newCall(call).execute()
                 }
-                http.newCall(builder.build()).execute().use { resp ->
+                resp.use {
                     val now = System.currentTimeMillis()
                     when {
                         resp.code == 304 -> {
@@ -82,7 +89,13 @@ class CatalogRepository(
                             val body = resp.body ?: throw IOException("empty response")
                             // Download to a temporary file, check it parses, then replace the old copy.
                             val tmp = File(file.path + ".tmp")
-                            tmp.outputStream().use { out -> body.byteStream().use { it.copyTo(out) } }
+                            tmp.outputStream().use { out ->
+                                val input = BufferedInputStream(body.byteStream())
+                                input.mark(2)
+                                val gzip = input.read() == 0x1f && input.read() == 0x8b
+                                input.reset()
+                                (if (gzip) GZIPInputStream(input) else input).use { it.copyTo(out) }
+                            }
                             val catalog = tmp.inputStream().buffered().use { Catalog.parse(it) }
                             if (!tmp.renameTo(file)) {
                                 tmp.copyTo(file, overwrite = true)
@@ -106,7 +119,16 @@ class CatalogRepository(
         }
     }
 
-    fun refreshAsync() {
+    private fun request(url: String): Request {
+        val builder = Request.Builder().url(url)
+        settings.githubToken.takeIf { it.isNotBlank() }?.let { builder.header("Authorization", "token $it") }
+        if (file.exists() && _state.value.index != null) {
+            settings.catalogEtag?.let { builder.header("If-None-Match", it) }
+        }
+        return builder.build()
+    }
+
+        fun refreshAsync() {
         scope.launch { refresh() }
     }
 

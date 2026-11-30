@@ -22,7 +22,7 @@ class FakeYT:
         yield {"id": "PL2", "snippet": {"title": "برومو المسلسلات", "description": ""},
                "contentDetails": {"itemCount": 9}}
 
-    def playlist_items(self, pid, stop_at=None):
+    def playlist_items(self, pid, stop_at=None, **kw):
         if pid == "PL1":
             # deliberately out of order + a promo
             order = [3, 1, 2, 5, 4] + list(range(6, 13))

@@ -1,0 +1,200 @@
+"""Lists of known Arabic series from outside YouTube.
+
+* TMDB "discover": every series TMDB knows per country (Syria, Egypt, Jordan...),
+  fetched page by page about once a week. Used to match our titles locally (far
+  more matches, far fewer calls than one search per title) and to look on
+  YouTube for well-known series we don't have yet.
+* Wikidata (free, CC0): Syrian / Egyptian / Jordanian TV series with their Arabic
+  names and, when someone linked it, the official YouTube playlist.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import logging
+import re
+
+import requests
+
+from .arabic import normalize
+
+log = logging.getLogger(__name__)
+
+INDEX_COUNTRIES = ["SY", "EG", "JO", "LB", "KW", "SA", "AE", "IQ", "PS"]
+REFRESH_DAYS = 7
+MAX_PAGES = 120          # TMDB stops at 500; 120 pages x 20 = 2400 per country is plenty
+WIKIDATA = "https://query.wikidata.org/sparql"
+WIKIDATA_COUNTRIES = {"Q858": "SY", "Q79": "EG", "Q810": "JO", "Q822": "LB"}
+
+_PREFIX = re.compile(r"^(?:مسلسل|المسلسل)\s+")
+_SEASON = re.compile(r"\s+(?:الجزء|الموسم)\s+\S+$")
+
+
+def match_key(title: str) -> str:
+    """Comparable form of a series title: normalized, without 'مسلسل' and season words."""
+    t = normalize(title or "")
+    t = _PREFIX.sub("", t)
+    t = _SEASON.sub("", t)
+    t = re.sub(r"\s+\d+$", "", t)
+    return t.replace(" ", "")
+
+
+def _stale(entry: dict | None, today: dt.date) -> bool:
+    if not entry or not entry.get("at"):
+        return True
+    return (today - dt.date.fromisoformat(entry["at"])).days >= REFRESH_DAYS
+
+
+# ---------------------------------------------------------------------------
+# TMDB index
+# ---------------------------------------------------------------------------
+def refresh_tmdb_index(tmdb, state: dict, today: dt.date) -> None:
+    """Keeps state['sources']['tmdb'] = {at, items: [[id, name, original, year, countries, popularity]]}."""
+    src = state.setdefault("sources", {})
+    if tmdb is None or not _stale(src.get("tmdb"), today):
+        return
+    items: dict[int, list] = {}
+    for country in INDEX_COUNTRIES:
+        page, pages = 1, 1
+        while page <= min(pages, MAX_PAGES):
+            data = tmdb._get("discover/tv", with_origin_country=country, language="ar",
+                             sort_by="popularity.desc", include_null_first_air_dates="false", page=page)
+            if not data:
+                break
+            pages = int(data.get("total_pages") or 1)
+            for r in data.get("results", []):
+                year = (r.get("first_air_date") or "")[:4]
+                items[r["id"]] = [r["id"], r.get("name") or "", r.get("original_name") or "",
+                                  int(year) if year.isdigit() else None,
+                                  r.get("origin_country") or [country], round(r.get("popularity") or 0, 1)]
+            page += 1
+        log.info("TMDB index: %s -> %d series so far", country, len(items))
+    if items:
+        src["tmdb"] = {"at": today.isoformat(), "items": list(items.values())}
+
+
+class TmdbIndex:
+    """Local lookup of TMDB series by title."""
+
+    def __init__(self, state: dict):
+        self.by_key: dict[str, list[list]] = {}
+        for it in (state.get("sources", {}).get("tmdb") or {}).get("items", []):
+            for name in {it[1], it[2]}:
+                k = match_key(name)
+                if len(k) >= 2:
+                    self.by_key.setdefault(k, []).append(it)
+
+    def __len__(self) -> int:
+        return len(self.by_key)
+
+    def find(self, title: str, countries: list[str], year_hint: int | None) -> int | None:
+        """TMDB id of the best match, or None. Exact (normalized) title match only."""
+        cands = self.by_key.get(match_key(title))
+        if not cands:
+            return None
+
+        def score(it: list) -> float:
+            s = 0.0
+            if countries and set(it[4]) & set(countries):
+                s += 2
+            if year_hint and it[3]:
+                gap = abs(it[3] - year_hint)
+                s += 2 if gap <= 1 else (1 if gap <= 4 else -1)
+            return s + min(it[5], 50) / 100
+
+        best = max(cands, key=score)
+        # Several different series share a short title: only accept a clear winner.
+        if len(cands) > 1 and countries and not set(best[4]) & set(countries):
+            return None
+        return best[0]
+
+    def wanted_titles(self, have: set[str], countries: list[str], limit: int) -> list[tuple[str, str]]:
+        """Popular series we don't have yet: (title, country), most popular first."""
+        seen: set[str] = set()
+        out: list[tuple[float, str, str]] = []
+        for cands in self.by_key.values():
+            for it in cands:
+                k = match_key(it[1])
+                if k in have or k in seen or not it[1]:
+                    continue
+                c = next((c for c in it[4] if c in countries), None)
+                if not c:
+                    continue
+                seen.add(k)
+                out.append((it[5], it[1], c))
+        out.sort(reverse=True)
+        return [(t, c) for _, t, c in out[:limit]]
+
+
+# ---------------------------------------------------------------------------
+# Wikidata
+# ---------------------------------------------------------------------------
+_SPARQL = """
+SELECT ?s ?country ?ar ?pl ?year WHERE {
+  VALUES ?country { %s }
+  ?s wdt:P31/wdt:P279* wd:Q5398426 ; wdt:P495 ?country .
+  OPTIONAL { ?s rdfs:label ?ar FILTER(LANG(?ar) = "ar") }
+  OPTIONAL { ?s wdt:P4300 ?pl }
+  OPTIONAL { ?s wdt:P580 ?start }
+  BIND(YEAR(?start) AS ?year)
+}
+"""
+
+
+def refresh_wikidata(state: dict, today: dt.date, session: requests.Session | None = None) -> None:
+    """Keeps state['sources']['wikidata'] = {at, items: [[title, country, year, [playlistIds]]]}."""
+    src = state.setdefault("sources", {})
+    if not _stale(src.get("wikidata"), today):
+        return
+    http = session or requests.Session()
+    query = _SPARQL % " ".join(f"wd:{q}" for q in WIKIDATA_COUNTRIES)
+    try:
+        r = http.get(WIKIDATA, params={"query": query, "format": "json"}, timeout=90,
+                     headers={"User-Agent": "MosalsalatCatalog/1.0 (personal catalog builder)",
+                              "Accept": "application/sparql-results+json"})
+        r.raise_for_status()
+        rows = r.json()["results"]["bindings"]
+    except Exception as exc:   # optional source: never fail the run
+        log.warning("Wikidata unavailable: %s", exc)
+        return
+    items: dict[str, list] = {}
+    for b in rows:
+        sid = b["s"]["value"]
+        country = WIKIDATA_COUNTRIES.get(b["country"]["value"].rsplit("/", 1)[-1])
+        it = items.setdefault(sid, [None, country, None, []])
+        if "ar" in b and not it[0]:
+            it[0] = b["ar"]["value"]
+        if "year" in b and b["year"]["value"].isdigit():
+            it[2] = int(b["year"]["value"])
+        if "pl" in b and b["pl"]["value"] not in it[3]:
+            it[3].append(b["pl"]["value"])
+    kept = [it for it in items.values() if it[0] or it[3]]
+    log.info("Wikidata: %d series (%d with a YouTube playlist)", len(kept), sum(1 for it in kept if it[3]))
+    src["wikidata"] = {"at": today.isoformat(), "items": kept}
+
+
+def wikidata_playlists(state: dict) -> dict[str, list[str]]:
+    """Official YouTube playlists linked on Wikidata: playlistId -> [country]."""
+    out = {}
+    for title, country, _, pls in (state.get("sources", {}).get("wikidata") or {}).get("items", []):
+        for pid in pls:
+            if pid.startswith("PL") or pid.startswith("OL"):
+                out[pid] = [country] if country else []
+    return out
+
+
+def wikidata_titles(state: dict, have: set[str], limit: int) -> list[tuple[str, str]]:
+    """Known series (Arabic name) we don't have yet: (title, country), newest first."""
+    rows = [(it[2] or 0, it[0], it[1]) for it in (state.get("sources", {}).get("wikidata") or {}).get("items", [])
+            if it[0] and match_key(it[0]) not in have]
+    rows.sort(reverse=True)
+    seen: set[str] = set()
+    out = []
+    for _, title, country in rows:
+        k = match_key(title)
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append((title, country or ""))
+        if len(out) >= limit:
+            break
+    return out
