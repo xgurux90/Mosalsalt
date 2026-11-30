@@ -1,5 +1,9 @@
 package app.mosalsalat.ui.tv
 
+import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -105,5 +109,47 @@ fun TvProblemReport(series: app.mosalsalat.core.Series, onDismiss: () -> Unit) {
     } else {
         val (t, b) = app.mosalsalat.util.problemReport(series, chosen)
         TvQrReportDialog(stringResource(R.string.problem_title), stringResource(R.string.problem_tv_scan), t, b, onDismiss)
+    }
+}
+
+/** On TV: "A new version is available", with what's new and a one-press update. */
+@Composable
+fun TvUpdateDialog() {
+    val updater = app.mosalsalat.LocalContainer.current.updater
+    LaunchedEffect(Unit) { updater.check() }
+    val show by updater.dialog.collectAsStateWithLifecycle()
+    val update by updater.available.collectAsStateWithLifecycle()
+    val progress by updater.progress.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var failed by remember { mutableStateOf(false) }
+    val u = update
+    if (!show || u == null) return
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Dialog(onDismissRequest = { if (progress == null) updater.closeDialog() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.widthIn(max = 760.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp))
+                .padding(32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(stringResource(R.string.update_title, u.version), style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold)
+            if (u.notes.isNotBlank()) {
+                Text(u.notes, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 10)
+            }
+            progress?.let {
+                androidx.compose.material3.LinearProgressIndicator(progress = { it },
+                    modifier = Modifier.fillMaxWidth())
+            }
+            if (failed) Text(stringResource(R.string.update_failed), color = MaterialTheme.colorScheme.error)
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                TvButton(stringResource(R.string.update_now), null, primary = true, modifier = Modifier.focusRequester(focus),
+                    onClick = { if (progress == null) scope.launch { failed = !updater.downloadAndInstall(u) } })
+                TvButton(stringResource(R.string.update_later), null, onClick = { if (progress == null) updater.closeDialog() })
+            }
+        }
     }
 }

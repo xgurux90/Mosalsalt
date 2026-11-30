@@ -309,4 +309,12 @@
     <string name="season_mark_watched">تحديد الموسم كمُشاهَد</string>
     <string name="season_mark_unwatched">إلغاء مشاهدة الموسم</string>
     <string name="sources_credit">بعض الملصقات والقصص والمعلومات عن المسلسلات من elCinema.com وويكي بيانات (Wikidata) وويكيبيديا العربية.</string>
+    <string name="update_title">إصدار جديد متاح: %1$s</string>
+    <string name="update_whats_new">الجديد:</string>
+    <string name="update_now">تحديث الآن</string>
+    <string name="update_later">لاحقاً</string>
+    <string name="update_failed">تعذّر التنزيل. تحقّق من الإنترنت وحاول مجدداً.</string>
+    <string name="update_keeps_data">يُثبَّت فوق الإصدار الحالي، وتبقى قائمتك وتقدّم المشاهدة كما هي.</string>
+    <string name="update_check">البحث عن تحديث</string>
+    <string name="update_none">لديك أحدث إصدار ✓</string>
 </resources>

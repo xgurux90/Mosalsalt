@@ -102,6 +102,8 @@ jobs:
           prerelease: ${{ github.ref_name != github.event.repository.default_branch }}
           make_latest: ${{ github.ref_name == github.event.repository.default_branch }}
           files: dist/*.apk
+          # "What's changed" (the merged pull requests), shown in the app's update message
+          generate_release_notes: true
           body: |
             Install on your phone: open this page on the phone, download the APK below and allow
             "Install unknown apps" for your browser when asked.

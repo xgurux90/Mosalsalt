@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui
 
+import app.mosalsalat.ui.components.UpdateDialog
 import app.mosalsalat.ui.components.CrashReportDialog
 import app.mosalsalat.ui.player.LocalPhonePlayerHost
 import app.mosalsalat.ui.player.PhonePlayerHost
@@ -184,6 +185,8 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
 
     // After a crash: offer to send the report.
     CrashReportDialog()
+    // A new version on GitHub Releases: offer to install it.
+    UpdateDialog()
 
     // The dedication opens by itself the first time.
     LaunchedEffect(Unit) {

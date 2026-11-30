@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.material.icons.filled.SystemUpdate
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Mic
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -438,6 +440,15 @@ fun TvSettingsScreen(nav: TvNav) {
                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), modifier = Modifier.padding(horizontal = TvPadH),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            var updateStatus by remember { mutableStateOf<String?>(null) }
+            val upToDate = stringResource(R.string.update_none)
+            Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                TvButton(stringResource(R.string.update_check), Icons.Filled.SystemUpdate, onClick = {
+                    scope.launch { updateStatus = if (container.updater.check(force = true) == null) upToDate else null }
+                })
+                updateStatus?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
+            }
             app.mosalsalat.ui.about.TmdbAttribution(Modifier.padding(horizontal = TvPadH).width(640.dp))
             Row(Modifier.padding(horizontal = TvPadH)) {
                 TvButton(stringResource(R.string.licenses_title), null, onClick = { nav.go(TvDest.Licenses) })

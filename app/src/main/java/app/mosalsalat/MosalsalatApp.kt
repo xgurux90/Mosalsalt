@@ -4,6 +4,7 @@ import app.mosalsalat.util.CrashLog
 import app.mosalsalat.util.OldAndroidCertificates
 import app.mosalsalat.data.SyncClient
 import app.mosalsalat.data.SyncServer
+import app.mosalsalat.data.Updater
 import app.mosalsalat.ui.tv.isTelevision
 import coil.memory.MemoryCache
 import coil.disk.DiskCache
@@ -69,6 +70,9 @@ class AppContainer(app: Application) {
     /** Phone <-> TV sync over the home network (the TV answers, the phone asks). */
     val syncServer by lazy { SyncServer(app, userData, scope) }
     val syncClient by lazy { SyncClient(app, userData, http) }
+
+    /** New versions from GitHub Releases, installed from inside the app. */
+    val updater by lazy { Updater(app, http) }
 }
 
 val LocalContainer = staticCompositionLocalOf<AppContainer> { error("AppContainer not provided") }
