@@ -18,9 +18,6 @@ class Settings(context: Context) {
     val catalogUrl: String
         get() = catalogUrlOverride.ifBlank { BuildConfig.CATALOG_URL }
 
-    var githubToken: String
-        get() = prefs.getString("github_token", "") ?: ""
-        set(v) = prefs.edit { putString("github_token", v.trim()) }
 
     var catalogEtag: String?
         get() = prefs.getString("catalog_etag", null)
@@ -75,7 +72,27 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("dedication_shown", false)
         set(v) = prefs.edit { putBoolean("dedication_shown", v) }
 
-        var askedNotificationPermission: Boolean
+    /** Subtitles: [SUBS_OFF], "ar" or "en" (YouTube's captions, where the video has them). */
+    var subtitles: String
+        get() = prefs.getString("subtitles", SUBS_OFF) ?: SUBS_OFF
+        set(v) { prefs.edit { putString("subtitles", v) }; _playerConfig.value++ }
+
+    /** TV: the highest video quality the built-in player may pick (480 / 720 / 1080). */
+    var tvMaxHeight: Int
+        get() = prefs.getInt("tv_max_height", 1080)
+        set(v) { prefs.edit { putInt("tv_max_height", v) }; _playerConfig.value++ }
+
+    private val _playerConfig = MutableStateFlow(0)
+
+    /** Changes whenever a setting that the (TV) player is created with changes. */
+    val playerConfig: StateFlow<Int> = _playerConfig.asStateFlow()
+
+    /** The TV's WebView was checked once (and the YouTube app chosen if it is too old). */
+    var webViewChecked: Boolean
+        get() = prefs.getBoolean("webview_checked", false)
+        set(v) = prefs.edit { putBoolean("webview_checked", v) }
+
+    var askedNotificationPermission: Boolean
         get() = prefs.getBoolean("asked_notif", false)
         set(v) = prefs.edit { putBoolean("asked_notif", v) }
 
@@ -84,5 +101,6 @@ class Settings(context: Context) {
         const val THEME_BLACK = "black"
         const val THEME_DYNAMIC = "dynamic"
         const val THEME_CREAM = "cream"
+        const val SUBS_OFF = "off"
     }
 }

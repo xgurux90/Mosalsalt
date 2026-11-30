@@ -162,3 +162,80 @@ def test_only_our_playlists_spend_quota(monkeypatch):
     f = Fetcher(object(), state)
     assert [p for p, r in state["playlists"].items() if f.wanted_playlist(p, r)] == ["IN", "WAIT", "NEW", "STALE"]
     assert f.missing_details() == ["a", "b", "c", "e"]
+
+
+def test_view_counts_are_stored_with_details():
+    class YT:
+        def videos(self, ids):
+            for v in ids:
+                yield {"id": v, "contentDetails": {"duration": "PT40M"}, "status": {"embeddable": True},
+                       "snippet": {"publishedAt": None}, "statistics": {"viewCount": "1234"}}
+    state = {"videos": {}}
+    Fetcher(YT(), state).fetch_details_for(["a"])
+    assert state["views"] == {"a": 1234}
+
+
+def test_popularity_tracks_weekly_gain():
+    from mosalsalat.build import _popularity
+    state = {"views": {"a": 100, "b": 50}}
+    eps = [{"v": "a"}, {"v": "b"}]
+    assert _popularity(state, "k", eps, dt.date(2026, 1, 1)) == {"views": 150}
+    state["views"]["a"] = 400
+    assert _popularity(state, "k", eps, dt.date(2026, 1, 8)) == {"views": 450, "weekViews": 300}
+    assert _popularity({"views": {}}, "k", eps, dt.date(2026, 1, 8)) == {}
+
+
+def _ts(day: dt.date, hour: int) -> int:
+    return int(dt.datetime(day.year, day.month, day.day, hour, 0, tzinfo=dt.timezone.utc).timestamp())
+
+
+def test_airing_schedule_weekly_and_daily():
+    from mosalsalat.build import airing_schedule
+    start = dt.date(2026, 1, 5)   # a Monday
+    weekly = [{"p": _ts(start + dt.timedelta(days=7 * w + d), 18)} for w in range(3) for d in (0, 3)]
+    today = start + dt.timedelta(days=20)
+    assert airing_schedule(weekly, "ongoing", today) == {"days": [0, 3], "h": 18, "m": 0}
+    daily = [{"p": _ts(start + dt.timedelta(days=d), 20)} for d in range(10)]
+    assert airing_schedule(daily, "ongoing", start + dt.timedelta(days=10))["days"] == list(range(7))
+    assert airing_schedule(daily, "ended", start + dt.timedelta(days=10)) is None
+    assert airing_schedule(daily, "ongoing", start + dt.timedelta(days=60)) is None   # stopped airing
+
+
+def test_daily_quota_is_shared_between_runs():
+    from mosalsalat.build import DAILY_QUOTA, note_quota, quota_day, run_budget
+    day = quota_day(dt.datetime(2026, 1, 2, 7, 30, tzinfo=dt.timezone.utc))
+    assert day == "2026-01-01"          # before the Pacific midnight reset
+    state: dict = {}
+    assert run_budget(state, 6_800, day) == 6_800
+    note_quota(state, day, 9_200)
+    assert run_budget(state, 600, day) == DAILY_QUOTA - 9_200
+    assert run_budget(state, 600, "2026-01-02") == 600   # a new quota day
+
+
+def test_quick_run_only_reads_channels_with_news():
+    from mosalsalat.build import fetch_all
+
+    class YT:
+        used, budget = 0, 600
+
+        def channel_playlists(self, cid):
+            self.read = getattr(self, "read", []) + [cid]
+            return iter(())
+
+        def videos(self, ids):
+            return iter(())
+
+    class D:
+        enabled = True
+
+        def promoted_channels(self):
+            return {}
+
+    state = {"playlists": {}, "uploads": {}, "videos": {}, "channelCheckedAt": {"UC1": "2026-01-01"},
+             "channels": {}}
+    f = Fetcher(YT(), state)
+    f.resolve_cached = lambda c: {"id": c["id"], "title": c["id"], "uploads": "UU"}
+    feeds = FakeFeeds({"UC1": [("NEW", "x")], "UC2": [("OLD", "y")]})
+    state["feedSeen"] = {"UC2": ["OLD"]}
+    fetch_all(f, D(), [{"id": "UC1"}, {"id": "UC2"}], [], dt.date(2026, 1, 1), feeds=feeds, quick=True)
+    assert f.yt.read == ["UC1"]    # even though UC1 was already read today

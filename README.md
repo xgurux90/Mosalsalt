@@ -48,12 +48,9 @@ Every successful build is published under **Releases**. On the phone, open the n
 download `Mosalsalat-x.y.z.apk` and allow *Install unknown apps* when asked.
 New versions install over the old one, and your progress is kept.
 
-### 6. Private repository?
-The app downloads `catalog.json` from the `catalog` branch. If this repository is **private**, choose one:
-
-* make the repository public (it contains no secrets; the API keys stay in GitHub Secrets), **or**
-* in GitHub, create a *fine-grained personal access token* for this repository only, with
-  **Contents: Read-only**, and paste it into the app under **Settings → GitHub token**.
+### 6. Where the app gets the catalog
+The app downloads `catalog.json.gz` from the `catalog` branch of this (public) repository; no token is needed.
+The catalog job runs fully once a day and quickly four more times a day to pick up new episodes.
 
 Each APK also contains a copy of the catalog from the time it was built, so the app works even before this step.
 

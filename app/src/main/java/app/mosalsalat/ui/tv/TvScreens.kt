@@ -4,6 +4,9 @@ import app.mosalsalat.ui.settings.AUTHOR
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.mutableIntStateOf
+import app.mosalsalat.data.Settings
+import app.mosalsalat.ui.player.WebViewInfo
 import androidx.compose.material.icons.filled.Favorite
 import app.mosalsalat.ui.components.EmptyIllustration
 import app.mosalsalat.ui.components.EmptyArt
@@ -285,6 +288,8 @@ fun TvSettingsScreen(nav: TvNav) {
     val state by container.catalog.state.collectAsStateWithLifecycle()
     var autoplay by remember { mutableStateOf(settings.autoplayNext) }
     var youtubeApp by remember { mutableStateOf(settings.tvUseYouTubeApp) }
+    var quality by remember { mutableIntStateOf(settings.tvMaxHeight) }
+    var subtitles by remember { mutableStateOf(settings.subtitles) }
     val lang = currentLocale().language
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
@@ -294,8 +299,6 @@ fun TvSettingsScreen(nav: TvNav) {
     val context = LocalContext.current
     val server = remember { PairingServer(context.applicationContext, container, scope) }
     val received by server.received.collectAsStateWithLifecycle()
-    var tokenSet by remember { mutableStateOf(settings.githubToken.isNotBlank()) }
-    LaunchedEffect(received) { if (received == "token") tokenSet = true }
     var link by remember { mutableStateOf<String?>(null) }
     DisposableEffect(server) {
         link = if (kids) null else server.start()
@@ -333,6 +336,36 @@ fun TvSettingsScreen(nav: TvNav) {
             }
             Text(stringResource(R.string.tv_use_youtube_app_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = TvPadH))
+            val webView = remember { WebViewInfo.current(context) }
+            val oldWebView = webView == null || webView.second in 1 until WebViewInfo.MIN_MAJOR
+            Text(
+                if (webView == null) stringResource(R.string.tv_webview_missing)
+                else stringResource(R.string.tv_webview_info, webView.first, webView.second) +
+                    if (oldWebView) "\n" + stringResource(R.string.tv_webview_old) else "",
+                color = if (oldWebView) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = TvPadH),
+            )
+            Text(stringResource(R.string.settings_quality), style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(horizontal = TvPadH, vertical = 4.dp))
+            Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                for (h in listOf(480, 720, 1080)) {
+                    TvButton("${h}p", if (quality == h) Icons.Filled.Check else null, primary = quality == h,
+                        onClick = { quality = h; settings.tvMaxHeight = h })
+                }
+            }
+            Text(stringResource(R.string.settings_quality_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = TvPadH))
+            Text(stringResource(R.string.settings_subtitles), style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(horizontal = TvPadH, vertical = 4.dp))
+            Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                for ((value, label) in listOf(Settings.SUBS_OFF to R.string.subs_off, "ar" to R.string.lang_ar, "en" to R.string.lang_en)) {
+                    TvButton(stringResource(label), if (subtitles == value) Icons.Filled.Check else null, primary = subtitles == value,
+                        onClick = { subtitles = value; settings.subtitles = value })
+                }
+            }
+            Text(stringResource(R.string.settings_subtitles_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = TvPadH))
             if (!kids) {
                 Section(stringResource(R.string.settings_catalog))
                 val count = state.index?.catalog?.series?.size ?: 0
@@ -347,11 +380,6 @@ fun TvSettingsScreen(nav: TvNav) {
                     TvButton(stringResource(if (state.refreshing) R.string.refreshing else R.string.refresh), Icons.Filled.Refresh,
                         onClick = { container.catalog.refreshAsync() })
                 }
-                Text(
-                    stringResource(if (!tokenSet) R.string.tv_token_missing else R.string.tv_token_set),
-                    color = if (!tokenSet) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(horizontal = TvPadH),
-                )
             }
             Section(stringResource(R.string.tv_screensaver))
             Text(stringResource(R.string.tv_screensaver_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -364,6 +392,10 @@ fun TvSettingsScreen(nav: TvNav) {
                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), modifier = Modifier.padding(horizontal = TvPadH),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            app.mosalsalat.ui.about.TmdbAttribution(Modifier.padding(horizontal = TvPadH).width(640.dp))
+            Row(Modifier.padding(horizontal = TvPadH)) {
+                TvButton(stringResource(R.string.licenses_title), null, onClick = { nav.go(TvDest.Licenses) })
+            }
         }
         if (!kids) {
             // Link with phone.
@@ -385,9 +417,9 @@ fun TvSettingsScreen(nav: TvNav) {
                     }
                     Text(link!!, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-                    received?.let { what ->
+                    received?.let {
                         Text(
-                            stringResource(if (what == "token") R.string.tv_link_got_token else R.string.tv_link_got_backup),
+                            stringResource(R.string.tv_link_got_backup),
                             color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp),
                         )

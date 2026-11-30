@@ -226,7 +226,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
             initialize(
                 listener,
                 true,
-                IFramePlayerOptions.Builder(context).controls(1).fullscreen(1).rel(0).build(),
+                IFramePlayerOptions.Builder(context).controls(1).fullscreen(1).rel(0).captions(container.settings).build(),
             )
         }
     }

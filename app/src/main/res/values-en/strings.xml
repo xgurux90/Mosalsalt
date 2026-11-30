@@ -93,8 +93,6 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="catalog_info">%1$d series • updated %2$s</string>
     <string name="catalog_never">never</string>
     <string name="settings_catalog_url">Catalog URL</string>
-    <string name="settings_token">GitHub token (private repository)</string>
-    <string name="settings_token_help">If the repository is private: create a fine-grained GitHub token for this repository only with Contents: Read-only access and paste it here.</string>
     <string name="save">Save</string>
     <string name="reset">Reset to default</string>
     <string name="settings_clear_history">Clear watch history</string>
@@ -194,11 +192,9 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="genre_sports">Sports</string>
     <string name="genre_kidsshow">Kids\' programmes</string>
     <string name="tv_link_title">Link with phone</string>
-    <string name="tv_link_body">Scan with your phone camera (same Wi-Fi) to send the GitHub token and move watch progress between phone and TV.</string>
+    <string name="tv_link_body">Scan with your phone camera (same Wi-Fi) to move watch progress between phone and TV.</string>
     <string name="tv_link_no_network">The TV is not connected to a local network.</string>
-    <string name="tv_link_hint">No catalog yet. Open Settings and scan the "Link with phone" code to send the GitHub token from your phone.</string>
-    <string name="tv_token_missing">No GitHub token yet — use "Link with phone".</string>
-    <string name="tv_token_set">GitHub token added ✓</string>
+    <string name="tv_link_hint">No catalog yet. Check the internet connection, then press Refresh in Settings.</string>
     <string name="tv_play">Play</string>
     <string name="tv_pause">Pause</string>
     <string name="tv_add_profile">Add profile</string>
@@ -234,10 +230,20 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="dedication_stats">%1$d series • %2$d episodes • %3$d hours watched together</string>
     <string name="dedication_sign">With all my love</string>
     <string name="dedication_continue">Continue</string>
-    <string name="tv_link_got_token">✓ GitHub token received — updating the catalog</string>
     <string name="tv_link_got_backup">✓ Watch progress received from the phone</string>
     <string name="tv_link_same_wifi">If the page does not open on the phone, make sure the phone and the TV are on the same Wi-Fi (not a guest network).</string>
     <string name="first_load_title">Loading the series for the first time…</string>
     <string name="first_load_body">This happens only once. After that the app opens instantly and updates itself quietly.</string>
     <string name="made_by">Made by %1$s</string>
+    <string name="settings_quality">Video quality</string>
+    <string name="settings_quality_help">Lower quality = smoother playback on slow TVs or weak internet.</string>
+    <string name="settings_subtitles">Subtitles</string>
+    <string name="settings_subtitles_help">Shown only when the episode has subtitles on YouTube.</string>
+    <string name="subs_off">Off</string>
+    <string name="tv_webview_info">Device web player: %1$s (version %2$d)</string>
+    <string name="tv_webview_old">Old version — playback may stutter. Update \"Android System WebView\" from the Play Store, or turn on \"Play in the YouTube app\".</string>
+    <string name="tv_webview_missing">No web player found on this device — turn on \"Play in the YouTube app\".</string>
+    <string name="licenses_title">Open-source licences</string>
+    <string name="licenses_intro">This app is built with open-source libraries and fonts. Choose one to read its licence.</string>
+    <string name="tmdb_notice">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
 </resources>

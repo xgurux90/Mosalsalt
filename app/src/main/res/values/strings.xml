@@ -95,8 +95,6 @@
     <string name="catalog_info">%1$d مسلسل • آخر تحديث %2$s</string>
     <string name="catalog_never">لم يُحدَّث بعد</string>
     <string name="settings_catalog_url">رابط الكتالوج</string>
-    <string name="settings_token">رمز GitHub (للمستودع الخاص)</string>
-    <string name="settings_token_help">إذا كان المستودع خاصاً: أنشئ في GitHub رمزاً (Fine-grained token) لهذا المستودع فقط بصلاحية قراءة المحتوى (Contents: Read-only) والصقه هنا.</string>
     <string name="save">حفظ</string>
     <string name="reset">استعادة الافتراضي</string>
     <string name="settings_clear_history">مسح سجل المشاهدة</string>
@@ -196,11 +194,9 @@
     <string name="genre_sports">رياضة</string>
     <string name="genre_kidsshow">برامج أطفال</string>
     <string name="tv_link_title">ربط الهاتف</string>
-    <string name="tv_link_body">امسح الرمز بكاميرا هاتفك (على نفس شبكة الواي فاي) لإرسال رمز GitHub ونقل تقدّم المشاهدة بين الهاتف والتلفاز.</string>
+    <string name="tv_link_body">امسح الرمز بكاميرا هاتفك (على نفس شبكة الواي فاي) لنقل تقدّم المشاهدة بين الهاتف والتلفاز.</string>
     <string name="tv_link_no_network">التلفاز غير متصل بشبكة محلية.</string>
-    <string name="tv_link_hint">لا يوجد كتالوج بعد. افتح الإعدادات وامسح رمز "ربط الهاتف" لإرسال رمز GitHub من هاتفك.</string>
-    <string name="tv_token_missing">لم يُضَف رمز GitHub بعد — استخدم "ربط الهاتف".</string>
-    <string name="tv_token_set">رمز GitHub مُضاف ✓</string>
+    <string name="tv_link_hint">لا يوجد كتالوج بعد. تأكّد من اتصال الإنترنت ثم اضغط \"تحديث\" في الإعدادات.</string>
     <string name="tv_play">تشغيل</string>
     <string name="tv_pause">إيقاف مؤقت</string>
     <string name="tv_add_profile">إضافة ملف</string>
@@ -236,10 +232,20 @@
     <string name="dedication_stats">%1$d مسلسل • %2$d حلقة • %3$d ساعة شاهدناها معاً</string>
     <string name="dedication_sign">بكل حبي</string>
     <string name="dedication_continue">متابعة</string>
-    <string name="tv_link_got_token">✓ وصل رمز GitHub — جارٍ تحديث الكتالوج</string>
     <string name="tv_link_got_backup">✓ وصلت نسخة تقدّم المشاهدة من الهاتف</string>
     <string name="tv_link_same_wifi">إن لم تفتح الصفحة على الهاتف: تأكد أن الهاتف والتلفاز على نفس شبكة الواي فاي (وليس شبكة الضيوف).</string>
     <string name="first_load_title">جارٍ تحميل المسلسلات لأول مرة…</string>
     <string name="first_load_body">يتم ذلك مرة واحدة فقط، وبعدها يفتح التطبيق فوراً ويحدّث نفسه بهدوء.</string>
     <string name="made_by">صُنع بواسطة %1$s</string>
+    <string name="settings_quality">جودة الفيديو</string>
+    <string name="settings_quality_help">جودة أقل = تشغيل أسلس على أجهزة التلفاز البطيئة أو الإنترنت الضعيف.</string>
+    <string name="settings_subtitles">الترجمة</string>
+    <string name="settings_subtitles_help">تظهر فقط إذا كانت للحلقة ترجمة على يوتيوب.</string>
+    <string name="subs_off">بدون</string>
+    <string name="tv_webview_info">مشغّل الويب في الجهاز: %1$s (الإصدار %2$d)</string>
+    <string name="tv_webview_old">إصدار قديم — قد يتقطّع التشغيل. حدّث \"Android System WebView\" من متجر Play، أو فعّل \"التشغيل في تطبيق يوتيوب\".</string>
+    <string name="tv_webview_missing">لم يُعثر على مشغّل الويب في الجهاز — فعّل \"التشغيل في تطبيق يوتيوب\".</string>
+    <string name="licenses_title">تراخيص البرمجيات المفتوحة</string>
+    <string name="licenses_intro">بُني هذا التطبيق بمكتبات وخطوط مفتوحة المصدر. اختر أياً منها لقراءة نص ترخيصه.</string>
+    <string name="tmdb_notice">يستخدم هذا التطبيق واجهة TMDB البرمجية، لكنه غير معتمد أو مصدَّق من TMDB.</string>
 </resources>

@@ -13,7 +13,7 @@ import androidx.webkit.WebViewFeature
  * which many TVs (especially older ones) can't decode in hardware: the processor
  * decodes in software and playback stutters or hangs. Every TV decodes H.264 in
  * hardware. A small script, run in YouTube's frame before its player starts,
- * tells the player that VP9 / AV1 (and sizes above [MAX_HEIGHT] or more than
+ * tells the player that VP9 / AV1 (and sizes above the chosen quality or more than
  * [MAX_FPS] frames per second) aren't supported, so it picks H.264 instead —
  * the same idea as the "h264ify" browser extension.
  *
@@ -22,12 +22,11 @@ import androidx.webkit.WebViewFeature
  */
 object TvCodecs {
     private const val TAG = "TvCodecs"
-    private const val MAX_HEIGHT = 1080
     private const val MAX_FPS = 30
 
-    private val SCRIPT = """
+    private fun script(maxHeight: Int) = """
         (function () {
-          var MAX_H = $MAX_HEIGHT, MAX_FPS = $MAX_FPS;
+          var MAX_H = $maxHeight, MAX_FPS = $MAX_FPS;
           function blocked(type) {
             if (typeof type !== 'string') return false;
             var t = type.toLowerCase();
@@ -56,7 +55,7 @@ object TvCodecs {
     """.trimIndent()
 
     /** Installs the script on the WebView inside [root]; returns whether it could. */
-    fun install(root: ViewGroup): Boolean {
+    fun install(root: ViewGroup, maxHeight: Int = 1080): Boolean {
         val web = root.findWebView() ?: return false
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             Log.i(TAG, "WebView too old for document-start scripts; YouTube picks its own format")
@@ -64,7 +63,7 @@ object TvCodecs {
         }
         return runCatching {
             // "*": every frame, including YouTube's player frame inside the library's page.
-            WebViewCompat.addDocumentStartJavaScript(web, SCRIPT, setOf("*"))
+            WebViewCompat.addDocumentStartJavaScript(web, script(maxHeight), setOf("*"))
             true
         }.onFailure { Log.w(TAG, "could not install the codec script", it) }.getOrDefault(false)
     }

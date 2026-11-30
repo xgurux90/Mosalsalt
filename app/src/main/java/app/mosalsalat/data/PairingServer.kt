@@ -22,8 +22,8 @@ import kotlin.random.Random
 
 /**
  * A tiny web page the TV serves on the home network while "Link with phone" is open.
- * From the phone's browser you can paste the GitHub token, send your phone's watch
- * progress to the TV, or download the TV's progress. Every request needs the 6-digit
+ * From the phone's browser you can send your phone's watch progress to the TV,
+ * or download the TV's progress. Every request needs the 6-digit
  * code shown on the TV (it is part of the QR code).
  */
 class PairingServer(
@@ -33,7 +33,7 @@ class PairingServer(
 ) {
     val pin: String = (100000 + Random.nextInt(900000)).toString()
 
-    /** What the phone just sent ("token" / "backup"), so the TV can say so on screen. */
+    /** What the phone just sent ("backup"), so the TV can say so on screen. */
     private val _received = MutableStateFlow<String?>(null)
     val received: StateFlow<String?> = _received.asStateFlow()
     private var server: ServerSocket? = null
@@ -108,18 +108,6 @@ class PairingServer(
             method == "GET" && path == "/" -> reply(200, "text/html", page())
             method == "GET" && path == "/backup" -> reply(200, "application/json", container.userData.exportJson(),
                 "Content-Disposition: attachment; filename=\"mosalsalat-tv-backup.json\"\r\n")
-            method == "POST" && path == "/token" -> {
-                val token = body.trim()
-                if (token.length < 20 || token.any { it.isWhitespace() }) {
-                    reply(400, "text/plain", "This doesn't look like a GitHub token. Copy it again from the phone's Settings.")
-                } else {
-                    container.settings.githubToken = token
-                    container.settings.catalogEtag = null
-                    container.catalog.refreshAsync()
-                    _received.value = "token"
-                    reply(200, "text/plain", "OK")
-                }
-            }
             method == "POST" && path == "/backup" -> {
                 val ok = container.userData.importJson(body)
                 if (ok) _received.value = "backup"
@@ -155,15 +143,11 @@ p{color:#b9b5ae;font-size:14px;line-height:1.5} .ok{color:#3bb3a9}
 </style></head><body>
 <h1>📺 مسلسلات — ربط الهاتف بالتلفاز</h1>
 <p>الكتالوج على التلفاز: $count عنوان.</p>
-<h2>1. رمز GitHub</h2>
-<p>الصق نفس الرمز الموجود في إعدادات التطبيق على هاتفك (يبدأ بـ github_pat_).</p>
-<textarea id="t" rows="3" placeholder="github_pat_..."></textarea>
-<button onclick="send('/token', document.getElementById('t').value, 's1')">إرسال إلى التلفاز</button> <span id="s1"></span>
-<h2>2. نقل تقدّم المشاهدة من الهاتف</h2>
+<h2>1. نقل تقدّم المشاهدة من الهاتف</h2>
 <p>في تطبيق الهاتف: الإعدادات ← النسخ الاحتياطي ← تصدير نسخة. ثم اختر الملف هنا.</p>
 <input type="file" id="f" accept=".json,application/json">
 <button onclick="upload()">إرسال إلى التلفاز</button> <span id="s2"></span>
-<h2>3. نقل تقدّم المشاهدة من التلفاز إلى الهاتف</h2>
+<h2>2. نقل تقدّم المشاهدة من التلفاز إلى الهاتف</h2>
 <p>نزّل الملف ثم في تطبيق الهاتف: الإعدادات ← النسخ الاحتياطي ← استعادة نسخة.</p>
 <a class="btn" href="/backup?pin=$pin">تنزيل نسخة التلفاز</a>
 <script>

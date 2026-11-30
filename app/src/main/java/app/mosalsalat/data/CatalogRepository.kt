@@ -59,13 +59,19 @@ class CatalogRepository(
     private fun loadLocal() {
         // Stream-parse: the catalog is large (15+ MB), so never hold it as one string.
         val catalog = (if (file.exists()) runCatching { file.inputStream().buffered().use { Catalog.parse(it) } }.getOrNull() else null)
-            ?: runCatching { context.assets.open("catalog.json").buffered().use { Catalog.parse(it) } }
+            ?: runCatching { bundledCatalog() }
                 .onFailure { Log.w(TAG, "no readable local catalog", it) }
                 .getOrNull()
         if (catalog != null && _state.value.index == null) {
             _state.update { it.copy(index = CatalogIndex(catalog), lastUpdated = settings.catalogFetchedAt) }
         }
     }
+
+    /** The snapshot built into the APK: compressed in newer builds, plain in older ones. */
+    private fun bundledCatalog(): Catalog =
+        runCatching { context.assets.open("catalog.json.gz") }.getOrNull()
+            ?.let { GZIPInputStream(it.buffered()).buffered().use { s -> Catalog.parse(s) } }
+            ?: context.assets.open("catalog.json").buffered().use { Catalog.parse(it) }
 
     suspend fun refresh(): RefreshOutcome = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -114,7 +120,7 @@ class CatalogRepository(
                             RefreshOutcome.UPDATED
                         }
                         resp.code == 404 -> throw IOException(
-                            "HTTP 404 — the catalog was not found. If the repository is private add a GitHub token in Settings.")
+                            "HTTP 404 — the catalog was not found. It appears after the catalog job's first run.")
                         else -> throw IOException("HTTP ${resp.code}")
                     }
                 }
@@ -128,7 +134,6 @@ class CatalogRepository(
 
     private fun request(url: String): Request {
         val builder = Request.Builder().url(url)
-        settings.githubToken.takeIf { it.isNotBlank() }?.let { builder.header("Authorization", "token $it") }
         if (file.exists() && _state.value.index != null) {
             settings.catalogEtag?.let { builder.header("If-None-Match", it) }
         }

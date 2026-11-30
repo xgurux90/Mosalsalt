@@ -1,6 +1,8 @@
 package app.mosalsalat.ui.tv
 
 import androidx.compose.material.icons.filled.Favorite
+import app.mosalsalat.ui.player.WebViewInfo
+import app.mosalsalat.util.YouTubeLinks
 import app.mosalsalat.ui.dedication.DedicationContent
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -50,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,6 +100,7 @@ sealed interface TvDest {
     data object Settings : TvDest
     data object Profiles : TvDest
     data object Dedication : TvDest
+    data object Licenses : TvDest
     data class Detail(val id: String) : TvDest
     data class Person(val name: String) : TvDest
     data class Play(val seriesId: String, val videoId: String) : TvDest
@@ -156,8 +160,18 @@ fun TvRoot() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     // One player for the whole app, warmed up now so episodes start quickly.
-    val host = remember { TvPlayerHost(context) }
-    DisposableEffect(lifecycleOwner) {
+    // Old TVs: if the WebView is too old for YouTube's player, use the YouTube app (once, by default).
+    remember {
+        val s = container.settings
+        if (!s.webViewChecked) {
+            s.webViewChecked = true
+            if (WebViewInfo.isOld(context) && YouTubeLinks.hasApp(context)) s.tvUseYouTubeApp = true
+        }
+    }
+    // Made again when quality or subtitles change in Settings (they are fixed when the player starts).
+    val playerConfig by container.settings.playerConfig.collectAsStateWithLifecycle()
+    val host = remember(playerConfig) { TvPlayerHost(context, container.settings) }
+    DisposableEffect(lifecycleOwner, host) {
         lifecycleOwner.lifecycle.addObserver(host.view)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(host.view)
@@ -199,13 +213,15 @@ fun TvRoot() {
                 // The video sits underneath everything; it only takes the screen while playing.
                 val playing = current is TvDest.Play
                 LaunchedEffect(playing) { if (!playing) host.player?.pause() }
-                AndroidView(
-                    factory = {
-                        (host.view.parent as? android.view.ViewGroup)?.removeView(host.view)
-                        host.view
-                    },
-                    modifier = if (playing) Modifier.fillMaxSize() else Modifier.size(1.dp),
-                )
+                key(host) {
+                    AndroidView(
+                        factory = {
+                            (host.view.parent as? android.view.ViewGroup)?.removeView(host.view)
+                            host.view
+                        },
+                        modifier = if (playing) Modifier.fillMaxSize() else Modifier.size(1.dp),
+                    )
+                }
                 if (topLevel) {
                     Row(Modifier.fillMaxSize()) {
                         Rail(current, profile, profiles.size > 1, chrome, onSelect = { nav.top(it) })
@@ -230,6 +246,7 @@ private fun Screen(nav: TvNav, dest: TvDest) {
         TvDest.Settings -> TvSettingsScreen(nav)
         TvDest.Profiles -> TvProfilesScreen(nav)
         TvDest.Dedication -> TvDedicationScreen(nav)
+        TvDest.Licenses -> TvLicensesScreen()
         is TvDest.Detail -> TvSeriesScreen(nav, dest.id)
         is TvDest.Person -> TvPersonScreen(nav, dest.name)
         is TvDest.Play -> TvPlayerScreen(nav, dest.seriesId, dest.videoId)
@@ -368,6 +385,19 @@ fun ProfileAvatar(p: Profile, size: Dp) {
         contentAlignment = Alignment.Center,
     ) {
         Text(p.emoji, style = TextStyle(fontSize = (size.value * 0.55f).sp))
+    }
+}
+
+/** Open-source licences and the TMDB credit, on TV. */
+@Composable
+private fun TvLicensesScreen() {
+    Column(Modifier.fillMaxSize()) {
+        Text(stringResource(R.string.licenses_title), style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = TvPadH, end = TvPadH, top = 32.dp))
+        app.mosalsalat.ui.about.LicensesList(
+            Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = TvPadH, vertical = 20.dp),
+        )
     }
 }
 

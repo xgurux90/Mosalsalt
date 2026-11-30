@@ -51,7 +51,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,6 +60,7 @@ import app.mosalsalat.R
 import app.mosalsalat.data.Notifications
 import app.mosalsalat.data.RefreshOutcome
 import app.mosalsalat.data.Settings
+import app.mosalsalat.ui.about.TmdbAttribution
 import app.mosalsalat.ui.Nav
 import app.mosalsalat.ui.currentLocale
 import app.mosalsalat.ui.relativeTime
@@ -76,7 +76,6 @@ fun SettingsScreen(nav: Nav) {
     var autoplay by remember { mutableStateOf(settings.autoplayNext) }
     var notify by remember { mutableStateOf(settings.notifyNewEpisodes) }
     var url by remember { mutableStateOf(settings.catalogUrl) }
-    var token by remember { mutableStateOf(settings.githubToken) }
     val lang = currentLocale().language
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -131,6 +130,16 @@ fun SettingsScreen(nav: Nav) {
             SwitchRow(stringResource(R.string.settings_autoplay), autoplay) {
                 autoplay = it; settings.autoplayNext = it
             }
+            Text(stringResource(R.string.settings_subtitles), style = MaterialTheme.typography.bodyLarge)
+            var subtitles by remember { mutableStateOf(settings.subtitles) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((value, label) in listOf(Settings.SUBS_OFF to R.string.subs_off, "ar" to R.string.lang_ar, "en" to R.string.lang_en)) {
+                    FilterChip(selected = subtitles == value, onClick = { subtitles = value; settings.subtitles = value },
+                        label = { Text(stringResource(label)) })
+                }
+            }
+            Text(stringResource(R.string.settings_subtitles_help), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             SwitchRow(stringResource(R.string.settings_notifications), notify) {
                 notify = it; settings.notifyNewEpisodes = it
                 if (it && Build.VERSION.SDK_INT >= 33 && !Notifications.canNotify(context)) {
@@ -176,20 +185,9 @@ fun SettingsScreen(nav: Nav) {
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
-            OutlinedTextField(
-                value = token,
-                onValueChange = { token = it },
-                label = { Text(stringResource(R.string.settings_token)) },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(stringResource(R.string.settings_token_help), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
                     settings.catalogUrlOverride = if (url.trim() == BuildConfig.CATALOG_URL) "" else url
-                    settings.githubToken = token
                     settings.catalogEtag = null
                     container.catalog.refreshAsync()
                 }) { Text(stringResource(R.string.save)) }
@@ -247,6 +245,8 @@ fun SettingsScreen(nav: Nav) {
             Text(stringResource(R.string.made_by, AUTHOR), style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary)
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)
+            TmdbAttribution(Modifier.fillMaxWidth().padding(top = 4.dp))
+            OutlinedButton(onClick = { nav.licenses() }) { Text(stringResource(R.string.licenses_title)) }
         }
     }
 }
