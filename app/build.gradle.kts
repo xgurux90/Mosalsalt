@@ -19,6 +19,7 @@ android {
     defaultConfig {
         applicationId = "app.mosalsalat"
         minSdk = 21
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35
         versionCode = runNumber
         versionName = "1.0.$runNumber"
@@ -113,4 +114,13 @@ dependencies {
     implementation(libs.androidx.profileinstaller)
 
     testImplementation(libs.junit)
+
+    // Smoke tests on an emulator (CI "UI tests" workflow): the app starts and the main
+    // screens open on a phone and on Android TV without crashing.
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.uiautomator)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

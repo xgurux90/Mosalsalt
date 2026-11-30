@@ -326,7 +326,8 @@ private fun Rail(current: TvDest, profile: Profile, showProfile: Boolean, chrome
                 if (item == null) {
                     ProfileAvatar(profile, 28.dp)
                 } else {
-                    Icon(item.icon, null, tint = tint, modifier = Modifier.size(26.dp))
+                    // Named for TalkBack (and tests) while the label beside it is hidden.
+                    Icon(item.icon, if (expanded) null else stringResource(item.label), tint = tint, modifier = Modifier.size(26.dp))
                 }
                 if (expanded) {
                     Spacer(Modifier.width(14.dp))

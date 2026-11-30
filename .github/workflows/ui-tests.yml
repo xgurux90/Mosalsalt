@@ -1,0 +1,84 @@
+name: UI tests
+
+# Starts the app on an Android phone emulator and an Android TV emulator and opens
+# the main screens, a series and the player (app/src/androidTest). It catches crashes
+# before a release reaches a real device. It never blocks a release.
+
+on:
+  push:
+    paths:
+      - "app/**"
+      - "core/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - ".github/workflows/ui-tests.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ui-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: phone
+            api: 30
+            target: google_apis
+            arch: x86_64
+            profile: pixel_5
+          - name: tv
+            api: 30
+            target: android-tv
+            arch: x86
+            profile: tv_1080p
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bundle the latest catalog snapshot
+        run: |
+          mkdir -p app/src/main/assets
+          if git fetch --depth=1 origin catalog 2>/dev/null; then
+            git show FETCH_HEAD:catalog.json.gz > app/src/main/assets/catalog.json.gz 2>/dev/null || rm -f app/src/main/assets/catalog.json.gz
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Enable KVM (hardware acceleration for the emulator)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build the app and the tests
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Run on the ${{ matrix.name }} emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+
+      - name: Test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: ui-test-report-${{ matrix.name }}
+          path: app/build/reports/androidTests/
+          retention-days: 7
