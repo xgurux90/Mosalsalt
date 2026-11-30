@@ -2,11 +2,9 @@ package app.mosalsalat
 
 import android.content.Context
 import android.util.Log
-import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -50,18 +48,6 @@ private fun waitForCatalog(rule: ComposeTestRule) {
     rule.waitUntil(60_000) { app.container.catalog.state.value.index?.catalog?.series?.isNotEmpty() == true }
 }
 
-private fun SemanticsNode.label(): String {
-    val texts = config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
-    val desc = config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
-    val inner = children.joinToString(" ") { it.label() }
-    return listOf(texts, desc, inner).filter { it.isNotBlank() }.joinToString(" ").take(80)
-}
-
-private fun focused(rule: ComposeTestRule): String? =
-    rule.onAllNodes(isFocused(), useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.let { n ->
-        "${n.label()} @${n.boundsInRoot.left.toInt()},${n.boundsInRoot.top.toInt()}"
-    }
-
 /** Titles on screen, top to bottom. */
 private fun onScreen(rule: ComposeTestRule): List<String> {
     val h = device.displayHeight
@@ -72,14 +58,22 @@ private fun onScreen(rule: ComposeTestRule): List<String> {
         .mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { t -> t.text } }
 }
 
+/** What has focus, as Android's accessibility sees it: its texts and where it is. */
+private fun focusedNow(): String? {
+    val n = device.findObject(androidx.test.uiautomator.By.focused(true)) ?: return null
+    fun texts(o: androidx.test.uiautomator.UiObject2): List<String> =
+        listOfNotNull(o.text, o.contentDescription).filter { it.isNotBlank() } + o.children.flatMap { texts(it) }
+    val b = n.visibleBounds
+    return "${texts(n).joinToString(" ").take(80)} @${b.left},${b.top}"
+}
+
 /** The focused item once focus has moved away from [other] and stayed put for a moment (up to 20 s). */
-private fun settledFocus(rule: ComposeTestRule, other: String?): String? {
+private fun settledFocus(other: String?): String? {
     val end = System.currentTimeMillis() + 20_000
     var last: String? = null
     var since = 0L
     while (System.currentTimeMillis() < end) {
-        rule.waitForIdle()
-        val now = focused(rule)
+        val now = focusedNow()
         if (now != last) { last = now; since = System.currentTimeMillis() }
         if (now != null && now != other && System.currentTimeMillis() - since > 1_500) return now
         Thread.sleep(250)
@@ -87,10 +81,12 @@ private fun settledFocus(rule: ComposeTestRule, other: String?): String? {
     return last
 }
 
+/**
+ * Driven like a person with a remote (no Compose test rule, which would run the app's
+ * timers on a test clock).
+ */
 @RunWith(AndroidJUnit4::class)
 class TvBackTest {
-    @get:Rule val rule = createEmptyComposeRule()
-
     @Before fun setUp() {
         assumeTrue("Android TV tests", isTelevision(ctx))
         prepare()
@@ -98,20 +94,20 @@ class TvBackTest {
 
     @Test fun backReturnsToTheSameCard() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            waitForCatalog(rule)
-            Thread.sleep(4_000)   // splash
-            rule.waitForIdle()
-            repeat(3) { device.pressDPadDown(); Thread.sleep(400) }
-            repeat(3) { device.pressDPadRight(); Thread.sleep(400) }
-            rule.waitForIdle()
-            val before = focused(rule)
+            val app = ctx.applicationContext as MosalsalatApp
+            val end = System.currentTimeMillis() + 60_000
+            while (app.container.catalog.state.value.index?.catalog?.series.isNullOrEmpty() && System.currentTimeMillis() < end) {
+                Thread.sleep(250)
+            }
+            Thread.sleep(5_000)   // splash
+            repeat(3) { device.pressDPadDown(); Thread.sleep(500) }
+            repeat(3) { device.pressDPadRight(); Thread.sleep(500) }
+            val before = settledFocus(other = null)
             device.pressDPadCenter()
-            // the series page; emulators without a GPU are slow, so wait for focus to settle
-            val onSeries = settledFocus(rule, other = before)
+            val onSeries = settledFocus(other = before)
             device.pressBack()
-            val after = settledFocus(rule, other = onSeries)
-            val view = device.findObject(androidx.test.uiautomator.By.focused(true))?.className
-            Log.i("PERF", "TV back: before=[$before] series=[$onSeries] after=[$after] focused view=$view")
+            val after = settledFocus(other = onSeries)
+            Log.i("PERF", "TV back: before=[$before] series=[$onSeries] after=[$after]")
             assertTrue("nothing had focus before opening the series", before != null)
             assertEquals("Back should land on the card that was opened", before, after)
         }
