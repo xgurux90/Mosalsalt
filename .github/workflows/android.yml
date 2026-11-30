@@ -30,8 +30,10 @@ jobs:
         run: |
           mkdir -p app/src/main/assets
           if git fetch --depth=1 origin catalog 2>/dev/null; then
-            git show FETCH_HEAD:catalog.json > app/src/main/assets/catalog.json
-            echo "Bundled catalog snapshot ($(stat -c%s app/src/main/assets/catalog.json) bytes)"
+            # the catalog branch publishes only the compressed file now (older ones: plain)
+            git show FETCH_HEAD:catalog.json.gz > app/src/main/assets/catalog.json.gz 2>/dev/null \
+              || { rm -f app/src/main/assets/catalog.json.gz; git show FETCH_HEAD:catalog.json > app/src/main/assets/catalog.json; }
+            ls -l app/src/main/assets/
           else
             echo "No catalog branch yet - the app downloads the catalog on first launch."
           fi
@@ -61,8 +63,12 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon --stacktrace :core:test :app:assembleRelease 2>&1 | tee build.log
 
-      # Android Lint is off for now: the lint bundled with this AGP version crashes on the
-      # checks shipped inside newer Compose / lifecycle libraries (re-enable after an AGP upgrade).
+      # Android Lint: a report only (see "Warnings report"); it never blocks a release.
+      - name: Lint
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:lintRelease 2>&1 | tee lint.log
 
       - name: Name the APK
         id: apk

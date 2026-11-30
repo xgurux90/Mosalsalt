@@ -40,7 +40,16 @@ data class UserData(
     /** Episode count we already sent a notification for. */
     val notifiedCounts: Map<String, Int> = emptyMap(),
     val recentSearches: List<String> = emptyList(),
-)
+    /** seriesId -> 1 (loved) or -1 (not for me). */
+    val ratings: Map<String, Int> = emptyMap(),
+    /** Series to remind about when a new episode is due. */
+    val reminders: Set<String> = emptySet(),
+    /** seriesId -> when it was taken off My List (so a sync doesn't bring it back). */
+    val removedFromList: Map<String, Long> = emptyMap(),
+) {
+    val loved: Set<String> get() = ratings.filterValues { it > 0 }.keys
+    val disliked: Set<String> get() = ratings.filterValues { it < 0 }.keys
+}
 
 data class ContinueItem(val series: Series, val ref: EpisodeRef, val fraction: Float)
 
@@ -81,14 +90,35 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
      */
     private fun writeCurrent() = synchronized(lock) { write(_data.value) }
 
-    private fun write(d: UserData) {
+    private fun write(d: UserData, target: File = file) {
         runCatching {
-            val tmp = File(file.path + ".tmp")
+            val tmp = File(target.path + ".tmp")
             tmp.writeText(json.encodeToString(UserData.serializer(), d))
-            if (!tmp.renameTo(file)) {
-                file.writeText(tmp.readText()); tmp.delete()
+            if (!tmp.renameTo(target)) {
+                target.writeText(tmp.readText()); tmp.delete()
             }
         }.onFailure { Log.w("UserData", "could not save", it) }
+    }
+
+    /**
+     * Phone sync (TV side): merges a phone's data into the main profile, whichever
+     * profile is open, and returns the result. The phone's ratings win on conflicts.
+     */
+    fun mergeIntoMain(remote: UserData): UserData = synchronized(lock) {
+        val main = fileFor(MAIN_PROFILE)
+        if (file == main) {
+            val merged = remote.mergedWith(_data.value)
+            _data.value = merged
+            write(merged)
+            merged
+        } else {
+            val local = runCatching {
+                if (main.exists()) json.decodeFromString(UserData.serializer(), main.readText()) else UserData()
+            }.getOrElse { UserData() }
+            val merged = remote.mergedWith(local)
+            write(merged, main)
+            merged
+        }
     }
 
     private fun fileFor(profileId: String) =
@@ -121,10 +151,11 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
 
     fun toggleMyList(series: Series) = update { d ->
         if (series.id in d.myList) {
-            d.copy(myList = d.myList - series.id)
+            d.copy(myList = d.myList - series.id, removedFromList = d.removedFromList + (series.id to System.currentTimeMillis()))
         } else {
             d.copy(
                 myList = d.myList + (series.id to System.currentTimeMillis()),
+                removedFromList = d.removedFromList - series.id,
                 seenCounts = d.seenCounts + (series.id to series.episodeCount),
                 notifiedCounts = d.notifiedCounts + (series.id to series.episodeCount),
             )
@@ -158,6 +189,31 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
                 lastWatched = d.lastWatched + (seriesId to LastWatched(videoId, System.currentTimeMillis())))
         } else {
             d.copy(watched = d.watched - videoId, progress = d.progress - videoId)
+        }
+    }
+
+    /** 1 = loved, -1 = not for me; the same value again clears it. */
+    fun rate(seriesId: String, value: Int) = update { d ->
+        if (d.ratings[seriesId] == value) d.copy(ratings = d.ratings - seriesId)
+        else d.copy(ratings = d.ratings + (seriesId to value))
+    }
+
+    fun toggleReminder(series: Series) = update { d ->
+        if (series.id in d.reminders) d.copy(reminders = d.reminders - series.id)
+        else d.copy(
+            reminders = d.reminders + series.id,
+            notifiedCounts = d.notifiedCounts + (series.id to series.episodeCount),
+        )
+    }
+
+    /** Marks a whole season as watched (or not). */
+    fun setSeasonWatched(seriesId: String, videoIds: List<String>, watched: Boolean) = update { d ->
+        if (watched) {
+            val last = videoIds.lastOrNull() ?: return@update d
+            d.copy(watched = d.watched + videoIds,
+                lastWatched = d.lastWatched + (seriesId to LastWatched(last, System.currentTimeMillis())))
+        } else {
+            d.copy(watched = d.watched - videoIds.toSet(), progress = d.progress - videoIds.toSet())
         }
     }
 

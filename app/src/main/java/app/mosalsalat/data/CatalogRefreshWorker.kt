@@ -14,6 +14,8 @@ import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -21,20 +23,24 @@ import androidx.work.WorkerParameters
 import app.mosalsalat.MainActivity
 import app.mosalsalat.MosalsalatApp
 import app.mosalsalat.R
+import app.mosalsalat.core.CatalogIndex
 import app.mosalsalat.core.Series
 import java.util.concurrent.TimeUnit
 
-/** Refreshes the catalog in the background and notifies about new episodes in My List. */
+/**
+ * Refreshes the catalog in the background and notifies about new episodes in My List
+ * (if notifications are on) and of series with "Remind me" (always). Also runs once
+ * shortly after a reminded series usually airs.
+ */
 class CatalogRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         val container = (applicationContext as MosalsalatApp).container
         container.catalog.refresh()
-        val index = container.catalog.state.value.index ?: return Result.success()
-        if (!container.settings.notifyNewEpisodes) return Result.success()
-
+        val index = container.catalog.fullState.value.index ?: return Result.success()
         val data = container.userData.data.value
-        val updates = data.myList.keys.mapNotNull { id ->
+        val ids = if (container.settings.notifyNewEpisodes) data.myList.keys + data.reminders else data.reminders
+        val updates = ids.mapNotNull { id ->
             val series = index.byId[id] ?: return@mapNotNull null
             val known = data.notifiedCounts[id] ?: series.episodeCount
             if (series.episodeCount > known) series to (series.episodeCount - known) else null
@@ -46,11 +52,33 @@ class CatalogRefreshWorker(context: Context, params: WorkerParameters) : Corouti
             }
             container.userData.flush()
         }
+        scheduleReminder(applicationContext, index, container.userData.data.value)
         return Result.success()
     }
 
     companion object {
         private const val WORK_NAME = "catalog-refresh"
+        private const val REMINDER_NAME = "airing-reminder"
+
+        /** The catalog's quick runs pick up a new episode within a few hours of it airing. */
+        private const val AFTER_AIRING_S = 3L * 3_600
+
+        /** Plans one check after the next time a reminded series usually airs. */
+        fun scheduleReminder(context: Context, index: CatalogIndex, data: UserData) {
+            val now = System.currentTimeMillis() / 1000
+            val next = data.reminders.mapNotNull { index.byId[it]?.airs?.nextAfter(now - AFTER_AIRING_S) }.minOrNull()
+            val wm = WorkManager.getInstance(context)
+            if (next == null) {
+                wm.cancelUniqueWork(REMINDER_NAME)
+                return
+            }
+            val delay = (next + AFTER_AIRING_S - now).coerceAtLeast(15 * 60)
+            val request = OneTimeWorkRequestBuilder<CatalogRefreshWorker>()
+                .setInitialDelay(delay, TimeUnit.SECONDS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            wm.enqueueUniqueWork(REMINDER_NAME, ExistingWorkPolicy.REPLACE, request)
+        }
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<CatalogRefreshWorker>(8, TimeUnit.HOURS)

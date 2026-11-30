@@ -32,6 +32,42 @@ data class Catalog(
     }
 }
 
+/**
+ * What changed since a full catalog ([base] = its generatedAt): published by the
+ * catalog's quick runs during the day, so apps download a few KB instead of everything.
+ */
+@Serializable
+data class CatalogDelta(
+    val version: Int = 1,
+    val base: String = "",
+    val generatedAt: String = "",
+    val channels: List<Channel> = emptyList(),
+    val people: Map<String, String> = emptyMap(),
+    /** New and changed series, in full. */
+    val series: List<Series> = emptyList(),
+    /** Ids of series no longer in the catalog. */
+    val removed: List<String> = emptyList(),
+) {
+    companion object {
+        @OptIn(ExperimentalSerializationApi::class)
+        fun parse(input: InputStream): CatalogDelta = Catalog.json.decodeFromStream(serializer(), input)
+    }
+}
+
+/** [this] full catalog with [delta] applied (newest updates first, as in the full file). */
+fun Catalog.withDelta(delta: CatalogDelta): Catalog {
+    if (delta.base != generatedAt) return this
+    val changed = delta.series.associateBy { it.id }
+    val gone = delta.removed.toSet()
+    val kept = series.filter { it.id !in gone && it.id !in changed }
+    return copy(
+        generatedAt = delta.generatedAt,
+        channels = delta.channels.ifEmpty { channels },
+        people = people + delta.people,
+        series = (delta.series + kept).sortedByDescending { it.updatedAt },
+    )
+}
+
 @Serializable
 data class Channel(
     val id: String,
@@ -63,6 +99,12 @@ data class Series(
     val seasons: List<Season> = emptyList(),
     /** [KIND_SERIES], [KIND_SHOW] (TV programme) or [KIND_CARTOON]. */
     val kind: String = KIND_SERIES,
+    /** Total YouTube views of all episodes. */
+    val views: Long = 0,
+    /** Views gained over the last week (0 until a week of counts exists). */
+    val weekViews: Long = 0,
+    /** When new episodes usually appear (ongoing series only). */
+    val airs: Airs? = null,
 ) {
     val isShow: Boolean get() = kind == KIND_SHOW
     val episodeCount: Int get() = seasons.sumOf { it.episodes.size }
@@ -88,6 +130,28 @@ data class Series(
         const val KIND_SERIES = "series"
         const val KIND_SHOW = "show"
         const val KIND_CARTOON = "cartoon"
+    }
+}
+
+/**
+ * Usual airing pattern: weekdays (Monday = 0 ... Sunday = 6) and time of day in UTC,
+ * worked out from when the last episodes were uploaded.
+ */
+@Serializable
+data class Airs(val days: List<Int> = emptyList(), val h: Int = 0, val m: Int = 0) {
+    val daily: Boolean get() = days.size == 7
+
+    /** The next airing after [nowEpochSeconds] (epoch seconds), or null without days. */
+    fun nextAfter(nowEpochSeconds: Long): Long? {
+        if (days.isEmpty()) return null
+        val dayStart = Math.floorDiv(nowEpochSeconds, 86_400L) * 86_400L
+        // 1970-01-01 was a Thursday (= 3 with Monday = 0).
+        val today = (Math.floorDiv(nowEpochSeconds, 86_400L) + 3).mod(7)
+        for (ahead in 0..7) {
+            val t = dayStart + ahead * 86_400L + h * 3_600L + m * 60L
+            if ((today + ahead) % 7 in days && t > nowEpochSeconds) return t
+        }
+        return null
     }
 }
 

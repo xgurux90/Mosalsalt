@@ -25,6 +25,11 @@ object YouTubeLinks {
      * Opens the episode in the YouTube app (from there the user can Cast to the TV;
      * YouTube keeps playing the rest of the playlist on the TV).
      */
+    /** Whether a YouTube app (phone or TV edition) is installed. */
+    fun hasApp(context: Context): Boolean = listOf(YOUTUBE_TV_PACKAGE, YOUTUBE_PACKAGE).any {
+        runCatching { context.packageManager.getPackageInfo(it, 0) }.isSuccess
+    }
+
     fun open(context: Context, videoId: String, playlistId: String? = null, indexInPlaylist: Int? = null,
              startSeconds: Int = 0) {
         val uri = Uri.parse(watchUrl(videoId, playlistId, indexInPlaylist, startSeconds))

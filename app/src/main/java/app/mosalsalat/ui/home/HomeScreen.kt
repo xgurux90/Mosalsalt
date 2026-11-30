@@ -87,6 +87,7 @@ import app.mosalsalat.ui.components.EmptyArt
 import app.mosalsalat.ui.components.EmptyState
 import app.mosalsalat.ui.components.SectionHeader
 import app.mosalsalat.ui.components.SeriesRow
+import app.mosalsalat.ui.components.Top10Row
 import app.mosalsalat.ui.components.flagOf
 import app.mosalsalat.ui.components.sharedPoster
 import app.mosalsalat.ui.components.shimmer
@@ -173,10 +174,18 @@ fun HomeScreen(nav: Nav) {
 
 @Composable
 private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: String) {
-    val all = remember(index, kind) { index.ofKind(kind) }
+    // "Not for me" series are kept out of suggestions; loved ones seed more of the same.
+    val disliked = remember(user.ratings) { user.disliked }
+    val all = remember(index, kind, disliked) { index.ofKind(kind).filter { it.id !in disliked } }
     val isSeries = kind == Series.KIND_SERIES
     val now = remember(index) { System.currentTimeMillis() / 1000 }
-    val featured = remember(index, kind) { Discover.featured(all, now) }
+    val featured = remember(all) { Discover.featured(all, now) }
+    val top10 = remember(all) { Discover.topThisWeek(all) }
+    val loved = remember(index, kind, user.ratings, user.lastWatched) {
+        val seeds = user.loved.filter { index.byId[it]?.kind == kind }
+        Discover.becauseYouWatched(seeds, index, exclude = user.lastWatched.keys + user.ratings.keys)
+            ?.let { (seed, list) -> seed to list.filter { it.kind == kind && it.id !in disliked } }?.takeIf { it.second.size >= 3 }
+    }
     val continueItems = remember(index, kind, user.lastWatched, user.watched) {
         user.continueWatching(index).filter { it.series.kind == kind }
     }
@@ -186,10 +195,13 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
     val because = remember(index, kind, user.lastWatched) {
         val recent = user.lastWatched.entries.sortedByDescending { it.value.at }.map { it.key }
             .filter { index.byId[it]?.kind == kind }
-        Discover.becauseYouWatched(recent, index, exclude = user.lastWatched.keys)
+            .filter { it !in disliked }
+        Discover.becauseYouWatched(recent, index, exclude = user.lastWatched.keys + disliked)
             ?.let { (seed, list) -> seed to list.filter { it.kind == kind } }?.takeIf { it.second.size >= 3 }
     }
-    val newThisWeek = remember(index, kind) { index.newSince(now, 7).filter { it.kind == kind }.take(ROW_SIZE) }
+    val newThisWeek = remember(index, kind, disliked) {
+        index.newSince(now, 7).filter { it.kind == kind && it.id !in disliked }.take(ROW_SIZE)
+    }
     val latestRamadan = remember(index, kind) { all.mapNotNull { it.ramadan }.maxOrNull() }
     val ramadan = remember(index, kind) {
         latestRamadan?.let { index.browse(Filter(ramadan = it, kind = kind)).take(ROW_SIZE) }.orEmpty()
@@ -200,7 +212,7 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
                 .sortedByDescending { it.poster != null }.take(ROW_SIZE)
         }
     }
-    val topRated = remember(index, kind) { Discover.topRated(all) }
+    val topRated = remember(all) { Discover.topRated(all) }
     val ongoing = remember(index, kind) {
         if (isSeries) index.browse(Filter(status = Series.STATUS_ONGOING, kind = kind)).take(ROW_SIZE) else emptyList()
     }
@@ -213,12 +225,12 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
             g to index.browse(Filter(genres = setOf(g), kind = kind)).sortedByDescending { it.poster != null }.take(ROW_SIZE)
         }.filter { it.second.size >= if (isSeries) 4 else 2 }
     }
-    val short = remember(index, kind) { if (isSeries) Discover.shortSeries(all) else emptyList() }
-    val classics = remember(index, kind) {
+    val short = remember(all) { if (isSeries) Discover.shortSeries(all) else emptyList() }
+    val classics = remember(all) {
         if (kind == Series.KIND_CARTOON) all.sortedWith(compareByDescending<Series> { it.poster != null }.thenByDescending { it.episodeCount })
             .take(ROW_SIZE) else emptyList()
     }
-    val decades = remember(index, kind) {
+    val decades = remember(all) {
         if (kind == Series.KIND_SHOW) emptyList()
         else listOf(2010, 2000, 1990, 1980).map { it to Discover.decade(all, it) }.filter { it.second.size >= 4 }
     }
@@ -251,6 +263,14 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
         item(key = "mylist-new") {
             SeriesRow(stringResource(R.string.row_mylist_new), myListNew, "mylistnew", open,
                 badge = { stringResource(R.string.new_episodes_badge, user.newEpisodes(it)) })
+        }
+        if (top10.isNotEmpty()) {
+            item(key = "top10") { Top10Row(stringResource(R.string.row_top10), top10, open) }
+        }
+        loved?.let { (seed, list) ->
+            item(key = "loved") {
+                SeriesRow(stringResource(R.string.row_loved, seed.title), list, "loved", open)
+            }
         }
         because?.let { (seed, list) ->
             item(key = "because") {

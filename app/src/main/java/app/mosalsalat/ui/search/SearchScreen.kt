@@ -92,7 +92,7 @@ fun SearchScreen(nav: Nav) {
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, null) }
+                        IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, stringResource(R.string.filter_clear)) }
                     }
                 },
                 singleLine = true,

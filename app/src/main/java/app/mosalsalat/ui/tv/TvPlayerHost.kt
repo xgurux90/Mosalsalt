@@ -1,6 +1,8 @@
 package app.mosalsalat.ui.tv
 
 import android.content.Context
+import app.mosalsalat.data.Settings
+import app.mosalsalat.ui.player.captions
 import android.view.ViewGroup
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +22,7 @@ import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTube
  * YouTube's player each time (several seconds on a TV). Now the player is ready
  * before the first episode is chosen, and switching episodes only loads the video.
  */
-class TvPlayerHost(context: Context) {
+class TvPlayerHost(context: Context, settings: Settings) {
     val tracker = YouTubePlayerTracker()
 
     /** Set once YouTube's player has loaded. */
@@ -31,7 +33,7 @@ class TvPlayerHost(context: Context) {
     var codecScript = false
         private set
 
-        /** The screen currently using the player; it receives the player's events. */
+    /** The screen currently using the player; it receives the player's events. */
     var listener: AbstractYouTubePlayerListener? = null
 
     val view: YouTubePlayerView = YouTubePlayerView(context).apply {
@@ -43,7 +45,7 @@ class TvPlayerHost(context: Context) {
         descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         addYouTubePlayerListener(tracker)
         // Before YouTube's player loads: ask it for H.264, which TVs decode in hardware.
-        codecScript = TvCodecs.install(this)
+        codecScript = TvCodecs.install(this, settings.tvMaxHeight)
         initialize(
             object : AbstractYouTubePlayerListener() {
                 override fun onReady(youTubePlayer: YouTubePlayer) {
@@ -68,7 +70,7 @@ class TvPlayerHost(context: Context) {
                 }
             },
             true,
-            IFramePlayerOptions.Builder(context).controls(0).rel(0).ivLoadPolicy(3).build(),
+            IFramePlayerOptions.Builder(context).controls(0).rel(0).ivLoadPolicy(3).captions(settings).build(),
         )
     }
 }

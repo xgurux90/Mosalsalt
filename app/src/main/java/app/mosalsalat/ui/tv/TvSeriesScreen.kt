@@ -1,5 +1,19 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbUp
+import app.mosalsalat.data.CatalogRefreshWorker
+import app.mosalsalat.ui.components.airsLabel
+import app.mosalsalat.ui.components.popularityText
 import app.mosalsalat.ui.theme.titleLettering
 import app.mosalsalat.ui.components.rememberImageColor
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -122,7 +137,17 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                             Text(it, style = MaterialTheme.typography.bodyLarge.copy(shadow = TextOnArt), maxLines = 4, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 14.dp))
                         }
-                        Row(Modifier.padding(top = 26.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        series.airs?.takeIf { series.isOngoing && it.days.isNotEmpty() }?.let {
+                            Text(airsLabel(it), style = MaterialTheme.typography.titleSmall.copy(shadow = TextOnArt),
+                                color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 10.dp))
+                        }
+                        popularityText(series)?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium.copy(shadow = TextOnArt), modifier = Modifier.padding(top = 4.dp))
+                        }
+                        Row(
+                            Modifier.padding(top = 26.dp).horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
                             if (resume != null) {
                                 TvButton(
                                     text = if (resume.isContinue) stringResource(R.string.continue_episode, resume.ref.episode.n)
@@ -141,6 +166,36 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                 onFocus = { if (it) memory.onFocused("buttons", "list", 1) },
                                 modifier = memory.modifierFor("buttons", "list", 1),
                             )
+                            val rating = user.ratings[series.id] ?: 0
+                            TvButton(
+                                text = stringResource(R.string.rate_love),
+                                icon = if (rating > 0) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                                primary = rating > 0,
+                                onClick = { container.userData.rate(series.id, 1) },
+                            )
+                            TvButton(
+                                text = stringResource(R.string.rate_dislike),
+                                icon = if (rating < 0) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
+                                primary = rating < 0,
+                                onClick = { container.userData.rate(series.id, -1) },
+                            )
+                            if (series.isOngoing && series.airs?.days?.isNotEmpty() == true) {
+                                val reminded = series.id in user.reminders
+                                TvButton(
+                                    text = stringResource(if (reminded) R.string.reminder_on else R.string.remind_me),
+                                    icon = if (reminded) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
+                                    primary = reminded,
+                                    onClick = {
+                                        container.userData.toggleReminder(series)
+                                        state.index?.let {
+                                            CatalogRefreshWorker.scheduleReminder(context, it, container.userData.data.value)
+                                        }
+                                    },
+                                )
+                            }
+                            var reporting by remember { mutableStateOf(false) }
+                            TvButton(stringResource(R.string.problem_title), Icons.Outlined.Flag, onClick = { reporting = true })
+                            if (reporting) TvProblemReport(series, onDismiss = { reporting = false })
                             resume?.let { r ->
                                 TvButton(
                                     text = stringResource(R.string.open_youtube),
@@ -168,6 +223,16 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                     }
                 }
                 if (season != null) {
+                    item(key = "season-tools-$seasonIdx") {
+                        val allWatched = season.episodes.all { it.v in user.watched }
+                        Row(Modifier.padding(start = TvPadH, top = 20.dp)) {
+                            TvButton(
+                                stringResource(if (allWatched) R.string.season_mark_unwatched else R.string.season_mark_watched),
+                                if (allWatched) Icons.Filled.RadioButtonUnchecked else Icons.Filled.DoneAll,
+                                onClick = { container.userData.setSeasonWatched(series.id, season.episodes.map { it.v }, !allWatched) },
+                            )
+                        }
+                    }
                     item(key = "episodes-$seasonIdx") {
                         val rowKey = "episodes-$seasonIdx"
                         Box(Modifier.padding(top = 24.dp)) {

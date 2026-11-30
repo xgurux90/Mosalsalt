@@ -18,7 +18,7 @@ android {
 
     defaultConfig {
         applicationId = "app.mosalsalat"
-        minSdk = 26
+        minSdk = 21
         targetSdk = 35
         versionCode = runNumber
         versionName = "1.0.$runNumber"
@@ -101,6 +101,7 @@ dependencies {
 
     implementation(libs.coil.compose)
     implementation(libs.okhttp)
+    implementation(libs.okhttp.tls)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.youtube.player)
@@ -108,6 +109,8 @@ dependencies {
     implementation(libs.androidx.glance)
     implementation(libs.zxing.core)
     implementation(libs.androidx.webkit)
+    implementation(libs.androidx.tvprovider)
+    implementation(libs.androidx.profileinstaller)
 
     testImplementation(libs.junit)
 }

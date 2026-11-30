@@ -2,7 +2,8 @@ name: Catalog
 
 on:
   schedule:
-    - cron: "17 9 * * *"   # every day at 09:17 UTC, after the YouTube quota resets (08:00 UTC)
+    - cron: "17 9 * * *"   # full run every day at 09:17 UTC, after the YouTube quota resets (08:00 UTC)
+    - cron: "17 13,17,21,2 * * *"   # quick runs: new episodes of channels with fresh uploads
   workflow_dispatch:
   push:
     paths:
@@ -47,41 +48,74 @@ jobs:
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Restore the previous run's cache
+      - name: Restore the previous run's state and catalog
         if: steps.keys.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p out
+          # The builder's memory (state.json.gz, ~40 MB) is kept as an attachment of the
+          # "catalog-state" release, so the catalog branch stays small.
+          if gh release view catalog-state >/dev/null 2>&1; then
+            # never continue with an empty memory: that would start the whole catalog over
+            gh release download catalog-state -p state.json.gz -D out || { echo "::error::Could not download the saved state"; exit 1; }
+          fi
           if git fetch --depth=1 origin catalog 2>/dev/null; then
-            # state.json.gz since the plain file outgrew GitHub's 100 MB limit; older runs saved state.json
-            git show FETCH_HEAD:state.json.gz > out/state.json.gz 2>/dev/null || rm -f out/state.json.gz
+            # the full catalog: quick runs publish only the changes since it
+            git show FETCH_HEAD:catalog.json.gz > out/catalog.json.gz 2>/dev/null || rm -f out/catalog.json.gz
+            # older runs kept the state in the branch
             if [ ! -s out/state.json.gz ]; then
-              git show FETCH_HEAD:state.json > out/state.json 2>/dev/null || rm -f out/state.json
+              git show FETCH_HEAD:state.json.gz > out/state.json.gz 2>/dev/null || rm -f out/state.json.gz
             fi
           fi
+          ls -l out
 
       - name: Build the catalog
         if: steps.keys.outputs.ok == 'true'
         working-directory: pipeline
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-          CATALOG_MINUTES: "30"   # free Actions minutes are limited for private repositories
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          # the extra scheduled runs during the day are quick ones (a few hundred quota units)
+          QUICK: ${{ github.event_name == 'schedule' && github.event.schedule != '17 9 * * *' }}
         run: |
-          python -m mosalsalat.build --channels channels.yaml --state ../out/state.json.gz --out ../out
+          if [ "$QUICK" = "true" ]; then
+            CATALOG_MINUTES=12 python -m mosalsalat.build --quick --channels channels.yaml --state ../out/state.json.gz --out ../out
+          else
+            CATALOG_MINUTES=30 python -m mosalsalat.build --channels channels.yaml --state ../out/state.json.gz --out ../out
+          fi
           rm -f ../out/state.json
+
+      - name: Save the state
+        id: state
+        if: steps.keys.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view catalog-state >/dev/null 2>&1 || gh release create catalog-state --prerelease --latest=false \
+            --title "Catalog builder state (internal)" \
+            --notes "Used by the Catalog workflow between runs. Not an app release."
+          if gh release upload catalog-state out/state.json.gz --clobber; then
+            echo "saved=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Could not save the state as a release attachment; keeping it in the catalog branch this time."
+            echo "saved=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Publish to the catalog branch
         if: steps.keys.outputs.ok == 'true'
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STATE_SAVED: ${{ steps.state.outputs.saved }}
         run: |
           cd out
+          if [ "$STATE_SAVED" = "true" ]; then mv state.json.gz ../state.json.gz.bak; fi
           cp ../pipeline/channels.yaml .
           git init -q -b catalog
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -qm "Catalog $(date -u +%F)"
+          git commit -qm "Catalog $(date -u '+%F %H:%M')"
           git push -qf "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" catalog
 
       - name: Report

@@ -17,3 +17,4 @@ captures/
 
 # Catalog snapshot is copied in by CI at build time
 app/src/main/assets/catalog.json
+app/src/main/assets/catalog.json.gz

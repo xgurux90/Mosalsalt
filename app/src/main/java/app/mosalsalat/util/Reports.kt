@@ -1,0 +1,106 @@
+package app.mosalsalat.util
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import app.mosalsalat.BuildConfig
+import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Crash reports that stay on the device: when the app crashes, the error is saved to a
+ * file, and on the next start the app offers to send it (through the share sheet or as a
+ * GitHub issue). Nothing is sent by itself; there is no tracking.
+ */
+object CrashLog {
+    private const val FILE = "last-crash.txt"
+
+    fun install(context: Context) {
+        val app = context.applicationContext
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
+                File(app.filesDir, FILE).writeText(
+                    deviceInfo() + "\nThread: ${thread.name}\n" +
+                        "Time: ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())}\n\n" + trace.take(12_000),
+                )
+            }
+            previous?.uncaughtException(thread, error)
+        }
+    }
+
+    /** The saved report from the last crash, if there is one. */
+    fun pending(context: Context): String? =
+        File(context.filesDir, FILE).takeIf { it.exists() }?.let { runCatching { it.readText() }.getOrNull() }
+
+    fun clear(context: Context) {
+        File(context.filesDir, FILE).delete()
+    }
+}
+
+object Reports {
+    fun deviceInfo(): String =
+        "App: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n" +
+            "Device: ${Build.MANUFACTURER} ${Build.MODEL}\n" +
+            "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+
+    /** A pre-filled "new issue" page on the project's GitHub (the body is shortened to fit a link). */
+    fun issueUrl(title: String, body: String): String {
+        fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+        return "${BuildConfig.REPO_URL}/issues/new?title=${enc(title)}&body=${enc(body.take(1_800))}"
+    }
+
+    fun openIssue(context: Context, title: String, body: String) {
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(issueUrl(title, body))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
+    /** The phone's share sheet (e-mail, messages, ...) with the report as text. */
+    fun share(context: Context, subject: String, text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, subject)
+            .putExtra(Intent.EXTRA_TEXT, text)
+        runCatching { context.startActivity(Intent.createChooser(send, subject).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+}
+
+private fun deviceInfo() = Reports.deviceInfo()
+
+/** What can be wrong with a series in the catalog (shown as choices, sent as the issue title). */
+val PROBLEM_REASONS = listOf(
+    app.mosalsalat.R.string.problem_order,
+    app.mosalsalat.R.string.problem_missing,
+    app.mosalsalat.R.string.problem_not_series,
+    app.mosalsalat.R.string.problem_unofficial,
+    app.mosalsalat.R.string.problem_info,
+    app.mosalsalat.R.string.problem_playback,
+)
+
+/** Issue title and body for a problem with [series]: enough to find and fix it in channels.yaml. */
+fun problemReport(series: app.mosalsalat.core.Series, reason: String): Pair<String, String> {
+    val title = "[${series.title}] $reason"
+    val body = buildString {
+        appendLine("**Problem:** $reason")
+        appendLine("**Series:** ${series.title} (`${series.id}`)")
+        appendLine("**Channel:** https://www.youtube.com/channel/${series.channelId}")
+        series.seasons.forEach { s ->
+            s.playlistId?.let { appendLine("**Season ${s.n}:** https://www.youtube.com/playlist?list=$it (${s.episodes.size} episodes)") }
+        }
+        appendLine()
+        appendLine("Details: ")
+        appendLine()
+        appendLine("---")
+        append(Reports.deviceInfo())
+    }
+    return title to body
+}

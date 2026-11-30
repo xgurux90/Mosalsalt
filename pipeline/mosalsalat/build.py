@@ -32,7 +32,8 @@ from .arabic import has_arabic, normalize
 from .classify import clean_description, country_hints, detect_ramadan, detect_status, merge_genres
 from .discovery import Discovery
 from .feeds import Feeds
-from .sources import TmdbIndex, match_key, refresh_tmdb_index, refresh_wikidata, wikidata_playlists, wikidata_titles
+from .sources import (TmdbIndex, match_key, refresh_arwiki_summaries, refresh_tmdb_index, refresh_wikidata,
+                      wikidata_details, wikidata_playlists, wikidata_titles)
 from .parsing import (
     KIND_CARTOON,
     KIND_SERIES,
@@ -72,7 +73,14 @@ RECHECK_PER_RUN = 25_000      # old videos re-checked per run (~500 units)
 SEARCH_RESERVE = 1_500        # quota kept back from searching
 NEW_PLAYLIST_DAYS = 3          # a newly read playlist gets its details until it is judged
 OTHER_PLAYLIST_RECHECK_DAYS = 30
-REFRESH_FLOOR = 3_500         # stop re-reading channels below this, so ~20 searches can still run
+REFRESH_FLOOR = 2_800         # stop re-reading channels below this, so ~13 searches can still run
+DAILY_QUOTA = 9_500           # all runs of one quota day together stay under YouTube's 10,000
+FULL_BUDGET = 6_800           # the daily full run; the rest is for the quick runs during the day
+QUICK_BUDGET = 600            # a quick run: new episodes of channels with fresh uploads only
+QUICK_DETAILS = 10_000        # video lookups in a quick run (newest first, ~200 units)
+ARWIKI_PER_RUN = 300           # Arabic Wikipedia summaries fetched per day (free, polite)
+RECENT_VIEWS_DAYS = 60        # series with an episode in this many days get daily view counts
+VIEWS_PER_RUN = 30_000        # at most ~600 units a day for those counts
 ROTATE_DAYS = 7               # channels without feed news are still re-read this often
 LOW_YIELD = 3                 # fewer playlist series than this: also group the channel's uploads
 NEW_UPLOAD_CHANNELS_PER_RUN = 8
@@ -276,20 +284,11 @@ class Fetcher:
         """Look up length / embeddable for specific videos (1 unit per 50)."""
         missing = sorted({v for v in ids if v not in self.state["videos"]})
         log.info("fetching details for %d queued videos", len(missing))
-        found = set()
-        for v in self.yt.videos(missing):
-            found.add(v["id"])
-            self.state["videos"][v["id"]] = [
-                parse_duration(v["contentDetails"].get("duration")),
-                1 if v.get("status", {}).get("embeddable", True) else 0,
-                _epoch(v["snippet"].get("publishedAt")),
-            ]
-        for v in missing:
-            if v not in found:
-                self.state["videos"][v] = [0, 0, 0]
+        self._store_details(missing)
 
     def _store_details(self, ids: list[str]) -> None:
         found = set()
+        views = self.state.setdefault("views", {})
         for v in self.yt.videos(ids):
             found.add(v["id"])
             self.state["videos"][v["id"]] = [
@@ -297,9 +296,13 @@ class Fetcher:
                 1 if v.get("status", {}).get("embeddable", True) else 0,
                 _epoch(v["snippet"].get("publishedAt")),
             ]
+            count = (v.get("statistics") or {}).get("viewCount")
+            if count is not None:
+                views[v["id"]] = int(count)
         for v in ids:
             if v not in found:  # deleted / private
                 self.state["videos"][v] = [0, 0, 0]
+                views.pop(v, None)
 
     def missing_details(self) -> list[str]:
         """Videos whose length / playability is unknown, newest series first."""
@@ -344,6 +347,26 @@ class Fetcher:
         st["cursor"] = (start + len(ids)) % len(known)
         return len(ids)
 
+    def recent_catalog_videos(self, days: int = RECENT_VIEWS_DAYS) -> list[str]:
+        """Episodes of catalog playlists that got a new episode in the last [days] days
+        (what "most watched this week" is about), newest playlists first."""
+        cutoff = time.time() - days * 86_400
+        catalog = self._catalog_set()
+        recent = []
+        for pid in catalog:
+            items = self.state["playlists"].get(pid, {}).get("items") or []
+            newest = max((i[3] for i in items if len(i) > 3 and i[3]), default=0)
+            if newest >= cutoff:
+                recent.append((newest, [i[0] for i in items]))
+        recent.sort(key=lambda r: -r[0])
+        return [v for _, ids in recent for v in ids if self.state["videos"].get(v, [0, 0, 0]) != [0, 0, 0]]
+
+    def refresh_views(self, max_videos: int) -> int:
+        """Daily view counts for recent series (1 unit per 50 videos), for the weekly Top 10."""
+        ids = self.recent_catalog_videos()[:max_videos]
+        self._store_details(ids)
+        return len(ids)
+
     def channels_with_news(self, feeds: Feeds, channel_ids: list[str]) -> set[str]:
         """Channels whose free RSS feed shows uploads we haven't seen (no quota used)."""
         known = set(self.state["videos"])
@@ -373,17 +396,7 @@ class Fetcher:
                     wanted.add(i[0])
         missing = sorted(v for v in wanted if v not in self.state["videos"])
         log.info("fetching details for %d videos", len(missing))
-        found = set()
-        for v in self.yt.videos(missing):
-            found.add(v["id"])
-            self.state["videos"][v["id"]] = [
-                parse_duration(v["contentDetails"].get("duration")),
-                1 if v.get("status", {}).get("embeddable", True) else 0,
-                _epoch(v["snippet"].get("publishedAt")),
-            ]
-        for v in missing:
-            if v not in found:  # deleted / private
-                self.state["videos"][v] = [0, 0, 0]
+        self._store_details(missing)
 
 
 # ---------------------------------------------------------------------------
@@ -614,6 +627,44 @@ def pick_sources(candidates: list[dict], score) -> dict[tuple[str, int], dict]:
     return best
 
 
+_NUMBERED_TITLE = re.compile(r"^(.*\S)\s+(\d{1,2})$")
+MAX_NUMBERED_SEASON = 15
+
+
+def merge_numbered_seasons(best: dict[tuple[str, int], dict], score) -> dict[tuple[str, int], dict]:
+    """"صرخة روح 4" is season 4 of "صرخة روح", not a series of its own.
+
+    A title ending in a small number (1-15) becomes that season of the title without
+    the number, when that series exists or several numbered parts do. Bigger numbers
+    are usually years or editions ("مرايا 97", "القاهرة 80") and stay apart. When a
+    season is already there, the better copy is kept."""
+    def base_of(c: dict) -> tuple[str, str, int] | None:
+        m = _NUMBERED_TITLE.match(c["title"])
+        if not m or c.get("kind") == KIND_SHOW:
+            return None
+        n = int(m.group(2))
+        if not 1 <= n <= MAX_NUMBERED_SEASON:
+            return None
+        base = m.group(1)
+        key = cartoon_key(base) if c.get("kind") == KIND_CARTOON else series_key(base)
+        return key, base, n
+
+    plain_keys = {k for (k, _), c in best.items() if base_of(c) is None}
+    numbered = {pk: b for pk, c in best.items() if pk[1] == 1 and (b := base_of(c))}
+    parts = collections.Counter(b[0] for b in numbered.values())
+    out: dict[tuple[str, int], dict] = {}
+    for pk, c in best.items():
+        b = numbered.get(pk)
+        if b and (b[0] in plain_keys or parts[b[0]] >= 2):
+            key, base, n = b
+            plain = next((x for (k, _), x in best.items() if k == key and base_of(x) is None), None)
+            c = dict(c, key=key, season=n, title=plain["title"] if plain else base)
+            pk = (key, n)
+        if pk not in out or score(c) > score(out[pk]):
+            out[pk] = c
+    return out
+
+
 def _genres_for(kind: str, meta: dict, texts: list[str]) -> list[str]:
     if kind == KIND_SHOW:
         return [show_genre(*texts) or "talk"]
@@ -636,6 +687,81 @@ def _merge_programme(cands: list[dict], score) -> dict:
     for i, e in enumerate(episodes, 1):
         e["n"] = i
     return dict(top, episodes=episodes, playlistId=top["playlistId"] if len(cands) == 1 else None)
+
+
+def _popularity(state: dict, key: str, episodes: list[dict], today: dt.date) -> dict:
+    """Total YouTube views of a series and how many it gained over the last week.
+
+    View counts arrive with video details (free with them); a daily total per series is
+    kept for ~2 weeks so the weekly gain can be worked out."""
+    counts = state.get("views", {})
+    total = sum(counts.get(e["v"], 0) for e in episodes)
+    if not total:
+        return {}
+    hist = state.setdefault("seriesViews", {}).setdefault(key, {})
+    hist[today.isoformat()] = total
+    for day in sorted(hist)[:-15]:
+        del hist[day]
+    week_ago = (today - dt.timedelta(days=7)).isoformat()
+    older = [d for d in sorted(hist) if d <= week_ago]
+    out = {"views": total}
+    if older:
+        out["weekViews"] = max(0, total - hist[older[-1]])
+    return out
+
+
+def airing_schedule(episodes: list[dict], status: str, today: dt.date) -> dict | None:
+    """When new episodes of an ongoing series usually appear: weekdays (Mon=0) and the
+    usual UTC hour, from the last episodes' upload times. None if there's no pattern."""
+    if status != "ongoing":
+        return None
+    times = sorted(dt.datetime.fromtimestamp(e["p"], dt.timezone.utc) for e in episodes if e.get("p"))[-10:]
+    if len(times) < 4 or (today - times[-1].date()).days > 21:
+        return None
+    gaps = [(b - a).total_seconds() / 86400 for a, b in zip(times, times[1:])]
+    days = collections.Counter(t.weekday() for t in times)
+    hours = sorted(t.hour + t.minute / 60 for t in times)
+    hour = hours[len(hours) // 2]
+    if sum(1 for h in hours if abs(h - hour) <= 2) < len(hours) * 0.6:
+        return None   # uploads at all hours: no reliable time
+    if statistics.median(gaps) <= 1.3:
+        week = list(range(7))   # daily (e.g. Ramadan)
+    else:
+        week = sorted(d for d, n in days.items() if n >= 2)
+        if not week:
+            return None
+    return {"days": week, "h": int(hour), "m": int((hour % 1) * 60) // 5 * 5}
+
+
+def catalog_delta(base: dict, current: dict) -> dict:
+    """What changed from the full catalog [base] to [current]: changed / new series in
+    full, ids of removed ones, plus the (small) channel list and new people. The app
+    applies it to the full catalog it has, if that is the same base."""
+    old = {s["id"]: s for s in base.get("series", [])}
+    now_ids = {s["id"] for s in current.get("series", [])}
+    base_people = base.get("people", {})
+    return {
+        "version": CATALOG_VERSION,
+        "base": base.get("generatedAt", ""),
+        "generatedAt": current.get("generatedAt", ""),
+        "channels": current.get("channels", []),
+        "people": {k: v for k, v in current.get("people", {}).items() if base_people.get(k) != v},
+        "series": [s for s in current.get("series", []) if old.get(s["id"]) != s],
+        "removed": sorted(i for i in old if i not in now_ids),
+    }
+
+
+def _read_json_gz(path: Path) -> dict | None:
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def _write_json_gz(path: Path, data: dict) -> None:
+    with gzip.open(path, "wt", encoding="utf-8", compresslevel=9) as fh:
+        fh.write(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
 
 def _series_id(key: str) -> str:
@@ -677,7 +803,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     def score(c: dict) -> tuple:
         return c["curated"], len(c["episodes"]), c["source"] == "playlist"
 
-    best = pick_sources(candidates, score)
+    best = merge_numbered_seasons(pick_sources(candidates, score), score)
 
     by_series: dict[str, list[dict]] = collections.defaultdict(list)
     for (key, _), c in best.items():
@@ -686,6 +812,10 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     series_out = []
     people: dict[str, str] = {}
     tmdb_cache = state["tmdb"]
+    # Wikidata / Arabic Wikipedia fill in what TMDB doesn't know (poster, year, story).
+    wiki = wikidata_details(state)
+    arwiki = state.get("sources", {}).get("arwiki", {})
+    wanted_articles: list[str] = []
     for key, seasons in by_series.items():
         seasons.sort(key=lambda c: c["season"])
         first = seasons[0]
@@ -750,7 +880,11 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                 first_air = dt.date.fromisoformat(meta["firstAirDate"])
             except ValueError:
                 pass
-        year = first_air.year if first_air else (first_upload.year if first_upload else None)
+        wd = wiki.get(match_key(first["title"])) or {}
+        if wd.get("arwiki") and not meta.get("overview") and wd["arwiki"] not in arwiki:
+            wanted_articles.append(wd["arwiki"])
+        wiki_text = (arwiki.get(wd.get("arwiki") or "") or {}).get("text") or None
+        year = first_air.year if first_air else (wd.get("year") or (first_upload.year if first_upload else None))
         texts = [first["title"]] + [t for s in seasons for t in s["texts"]]
         latest_season = seasons[-1]
         span = (_date(max(e["p"] for e in latest_season["episodes"] if e["p"])) -
@@ -771,9 +905,9 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             "id": _series_id(key),
             "title": first["title"],
             "titleEn": meta.get("nameEn"),
-            "overview": meta.get("overview") or next(
+            "overview": meta.get("overview") or wiki_text or next(
                 (d for d in (clean_description(t) for s in seasons for t in s["texts"][1:]) if d), None),
-            "poster": meta.get("poster"),
+            "poster": meta.get("poster") or wd.get("image"),
             "backdrop": meta.get("backdrop"),
             "thumb": f"https://i.ytimg.com/vi/{thumb_vid}/hqdefault.jpg",
             "year": year,
@@ -788,6 +922,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             "channelId": first["channelId"],
             "tmdbId": meta.get("tmdbId"),
             "updatedAt": uploads[-1] if uploads else 0,
+            **_popularity(state, key, all_eps, today),
+            **({"airs": airs} if (airs := airing_schedule(latest_season["episodes"], status, today)) else {}),
             "seasons": [{
                 "n": s["season"],
                 "playlistId": s["playlistId"],
@@ -800,6 +936,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             report.append(f"- no TMDB match: {first['title']}")
 
     series_out.sort(key=lambda s: -s["updatedAt"])
+    state["arwikiWanted"] = wanted_articles
     channels_out = []
     for cid in sorted({s["channelId"] for s in series_out}):
         cfg = channel_cfg.get(cid, {})
@@ -826,16 +963,41 @@ def effective_mode(state: dict, ch: dict, cfg: dict) -> str:
     return mode
 
 
+def quota_day(now: dt.datetime | None = None) -> str:
+    """YouTube's quota resets at midnight Pacific time (07:00-08:00 UTC)."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    return (now - dt.timedelta(hours=8)).date().isoformat()
+
+
+def run_budget(state: dict, wanted: int, day: str) -> int:
+    """This run's share of the day's quota, after what earlier runs of the same day used."""
+    q = state.get("quota") or {}
+    used = q.get("used", 0) if q.get("day") == day else 0
+    return max(0, min(wanted, DAILY_QUOTA - used))
+
+
+def note_quota(state: dict, day: str, used: int) -> None:
+    q = state.get("quota") or {}
+    if q.get("day") != day:
+        q = {"day": day, "used": 0}
+    q["used"] = q.get("used", 0) + used
+    state["quota"] = q
+
+
 def fetch_all(fetcher: Fetcher, discovery: Discovery, entries: list[dict], playlists_cfg: list[dict],
               today: dt.date, feeds: Feeds | None = None,
-              titles: list[tuple[str, str]] | None = None) -> tuple[dict[str, dict], list, bool, int]:
+              titles: list[tuple[str, str]] | None = None,
+              quick: bool = False) -> tuple[dict[str, dict], list, bool, int]:
     """Spend today's quota where it helps most, cheapest essentials first:
 
     1. episode lengths / playability of what we already have (1 unit per 50 videos)
     2. playlists waiting to be judged, then re-reading channels whose free RSS feed
        shows new uploads (plus a slow rotation through all channels as a safety net)
     3. searching for new series (100 units each) with what is left
-    4. re-checking a slice of old videos for deletions.
+    4. today's view counts of recent series, then re-checking a slice of old videos for deletions.
+
+    A quick run (several times a day) only does the cheap part of 2: channels whose feed
+    shows new uploads, and the lengths of those new episodes.
 
     Running out of quota at any point never drops known channels from the catalog:
     channels resolved earlier are always included (that needs no API call).
@@ -863,19 +1025,22 @@ def fetch_all(fetcher: Fetcher, discovery: Discovery, entries: list[dict], playl
             channel_cfg[ch["id"]] = c
             resolved.append((ch, c))
 
+    changed: set[str] = set()
     try:
         # 1. What we have, made complete.
-        fetcher.fetch_details_for(discovery.pending_video_ids())
-        fetcher.fetch_missing_details(max_videos=DETAILS_PER_RUN)
+        if not quick:
+            fetcher.fetch_details_for(discovery.pending_video_ids())
+            fetcher.fetch_missing_details(max_videos=DETAILS_PER_RUN)
 
         # 2. New episodes: channels with fresh uploads first (free feeds), then rotation.
-        changed: set[str] = set()
         if feeds is not None:
             changed = fetcher.channels_with_news(feeds, [ch["id"] for ch, _ in resolved])
             log.info("feeds: %d channels have new uploads (%d feeds read, %d failed)",
                      len(changed), feeds.ok, feeds.failed)
 
         def due(ch: dict) -> bool:
+            if quick:
+                return ch["id"] in changed
             last = fetcher.state["channelCheckedAt"].get(ch["id"])
             if last == today.isoformat():
                 return False
@@ -889,7 +1054,7 @@ def fetch_all(fetcher: Fetcher, discovery: Discovery, entries: list[dict], playl
         for ch, c in order:
             if not due(ch):
                 continue
-            if left() < REFRESH_FLOOR:
+            if left() < (100 if quick else REFRESH_FLOOR):
                 log.info("keeping the rest of the quota for searches; other channels wait for the next run")
                 break
             mode = effective_mode(fetcher.state, ch, c)
@@ -901,6 +1066,10 @@ def fetch_all(fetcher: Fetcher, discovery: Discovery, entries: list[dict], playl
                     started_uploads += 1
             log.info("refreshing %s (%s, %s)", ch["title"], ch["id"], mode)
             fetcher.refresh_channel(ch, mode)
+            changed.discard(ch["id"])
+        if quick:
+            fetcher.fetch_missing_details(max_videos=QUICK_DETAILS)
+            return channel_cfg, resolved, quota_hit, queued
         extra = {p["id"]: {"origin": "config", "countries": p.get("countries", []), "kind": p.get("kind", KIND_SERIES)}
                  for p in playlists_cfg if p.get("id")}
         extra.update({k: v for k, v in discovery.discovered_playlists().items() if k not in extra})
@@ -913,12 +1082,20 @@ def fetch_all(fetcher: Fetcher, discovery: Discovery, entries: list[dict], playl
             queued = discovery.search(today, titles, max_searches=max(0, (left() - SEARCH_RESERVE) // 100))
             fetcher.fetch_details_for(discovery.pending_video_ids())
 
-        # 4. Weed out deleted videos.
+        # 4. Today's view counts of recent series (for "most watched this week").
+        if left() > 300:
+            fetcher.refresh_views(min(VIEWS_PER_RUN, (left() - 200) * 50))
+
+        # 5. Weed out deleted videos.
         if left() > 200:
             fetcher.recheck_videos(min(RECHECK_PER_RUN, (left() - 100) * 50))
     except QuotaExhausted as exc:
         quota_hit = True
         log.warning("stopped fetching: %s", exc)
+    finally:
+        # Channels with news that couldn't be read this time: flag them again next run.
+        for cid in changed:
+            fetcher.state.get("feedSeen", {}).pop(cid, None)
     return channel_cfg, resolved, quota_hit, queued
 
 
@@ -927,7 +1104,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--channels", default="channels.yaml")
     ap.add_argument("--state", default="out/state.json")
     ap.add_argument("--out", default="out")
-    ap.add_argument("--budget", type=int, default=int(os.environ.get("YT_QUOTA_BUDGET", 9000)))
+    ap.add_argument("--quick", action="store_true",
+                    help="only fetch new episodes of channels whose feed shows new uploads")
+    ap.add_argument("--budget", type=int, default=int(os.environ.get("YT_QUOTA_BUDGET", 0)) or None)
     ap.add_argument("--minutes", type=float, default=float(os.environ.get("CATALOG_MINUTES", 40)),
                     help="stop fetching after this many minutes; the next run continues")
     args = ap.parse_args(argv)
@@ -943,6 +1122,8 @@ def main(argv: list[str] | None = None) -> int:
     state_path = Path(args.state)
     state = load_state(state_path)
     started = time.monotonic()
+    day = quota_day()
+    args.budget = run_budget(state, args.budget or (QUICK_BUDGET if args.quick else FULL_BUDGET), day)
     yt = YouTube(yt_key, budget=args.budget, deadline=started + args.minutes * 0.7 * 60)
     fetcher = Fetcher(yt, state)
     today = _today()
@@ -954,12 +1135,14 @@ def main(argv: list[str] | None = None) -> int:
     tmdb = Tmdb(tmdb_key) if tmdb_key else None
 
     # Outside lists of known series (refreshed weekly; optional, never fatal).
-    try:
-        refresh_tmdb_index(tmdb, state, today)
-    except Exception as exc:
-        log.warning("TMDB index not refreshed: %s", exc)
-    refresh_wikidata(state, today)
-    from_wikidata = discovery.enqueue(wikidata_playlists(state))
+    from_wikidata = 0
+    if not args.quick:
+        try:
+            refresh_tmdb_index(tmdb, state, today)
+        except Exception as exc:
+            log.warning("TMDB index not refreshed: %s", exc)
+        refresh_wikidata(state, today)
+        from_wikidata = discovery.enqueue(wikidata_playlists(state))
     tmdb_index = TmdbIndex(state)
     have = {match_key(t) for t in state.get("lastTitles", [])} | \
         {match_key(extract_series_title(pl["title"]) or pl["title"]) for pl in state.get("playlists", {}).values()}
@@ -970,12 +1153,17 @@ def main(argv: list[str] | None = None) -> int:
 
     channel_cfg, resolved, quota_hit, queued = fetch_all(fetcher, discovery, entries,
                                                          cfg.get("playlists") or [], today,
-                                                         feeds=Feeds(), titles=titles)
+                                                         feeds=Feeds(), titles=titles, quick=args.quick)
+    note_quota(state, day, yt.used)
 
     # Judge every waiting playlist whose video lengths are known (the rest wait).
-    accepted = discovery.validate(
+    accepted = [] if args.quick else discovery.validate(
         lambda pid, pl: bool(season_candidates_from_playlist(pid, pl, state["videos"])))
 
+    if not args.quick:
+        n = refresh_arwiki_summaries(state, state.get("arwikiWanted", []), today, limit=ARWIKI_PER_RUN,
+                                     deadline=started + args.minutes * 0.8 * 60)
+        log.info("Arabic Wikipedia: %d summaries fetched", n)
     report = list(fetcher.report)
     catalog = assemble(state, channel_cfg, tmdb, today, report, blocked_channels, blocked_playlists,
                        tmdb_deadline=started + args.minutes * 60, tmdb_index=tmdb_index)
@@ -988,23 +1176,32 @@ def main(argv: list[str] | None = None) -> int:
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(catalog, ensure_ascii=False, separators=(",", ":"))
-    (out / "catalog.json").write_text(text, encoding="utf-8")
-    # Compressed copy for the app: a fraction of the download.
-    with gzip.open(out / "catalog.json.gz", "wt", encoding="utf-8", compresslevel=9) as fh:
-        fh.write(text)
+    # The full catalog changes once a day (full run); quick runs publish only what changed
+    # since then, so phones and TVs download a few KB instead of the whole catalog.
+    base = _read_json_gz(out / "catalog.json.gz") if args.quick else None
+    if base and base.get("series"):
+        delta = catalog_delta(base, catalog)
+        log.info("delta against %s: %d changed, %d removed", delta["base"], len(delta["series"]), len(delta["removed"]))
+    else:
+        _write_json_gz(out / "catalog.json.gz", catalog)
+        delta = catalog_delta(catalog, catalog)
+    _write_json_gz(out / "catalog-delta.json.gz", delta)
+    (out / "catalog.json").unlink(missing_ok=True)
     save_state(state_path, state)
 
     per_channel = collections.Counter(s["channelId"] for s in catalog["series"])
     lines = [
-        f"# Catalog report — {catalog['generatedAt']}", "",
+        f"# Catalog report — {catalog['generatedAt']}" + (" (quick run)" if args.quick else ""), "",
         f"* Titles: **{len(catalog['series'])}** — " + ", ".join(
             f"{k}: {n}" for k, n in collections.Counter(x.get("kind", "series") for x in catalog["series"]).most_common()),
         f"* Episodes: **{sum(len(se['episodes']) for s in catalog['series'] for se in s['seasons'])}**",
-        f"* YouTube quota used this run: {yt.used} / {args.budget}" + (" (stopped early to stay within the daily limits — continues next run)" if quota_hit else ""),
+        f"* YouTube quota used this run: {yt.used} / {args.budget} "
+        f"(today so far: {state['quota']['used']} / {DAILY_QUOTA})" + (" (stopped early to stay within the daily limits — continues next run)" if quota_hit else ""),
         f"* TMDB calls: {tmdb.calls if tmdb else 'disabled (no TMDB_API_KEY)'}; "
         f"TMDB list of known series: {len(tmdb_index)} titles",
-        f"* With poster: {sum(1 for x in catalog['series'] if x.get('poster'))}, "
+        f"* With poster: {sum(1 for x in catalog['series'] if x.get('poster'))} "
+        f"({sum(1 for x in catalog['series'] if 'wikimedia' in (x.get('poster') or ''))} from Wikidata), "
+        f"Arabic Wikipedia stories: {sum(1 for v in state.get('sources', {}).get('arwiki', {}).values() if v.get('text'))}, "
         f"matched on TMDB: {sum(1 for x in catalog['series'] if x.get('tmdbId'))}",
         f"* Episode lengths still unknown: {len(fetcher.missing_details())}",
         f"* Wikidata: {len((state.get('sources', {}).get('wikidata') or {}).get('items', []))} known series, "

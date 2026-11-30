@@ -2,6 +2,18 @@
 
 package app.mosalsalat.ui
 
+import app.mosalsalat.ui.components.CrashReportDialog
+import app.mosalsalat.ui.player.LocalPhonePlayerHost
+import app.mosalsalat.ui.player.PhonePlayerHost
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalContext
+import app.mosalsalat.ui.about.LicensesScreen
 import app.mosalsalat.ui.dedication.DedicationScreen
 import app.mosalsalat.LocalContainer
 import android.net.Uri
@@ -64,6 +76,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val STATS = "stats"
     const val DEDICATION = "dedication"
+    const val LICENSES = "licenses"
     const val SERIES = "series/{id}?k={k}"
     const val PERSON = "person/{name}"
     const val PLAYER = "player/{sid}/{vid}"
@@ -103,6 +116,7 @@ class Nav(private val controller: NavHostController) {
     fun settings() = controller.navigate(Routes.SETTINGS)
     fun stats() = controller.navigate(Routes.STATS)
     fun dedication() = controller.navigate(Routes.DEDICATION)
+    fun licenses() = controller.navigate(Routes.LICENSES)
     fun back() { controller.popBackStack() }
     fun tab(route: String) = controller.navigate(route) {
         popUpTo(controller.graph.findStartDestination().id) { saveState = true }
@@ -147,6 +161,30 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
     val showBar = !route.startsWith("player") && route != Routes.DEDICATION
     val container = LocalContainer.current
 
+    // One YouTube player for the app, started just after launch (not during it) and
+    // made again when the subtitle setting changes.
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val playerConfig by container.settings.playerConfig.collectAsStateWithLifecycle()
+    var playerHost by remember { mutableStateOf<PhonePlayerHost?>(null) }
+    LaunchedEffect(playerConfig) {
+        if (playerHost == null) delay(1_500)
+        playerHost = PhonePlayerHost(context, container.settings)
+    }
+    DisposableEffect(lifecycleOwner, playerHost) {
+        val host = playerHost
+        host?.let { lifecycleOwner.lifecycle.addObserver(it.view) }
+        onDispose {
+            host?.let {
+                lifecycleOwner.lifecycle.removeObserver(it.view)
+                it.view.release()
+            }
+        }
+    }
+
+    // After a crash: offer to send the report.
+    CrashReportDialog()
+
     // The dedication opens by itself the first time.
     LaunchedEffect(Unit) {
         if (!container.settings.dedicationShown && openPlay == null && openSeriesId == null) {
@@ -163,6 +201,7 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
         }
     }
 
+    CompositionLocalProvider(LocalPhonePlayerHost provides playerHost) {
     Scaffold(
         bottomBar = {
             if (showBar) {
@@ -211,6 +250,7 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
                     screen(Routes.SETTINGS) { SettingsScreen(nav) }
                     screen(Routes.STATS) { StatsScreen(nav) }
                     screen(Routes.DEDICATION) { DedicationScreen(onBack = nav::back) }
+                    screen(Routes.LICENSES) { LicensesScreen(onBack = nav::back) }
                     screen(
                         Routes.SERIES,
                         arguments = listOf(
@@ -235,5 +275,6 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
                 }
             }
         }
+    }
     }
 }

@@ -162,3 +162,163 @@ def test_only_our_playlists_spend_quota(monkeypatch):
     f = Fetcher(object(), state)
     assert [p for p, r in state["playlists"].items() if f.wanted_playlist(p, r)] == ["IN", "WAIT", "NEW", "STALE"]
     assert f.missing_details() == ["a", "b", "c", "e"]
+
+
+def test_view_counts_are_stored_with_details():
+    class YT:
+        def videos(self, ids):
+            for v in ids:
+                yield {"id": v, "contentDetails": {"duration": "PT40M"}, "status": {"embeddable": True},
+                       "snippet": {"publishedAt": None}, "statistics": {"viewCount": "1234"}}
+    state = {"videos": {}}
+    Fetcher(YT(), state).fetch_details_for(["a"])
+    assert state["views"] == {"a": 1234}
+
+
+def test_popularity_tracks_weekly_gain():
+    from mosalsalat.build import _popularity
+    state = {"views": {"a": 100, "b": 50}}
+    eps = [{"v": "a"}, {"v": "b"}]
+    assert _popularity(state, "k", eps, dt.date(2026, 1, 1)) == {"views": 150}
+    state["views"]["a"] = 400
+    assert _popularity(state, "k", eps, dt.date(2026, 1, 8)) == {"views": 450, "weekViews": 300}
+    assert _popularity({"views": {}}, "k", eps, dt.date(2026, 1, 8)) == {}
+
+
+def _ts(day: dt.date, hour: int) -> int:
+    return int(dt.datetime(day.year, day.month, day.day, hour, 0, tzinfo=dt.timezone.utc).timestamp())
+
+
+def test_airing_schedule_weekly_and_daily():
+    from mosalsalat.build import airing_schedule
+    start = dt.date(2026, 1, 5)   # a Monday
+    weekly = [{"p": _ts(start + dt.timedelta(days=7 * w + d), 18)} for w in range(3) for d in (0, 3)]
+    today = start + dt.timedelta(days=20)
+    assert airing_schedule(weekly, "ongoing", today) == {"days": [0, 3], "h": 18, "m": 0}
+    daily = [{"p": _ts(start + dt.timedelta(days=d), 20)} for d in range(10)]
+    assert airing_schedule(daily, "ongoing", start + dt.timedelta(days=10))["days"] == list(range(7))
+    assert airing_schedule(daily, "ended", start + dt.timedelta(days=10)) is None
+    assert airing_schedule(daily, "ongoing", start + dt.timedelta(days=60)) is None   # stopped airing
+
+
+def test_daily_quota_is_shared_between_runs():
+    from mosalsalat.build import DAILY_QUOTA, note_quota, quota_day, run_budget
+    day = quota_day(dt.datetime(2026, 1, 2, 7, 30, tzinfo=dt.timezone.utc))
+    assert day == "2026-01-01"          # before the Pacific midnight reset
+    state: dict = {}
+    assert run_budget(state, 6_800, day) == 6_800
+    note_quota(state, day, 9_200)
+    assert run_budget(state, 600, day) == DAILY_QUOTA - 9_200
+    assert run_budget(state, 600, "2026-01-02") == 600   # a new quota day
+
+
+def test_quick_run_only_reads_channels_with_news():
+    from mosalsalat.build import fetch_all
+
+    class YT:
+        used, budget = 0, 600
+
+        def channel_playlists(self, cid):
+            self.read = getattr(self, "read", []) + [cid]
+            return iter(())
+
+        def videos(self, ids):
+            return iter(())
+
+    class D:
+        enabled = True
+
+        def promoted_channels(self):
+            return {}
+
+    state = {"playlists": {}, "uploads": {}, "videos": {}, "channelCheckedAt": {"UC1": "2026-01-01"},
+             "channels": {}}
+    f = Fetcher(YT(), state)
+    f.resolve_cached = lambda c: {"id": c["id"], "title": c["id"], "uploads": "UU"}
+    feeds = FakeFeeds({"UC1": [("NEW", "x")], "UC2": [("OLD", "y")]})
+    state["feedSeen"] = {"UC2": ["OLD"]}
+    fetch_all(f, D(), [{"id": "UC1"}, {"id": "UC2"}], [], dt.date(2026, 1, 1), feeds=feeds, quick=True)
+    assert f.yt.read == ["UC1"]    # even though UC1 was already read today
+
+
+def test_view_counts_refresh_recent_series_first():
+    import time as t
+    now = int(t.time())
+    state = {"lastPlaylists": ["NEW", "OLD", "MID"], "videos": {"n1": [1, 1, 0], "m1": [1, 1, 0], "o1": [1, 1, 0], "gone": [0, 0, 0]},
+             "playlists": {
+                 "NEW": {"items": [["n1", "t", 0, now - 86_400], ["gone", "t", 1, now]]},
+                 "MID": {"items": [["m1", "t", 0, now - 20 * 86_400]]},
+                 "OLD": {"items": [["o1", "t", 0, now - 400 * 86_400]]},
+             }}
+    f = Fetcher(object(), state)
+    assert f.recent_catalog_videos() == ["n1", "m1"]   # newest first; old series and deleted videos skipped
+
+
+def test_numbered_titles_become_seasons():
+    from mosalsalat.build import merge_numbered_seasons
+    def c(title, season=1, eps=10, key=None):
+        from mosalsalat.parsing import series_key
+        return {"key": key or series_key(title), "title": title, "season": season, "episodes": [0] * eps,
+                "curated": True, "source": "playlist", "kind": "series"}
+    best = {}
+    for x in [c("صرخة روح"), c("صرخة روح 2"), c("صرخة روح 3"),     # base + numbered parts
+              c("ولادة من الخاصرة 1"), c("ولادة من الخاصرة 2"),      # numbered parts only
+              c("مرايا 97"), c("مرايا"),                              # a year, not a season
+              c("القضية 6008"),                                       # a big number
+              c("صبايا", season=2, eps=30), c("صبايا 2", eps=20)]:   # season 2 twice: keep the bigger
+        best[(x["key"], x["season"])] = x
+    score = lambda x: (x["curated"], len(x["episodes"]), True)
+    out = merge_numbered_seasons(best, score)
+    from mosalsalat.parsing import series_key
+    assert {k: v["title"] for k, v in out.items() if k[0] == series_key("صرخة روح")} == {
+        (series_key("صرخة روح"), 1): "صرخة روح", (series_key("صرخة روح"), 2): "صرخة روح", (series_key("صرخة روح"), 3): "صرخة روح"}
+    assert (series_key("ولادة من الخاصرة"), 2) in out
+    assert (series_key("مرايا 97"), 1) in out and (series_key("القضية 6008"), 1) in out
+    assert len(out[(series_key("صبايا"), 2)]["episodes"]) == 30
+    assert (series_key("صبايا 2"), 1) not in out
+
+
+def test_wikidata_details_and_arabic_wikipedia():
+    from mosalsalat.sources import commons_image, refresh_arwiki_summaries, wikidata_details
+    assert commons_image("http://commons.wikimedia.org/wiki/Special:FilePath/Al%20Nadam.jpg") == \
+        "https://commons.wikimedia.org/wiki/Special:FilePath/Al%20Nadam.jpg?width=500"
+    state = {"sources": {"wikidata": {"items": [
+        ["الندم", "SY", 2016, [], "https://img/nadam.jpg", "الندم (مسلسل)"],
+        ["قيامة", "EG", 2001, [], None, None],
+        ["قيامة", "SY", 2010, [], None, None],          # two items, same name: ambiguous
+    ]}}}
+    d = wikidata_details(state)
+    assert d[match_key("مسلسل الندم")] == {"year": 2016, "image": "https://img/nadam.jpg", "arwiki": "الندم (مسلسل)"}
+    assert match_key("قيامة") not in d
+
+    class Resp:
+        status_code = 200
+        def json(self):
+            return {"extract": "الندم مسلسل سوري من إخراج الليث حجو."}
+
+    class Session:
+        def __init__(self):
+            self.urls = []
+        def get(self, url, **kw):
+            self.urls.append(url)
+            return Resp()
+
+    sess = Session()
+    today = dt.date(2026, 1, 1)
+    assert refresh_arwiki_summaries(state, ["الندم (مسلسل)"], today, session=sess) == 1
+    assert state["sources"]["arwiki"]["الندم (مسلسل)"]["text"].startswith("الندم مسلسل سوري")
+    assert sess.urls[0].endswith("%D8%A7%D9%84%D9%86%D8%AF%D9%85_%28%D9%85%D8%B3%D9%84%D8%B3%D9%84%29")
+    assert refresh_arwiki_summaries(state, ["الندم (مسلسل)"], today, session=sess) == 0   # cached
+
+
+def test_catalog_delta():
+    from mosalsalat.build import catalog_delta
+    base = {"generatedAt": "T1", "people": {"a": "1"}, "channels": [],
+            "series": [{"id": "s1", "t": 1}, {"id": "s2", "t": 1}, {"id": "s3", "t": 1}]}
+    now = {"generatedAt": "T2", "people": {"a": "1", "b": "2"}, "channels": [{"id": "c"}],
+           "series": [{"id": "s1", "t": 1}, {"id": "s2", "t": 2}, {"id": "s4", "t": 1}]}
+    d = catalog_delta(base, now)
+    assert d["base"] == "T1" and d["generatedAt"] == "T2"
+    assert [x["id"] for x in d["series"]] == ["s2", "s4"]
+    assert d["removed"] == ["s3"] and d["people"] == {"b": "2"} and d["channels"] == [{"id": "c"}]
+    assert catalog_delta(now, now)["series"] == []

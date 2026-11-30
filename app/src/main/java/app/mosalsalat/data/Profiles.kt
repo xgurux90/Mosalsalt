@@ -33,7 +33,7 @@ data class Profile(
 fun Series.isForKids(): Boolean =
     kind == Series.KIND_CARTOON || "kidsshow" in genres || "kids" in genres || "animation" in genres
 
-class ProfileStore(context: Context, private val userData: UserDataRepository) {
+class ProfileStore(context: Context, private val userData: UserDataRepository, private val catalog: CatalogRepository) {
     private val prefs = context.getSharedPreferences("profiles", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = ListSerializer(Profile.serializer())
@@ -48,6 +48,7 @@ class ProfileStore(context: Context, private val userData: UserDataRepository) {
 
     init {
         userData.switchTo(_current.value.id)
+        catalog.setKidsOnly(_current.value.kids)
     }
 
     private fun load(): List<Profile> {
@@ -65,6 +66,7 @@ class ProfileStore(context: Context, private val userData: UserDataRepository) {
     fun select(id: String) {
         val p = _profiles.value.firstOrNull { it.id == id } ?: return
         userData.switchTo(p.id)
+        catalog.setKidsOnly(p.kids)
         _current.value = p
         prefs.edit { putString("current", p.id) }
     }

@@ -132,7 +132,8 @@ class YouTube:
     def videos(self, ids: list[str]) -> Iterator[dict]:
         for i in range(0, len(ids), 50):
             chunk = ids[i:i + 50]
-            data = self._get("videos", part="contentDetails,status,snippet", id=",".join(chunk),
+            # statistics (view counts) cost nothing extra: same 1 unit per 50 videos
+            data = self._get("videos", part="contentDetails,status,snippet,statistics", id=",".join(chunk),
                              maxResults=50)
             yield from data.get("items", [])
 

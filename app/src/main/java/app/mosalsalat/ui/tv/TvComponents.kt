@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -263,6 +265,7 @@ fun TvSeriesRow(
     onOpen: (Series) -> Unit,
     firstFocus: FocusRequester? = null,
     newEpisodes: (Series) -> Int = { 0 },
+    ranked: Boolean = false,
 ) {
     if (items.isEmpty()) return
     TvRowFrame(title) {
@@ -272,14 +275,21 @@ fun TvSeriesRow(
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             itemsIndexed(items, key = { _, it -> it.id }) { i, s ->
-                TvPosterCard(
-                    s,
-                    onFocus = { memory.onFocused(rowKey, s.id, i); onFocus(it) },
-                    onClick = { onOpen(s) },
-                    focusModifier = memory.modifierFor(rowKey, s.id, i)
-                        .then(if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier),
-                    newEpisodes = newEpisodes(s),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (ranked) {
+                        app.mosalsalat.ui.components.RankNumber(
+                            i + 1, size = 120.sp, modifier = Modifier.offset(x = 14.dp).padding(bottom = 36.dp),
+                        )
+                    }
+                    TvPosterCard(
+                        s,
+                        onFocus = { memory.onFocused(rowKey, s.id, i); onFocus(it) },
+                        onClick = { onOpen(s) },
+                        focusModifier = memory.modifierFor(rowKey, s.id, i)
+                            .then(if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier),
+                        newEpisodes = newEpisodes(s),
+                    )
+                }
             }
         }
     }
