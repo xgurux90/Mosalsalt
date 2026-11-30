@@ -317,4 +317,10 @@
     <string name="update_keeps_data">يُثبَّت فوق الإصدار الحالي، وتبقى قائمتك وتقدّم المشاهدة كما هي.</string>
     <string name="update_check">البحث عن تحديث</string>
     <string name="update_none">لديك أحدث إصدار ✓</string>
+    <string name="kids_time_up">انتهى وقت المشاهدة لليوم</string>
+    <string name="kids_time_up_body">نلتقي غداً! يستطيع أحد الوالدين إضافة وقت بالرمز السري.</string>
+    <string name="kids_time_more">إضافة %1$d دقيقة</string>
+    <string name="kids_limit_title">حدّ المشاهدة اليومي للأطفال</string>
+    <string name="kids_limit_off">بلا حد</string>
+    <string name="kids_limit_help">يُحسب وقت مشاهدة ملفات الأطفال كلها معاً، ويبدأ من جديد كل يوم. عند انتهائه يتوقف الفيديو ويُطلب الرمز السري للأهل لإضافة وقت.</string>
 </resources>

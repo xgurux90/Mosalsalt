@@ -315,4 +315,10 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="update_keeps_data">It installs over the current version; your list and watch progress stay.</string>
     <string name="update_check">Check for updates</string>
     <string name="update_none">You have the latest version ✓</string>
+    <string name="kids_time_up">That\'s all for today</string>
+    <string name="kids_time_up_body">See you tomorrow! A parent can add more time with the PIN.</string>
+    <string name="kids_time_more">Add %1$d minutes</string>
+    <string name="kids_limit_title">Daily limit for kids</string>
+    <string name="kids_limit_off">No limit</string>
+    <string name="kids_limit_help">Time on all kids profiles counts together and starts again each day. When it\'s used up the video stops and the parent PIN is needed to add time.</string>
 </resources>

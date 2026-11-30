@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
+import app.mosalsalat.data.KidsTime
 import app.mosalsalat.data.Profile
 import app.mosalsalat.ui.tv.PinDialog
 import app.mosalsalat.ui.tv.ProfileAvatar
@@ -38,6 +39,7 @@ import app.mosalsalat.ui.tv.profileName
  * a kids profile only shows cartoons and children's programmes, and leaving it needs
  * the parent PIN when one is set.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ProfilesSection() {
     val container = LocalContainer.current
@@ -83,6 +85,21 @@ fun ProfilesSection() {
             }
             Text(stringResource(if (pinSet) R.string.pin_is_set else R.string.pin_help),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Daily viewing limit for kids profiles.
+            Text(stringResource(R.string.kids_limit_title), style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(top = 8.dp))
+            var limit by remember { mutableStateOf(container.kidsTime.dailyMinutes) }
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KidsTime.CHOICES.forEach { m ->
+                    androidx.compose.material3.FilterChip(
+                        selected = limit == m,
+                        onClick = { limit = m; container.kidsTime.dailyMinutes = m },
+                        label = { Text(if (m == 0) stringResource(R.string.kids_limit_off) else stringResource(R.string.minutes, m)) },
+                    )
+                }
+            }
+            Text(stringResource(R.string.kids_limit_help), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 

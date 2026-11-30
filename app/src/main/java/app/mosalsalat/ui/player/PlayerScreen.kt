@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.player
 
+import app.mosalsalat.data.KidsMeter
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -169,6 +170,12 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     val setSecond: (Int) -> Unit = { if (it != second) second = it }
     val setDuration: (Int) -> Unit = { duration = it }
 
+    // Kids profile: daily viewing limit (pauses and asks for the parent PIN when used up).
+    val kids = container.profiles.current.collectAsStateWithLifecycle().value.kids
+    val kidsMeter = remember(kids) { if (kids) KidsMeter(container.kidsTime) else null }
+    var timeUp by remember { mutableStateOf(kids && container.kidsTime.isUsedUp()) }
+    val setTimeUp: (Boolean) -> Unit = { timeUp = it }
+
     // Borrow the shared player while this screen is open.
     DisposableEffect(host) {
         host.fullscreen = object : FullscreenListener {
@@ -191,6 +198,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                         error = null
                         countdown = null
                         youTubePlayer.setPlaybackRate(rateFor(currentSpeed))
+                        if (kidsMeter != null && container.kidsTime.isUsedUp()) { youTubePlayer.pause(); setTimeUp(true) }
                     }
                     PlayerConstants.PlayerState.PAUSED -> saveProgress(tracker.currentSecond)
                     PlayerConstants.PlayerState.ENDED -> onEnded()
@@ -200,6 +208,11 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
 
             override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
                 setSecond(second.toInt())
+                if (kidsMeter?.tick(second.toInt()) == true) {
+                    kidsMeter.flush()
+                    youTubePlayer.pause()
+                    setTimeUp(true)
+                }
                 if (abs(second - lastSaved) >= 15f) {   // and on pause / exit
                     lastSaved = second
                     saveProgress(second)
@@ -215,6 +228,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
             }
         }
         onDispose {
+            kidsMeter?.flush()
             saveProgress(tracker.currentSecond)
             exitFullscreen?.invoke()
             host.listener = null
@@ -333,6 +347,9 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                     onRelease = { (host.view.parent as? ViewGroup)?.removeView(host.view) },
                     modifier = Modifier.fillMaxSize(),
                 )
+                if (timeUp) {
+                    KidsTimeUp(onExtended = { timeUp = false; player?.play() })
+                }
                 val blocked = !ref.episode.embeddable ||
                     error == PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER ||
                     error == PlayerConstants.PlayerError.VIDEO_NOT_FOUND ||

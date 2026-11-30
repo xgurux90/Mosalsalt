@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.data.KidsMeter
 import app.mosalsalat.data.WatchNext
 import android.text.format.DateFormat
 import android.view.ViewGroup
@@ -151,6 +152,10 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     var sleepAtMs by remember { mutableStateOf<Long?>(null) }
     var autoplayStreak by remember { mutableIntStateOf(0) }
     var stillWatching by remember { mutableStateOf(false) }
+    // Kids profile: daily viewing limit (pauses and asks for the parent PIN when used up).
+    val kids = LocalKids.current
+    val kidsMeter = remember(kids) { if (kids) KidsMeter(container.kidsTime) else null }
+    var timeUp by remember { mutableStateOf(kids && container.kidsTime.isUsedUp()) }
     var introEnd by remember(series.id) { mutableIntStateOf(container.settings.introSeconds(series.id)) }
     val tracker = host.tracker
     val rootFocus = remember { FocusRequester() }
@@ -189,6 +194,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                     PlayerConstants.PlayerState.PLAYING -> {
                         error = null; countdown = null; setPlaying(true)
                         youTubePlayer.setPlaybackRate(rateFor(currentSpeed))
+                        if (kidsMeter != null && container.kidsTime.isUsedUp()) { youTubePlayer.pause(); timeUp = true }
                     }
                     PlayerConstants.PlayerState.PAUSED -> { setPlaying(false); saveProgress(tracker.currentSecond) }
                     PlayerConstants.PlayerState.ENDED -> { setPlaying(false); onEnded() }
@@ -198,6 +204,11 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
 
             override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
                 setSecond(second.toInt())
+                if (kidsMeter?.tick(second.toInt()) == true) {
+                    kidsMeter.flush()
+                    youTubePlayer.pause()
+                    timeUp = true
+                }
                 if (abs(second - lastSaved) >= SAVE_EVERY_SECONDS) {
                     lastSaved = second
                     saveProgress(second)
@@ -212,6 +223,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
             }
         }
         onDispose {
+            kidsMeter?.flush()
             saveProgress(tracker.currentSecond)
             host.listener = null
             host.player?.pause()
@@ -312,7 +324,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                 lastInput = System.currentTimeMillis()
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 autoplayStreak = 0
-                if (stillWatching) return@onPreviewKeyEvent false
+                if (stillWatching || timeUp) return@onPreviewKeyEvent false
                 when (e.key) {
                     Key.MediaPlayPause -> { togglePlay(); overlay = true; return@onPreviewKeyEvent true }
                     Key.MediaPlay -> { player?.play(); return@onPreviewKeyEvent true }
@@ -504,6 +516,9 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         }
 
         // "Are you still watching?"
+        if (timeUp) {
+            app.mosalsalat.ui.player.KidsTimeUp(onExtended = { timeUp = false; player?.play() }, tv = true)
+        }
         if (stillWatching) {
             Box(Modifier.fillMaxSize().background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {

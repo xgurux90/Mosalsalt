@@ -329,6 +329,18 @@ fun TvProfilesSettings() {
         var pinSet by remember { mutableStateOf(container.settings.parentPin.isNotEmpty()) }
         Text(stringResource(if (pinSet) R.string.pin_is_set else R.string.pin_help),
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        // Daily viewing limit for kids profiles.
+        Text(stringResource(R.string.kids_limit_title), style = MaterialTheme.typography.titleSmall)
+        var limit by remember { mutableStateOf(container.kidsTime.dailyMinutes) }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            app.mosalsalat.data.KidsTime.CHOICES.forEach { m ->
+                TvButton(if (m == 0) stringResource(R.string.kids_limit_off) else stringResource(R.string.minutes, m),
+                    if (limit == m) Icons.Filled.Check else null, primary = limit == m,
+                    onClick = { limit = m; container.kidsTime.dailyMinutes = m })
+            }
+        }
+        Text(stringResource(R.string.kids_limit_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             TvButton(stringResource(if (pinSet) R.string.pin_change else R.string.pin_set), Icons.Filled.Lock,
                 onClick = { settingPin = true })
