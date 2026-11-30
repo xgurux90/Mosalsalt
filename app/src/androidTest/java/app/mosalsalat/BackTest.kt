@@ -98,7 +98,8 @@ class TvBackTest {
             Thread.sleep(2_000)
             rule.waitForIdle()
             val after = focused(rule)
-            Log.i("PERF", "TV back: before=[$before] series=[$onSeries] after=[$after]")
+            val view = device.findObject(androidx.test.uiautomator.By.focused(true))?.className
+            Log.i("PERF", "TV back: before=[$before] series=[$onSeries] after=[$after] focused view=$view")
             assertTrue("nothing had focus before opening the series", before != null)
             assertEquals("Back should land on the card that was opened", before, after)
         }
