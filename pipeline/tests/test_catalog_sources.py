@@ -252,3 +252,73 @@ def test_view_counts_refresh_recent_series_first():
              }}
     f = Fetcher(object(), state)
     assert f.recent_catalog_videos() == ["n1", "m1"]   # newest first; old series and deleted videos skipped
+
+
+def test_numbered_titles_become_seasons():
+    from mosalsalat.build import merge_numbered_seasons
+    def c(title, season=1, eps=10, key=None):
+        from mosalsalat.parsing import series_key
+        return {"key": key or series_key(title), "title": title, "season": season, "episodes": [0] * eps,
+                "curated": True, "source": "playlist", "kind": "series"}
+    best = {}
+    for x in [c("صرخة روح"), c("صرخة روح 2"), c("صرخة روح 3"),     # base + numbered parts
+              c("ولادة من الخاصرة 1"), c("ولادة من الخاصرة 2"),      # numbered parts only
+              c("مرايا 97"), c("مرايا"),                              # a year, not a season
+              c("القضية 6008"),                                       # a big number
+              c("صبايا", season=2, eps=30), c("صبايا 2", eps=20)]:   # season 2 twice: keep the bigger
+        best[(x["key"], x["season"])] = x
+    score = lambda x: (x["curated"], len(x["episodes"]), True)
+    out = merge_numbered_seasons(best, score)
+    from mosalsalat.parsing import series_key
+    assert {k: v["title"] for k, v in out.items() if k[0] == series_key("صرخة روح")} == {
+        (series_key("صرخة روح"), 1): "صرخة روح", (series_key("صرخة روح"), 2): "صرخة روح", (series_key("صرخة روح"), 3): "صرخة روح"}
+    assert (series_key("ولادة من الخاصرة"), 2) in out
+    assert (series_key("مرايا 97"), 1) in out and (series_key("القضية 6008"), 1) in out
+    assert len(out[(series_key("صبايا"), 2)]["episodes"]) == 30
+    assert (series_key("صبايا 2"), 1) not in out
+
+
+def test_wikidata_details_and_arabic_wikipedia():
+    from mosalsalat.sources import commons_image, refresh_arwiki_summaries, wikidata_details
+    assert commons_image("http://commons.wikimedia.org/wiki/Special:FilePath/Al%20Nadam.jpg") == \
+        "https://commons.wikimedia.org/wiki/Special:FilePath/Al%20Nadam.jpg?width=500"
+    state = {"sources": {"wikidata": {"items": [
+        ["الندم", "SY", 2016, [], "https://img/nadam.jpg", "الندم (مسلسل)"],
+        ["قيامة", "EG", 2001, [], None, None],
+        ["قيامة", "SY", 2010, [], None, None],          # two items, same name: ambiguous
+    ]}}}
+    d = wikidata_details(state)
+    assert d[match_key("مسلسل الندم")] == {"year": 2016, "image": "https://img/nadam.jpg", "arwiki": "الندم (مسلسل)"}
+    assert match_key("قيامة") not in d
+
+    class Resp:
+        status_code = 200
+        def json(self):
+            return {"extract": "الندم مسلسل سوري من إخراج الليث حجو."}
+
+    class Session:
+        def __init__(self):
+            self.urls = []
+        def get(self, url, **kw):
+            self.urls.append(url)
+            return Resp()
+
+    sess = Session()
+    today = dt.date(2026, 1, 1)
+    assert refresh_arwiki_summaries(state, ["الندم (مسلسل)"], today, session=sess) == 1
+    assert state["sources"]["arwiki"]["الندم (مسلسل)"]["text"].startswith("الندم مسلسل سوري")
+    assert sess.urls[0].endswith("%D8%A7%D9%84%D9%86%D8%AF%D9%85_%28%D9%85%D8%B3%D9%84%D8%B3%D9%84%29")
+    assert refresh_arwiki_summaries(state, ["الندم (مسلسل)"], today, session=sess) == 0   # cached
+
+
+def test_catalog_delta():
+    from mosalsalat.build import catalog_delta
+    base = {"generatedAt": "T1", "people": {"a": "1"}, "channels": [],
+            "series": [{"id": "s1", "t": 1}, {"id": "s2", "t": 1}, {"id": "s3", "t": 1}]}
+    now = {"generatedAt": "T2", "people": {"a": "1", "b": "2"}, "channels": [{"id": "c"}],
+           "series": [{"id": "s1", "t": 1}, {"id": "s2", "t": 2}, {"id": "s4", "t": 1}]}
+    d = catalog_delta(base, now)
+    assert d["base"] == "T1" and d["generatedAt"] == "T2"
+    assert [x["id"] for x in d["series"]] == ["s2", "s4"]
+    assert d["removed"] == ["s3"] and d["people"] == {"b": "2"} and d["channels"] == [{"id": "c"}]
+    assert catalog_delta(now, now)["series"] == []

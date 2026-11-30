@@ -32,7 +32,8 @@ from .arabic import has_arabic, normalize
 from .classify import clean_description, country_hints, detect_ramadan, detect_status, merge_genres
 from .discovery import Discovery
 from .feeds import Feeds
-from .sources import TmdbIndex, match_key, refresh_tmdb_index, refresh_wikidata, wikidata_playlists, wikidata_titles
+from .sources import (TmdbIndex, match_key, refresh_arwiki_summaries, refresh_tmdb_index, refresh_wikidata,
+                      wikidata_details, wikidata_playlists, wikidata_titles)
 from .parsing import (
     KIND_CARTOON,
     KIND_SERIES,
@@ -77,6 +78,7 @@ DAILY_QUOTA = 9_500           # all runs of one quota day together stay under Yo
 FULL_BUDGET = 6_800           # the daily full run; the rest is for the quick runs during the day
 QUICK_BUDGET = 600            # a quick run: new episodes of channels with fresh uploads only
 QUICK_DETAILS = 10_000        # video lookups in a quick run (newest first, ~200 units)
+ARWIKI_PER_RUN = 300           # Arabic Wikipedia summaries fetched per day (free, polite)
 RECENT_VIEWS_DAYS = 60        # series with an episode in this many days get daily view counts
 VIEWS_PER_RUN = 30_000        # at most ~600 units a day for those counts
 ROTATE_DAYS = 7               # channels without feed news are still re-read this often
@@ -625,6 +627,44 @@ def pick_sources(candidates: list[dict], score) -> dict[tuple[str, int], dict]:
     return best
 
 
+_NUMBERED_TITLE = re.compile(r"^(.*\S)\s+(\d{1,2})$")
+MAX_NUMBERED_SEASON = 15
+
+
+def merge_numbered_seasons(best: dict[tuple[str, int], dict], score) -> dict[tuple[str, int], dict]:
+    """"صرخة روح 4" is season 4 of "صرخة روح", not a series of its own.
+
+    A title ending in a small number (1-15) becomes that season of the title without
+    the number, when that series exists or several numbered parts do. Bigger numbers
+    are usually years or editions ("مرايا 97", "القاهرة 80") and stay apart. When a
+    season is already there, the better copy is kept."""
+    def base_of(c: dict) -> tuple[str, str, int] | None:
+        m = _NUMBERED_TITLE.match(c["title"])
+        if not m or c.get("kind") == KIND_SHOW:
+            return None
+        n = int(m.group(2))
+        if not 1 <= n <= MAX_NUMBERED_SEASON:
+            return None
+        base = m.group(1)
+        key = cartoon_key(base) if c.get("kind") == KIND_CARTOON else series_key(base)
+        return key, base, n
+
+    plain_keys = {k for (k, _), c in best.items() if base_of(c) is None}
+    numbered = {pk: b for pk, c in best.items() if pk[1] == 1 and (b := base_of(c))}
+    parts = collections.Counter(b[0] for b in numbered.values())
+    out: dict[tuple[str, int], dict] = {}
+    for pk, c in best.items():
+        b = numbered.get(pk)
+        if b and (b[0] in plain_keys or parts[b[0]] >= 2):
+            key, base, n = b
+            plain = next((x for (k, _), x in best.items() if k == key and base_of(x) is None), None)
+            c = dict(c, key=key, season=n, title=plain["title"] if plain else base)
+            pk = (key, n)
+        if pk not in out or score(c) > score(out[pk]):
+            out[pk] = c
+    return out
+
+
 def _genres_for(kind: str, meta: dict, texts: list[str]) -> list[str]:
     if kind == KIND_SHOW:
         return [show_genre(*texts) or "talk"]
@@ -693,6 +733,37 @@ def airing_schedule(episodes: list[dict], status: str, today: dt.date) -> dict |
     return {"days": week, "h": int(hour), "m": int((hour % 1) * 60) // 5 * 5}
 
 
+def catalog_delta(base: dict, current: dict) -> dict:
+    """What changed from the full catalog [base] to [current]: changed / new series in
+    full, ids of removed ones, plus the (small) channel list and new people. The app
+    applies it to the full catalog it has, if that is the same base."""
+    old = {s["id"]: s for s in base.get("series", [])}
+    now_ids = {s["id"] for s in current.get("series", [])}
+    base_people = base.get("people", {})
+    return {
+        "version": CATALOG_VERSION,
+        "base": base.get("generatedAt", ""),
+        "generatedAt": current.get("generatedAt", ""),
+        "channels": current.get("channels", []),
+        "people": {k: v for k, v in current.get("people", {}).items() if base_people.get(k) != v},
+        "series": [s for s in current.get("series", []) if old.get(s["id"]) != s],
+        "removed": sorted(i for i in old if i not in now_ids),
+    }
+
+
+def _read_json_gz(path: Path) -> dict | None:
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def _write_json_gz(path: Path, data: dict) -> None:
+    with gzip.open(path, "wt", encoding="utf-8", compresslevel=9) as fh:
+        fh.write(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+
+
 def _series_id(key: str) -> str:
     return "s" + hashlib.sha1(key.encode()).hexdigest()[:10]
 
@@ -732,7 +803,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     def score(c: dict) -> tuple:
         return c["curated"], len(c["episodes"]), c["source"] == "playlist"
 
-    best = pick_sources(candidates, score)
+    best = merge_numbered_seasons(pick_sources(candidates, score), score)
 
     by_series: dict[str, list[dict]] = collections.defaultdict(list)
     for (key, _), c in best.items():
@@ -741,6 +812,10 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     series_out = []
     people: dict[str, str] = {}
     tmdb_cache = state["tmdb"]
+    # Wikidata / Arabic Wikipedia fill in what TMDB doesn't know (poster, year, story).
+    wiki = wikidata_details(state)
+    arwiki = state.get("sources", {}).get("arwiki", {})
+    wanted_articles: list[str] = []
     for key, seasons in by_series.items():
         seasons.sort(key=lambda c: c["season"])
         first = seasons[0]
@@ -805,7 +880,11 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                 first_air = dt.date.fromisoformat(meta["firstAirDate"])
             except ValueError:
                 pass
-        year = first_air.year if first_air else (first_upload.year if first_upload else None)
+        wd = wiki.get(match_key(first["title"])) or {}
+        if wd.get("arwiki") and not meta.get("overview") and wd["arwiki"] not in arwiki:
+            wanted_articles.append(wd["arwiki"])
+        wiki_text = (arwiki.get(wd.get("arwiki") or "") or {}).get("text") or None
+        year = first_air.year if first_air else (wd.get("year") or (first_upload.year if first_upload else None))
         texts = [first["title"]] + [t for s in seasons for t in s["texts"]]
         latest_season = seasons[-1]
         span = (_date(max(e["p"] for e in latest_season["episodes"] if e["p"])) -
@@ -826,9 +905,9 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             "id": _series_id(key),
             "title": first["title"],
             "titleEn": meta.get("nameEn"),
-            "overview": meta.get("overview") or next(
+            "overview": meta.get("overview") or wiki_text or next(
                 (d for d in (clean_description(t) for s in seasons for t in s["texts"][1:]) if d), None),
-            "poster": meta.get("poster"),
+            "poster": meta.get("poster") or wd.get("image"),
             "backdrop": meta.get("backdrop"),
             "thumb": f"https://i.ytimg.com/vi/{thumb_vid}/hqdefault.jpg",
             "year": year,
@@ -857,6 +936,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             report.append(f"- no TMDB match: {first['title']}")
 
     series_out.sort(key=lambda s: -s["updatedAt"])
+    state["arwikiWanted"] = wanted_articles
     channels_out = []
     for cid in sorted({s["channelId"] for s in series_out}):
         cfg = channel_cfg.get(cid, {})
@@ -1080,6 +1160,10 @@ def main(argv: list[str] | None = None) -> int:
     accepted = [] if args.quick else discovery.validate(
         lambda pid, pl: bool(season_candidates_from_playlist(pid, pl, state["videos"])))
 
+    if not args.quick:
+        n = refresh_arwiki_summaries(state, state.get("arwikiWanted", []), today, limit=ARWIKI_PER_RUN,
+                                     deadline=started + args.minutes * 0.8 * 60)
+        log.info("Arabic Wikipedia: %d summaries fetched", n)
     report = list(fetcher.report)
     catalog = assemble(state, channel_cfg, tmdb, today, report, blocked_channels, blocked_playlists,
                        tmdb_deadline=started + args.minutes * 60, tmdb_index=tmdb_index)
@@ -1092,10 +1176,16 @@ def main(argv: list[str] | None = None) -> int:
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(catalog, ensure_ascii=False, separators=(",", ":"))
-    # Only the compressed catalog is published (the app downloads catalog.json.gz).
-    with gzip.open(out / "catalog.json.gz", "wt", encoding="utf-8", compresslevel=9) as fh:
-        fh.write(text)
+    # The full catalog changes once a day (full run); quick runs publish only what changed
+    # since then, so phones and TVs download a few KB instead of the whole catalog.
+    base = _read_json_gz(out / "catalog.json.gz") if args.quick else None
+    if base and base.get("series"):
+        delta = catalog_delta(base, catalog)
+        log.info("delta against %s: %d changed, %d removed", delta["base"], len(delta["series"]), len(delta["removed"]))
+    else:
+        _write_json_gz(out / "catalog.json.gz", catalog)
+        delta = catalog_delta(catalog, catalog)
+    _write_json_gz(out / "catalog-delta.json.gz", delta)
     (out / "catalog.json").unlink(missing_ok=True)
     save_state(state_path, state)
 
@@ -1109,7 +1199,9 @@ def main(argv: list[str] | None = None) -> int:
         f"(today so far: {state['quota']['used']} / {DAILY_QUOTA})" + (" (stopped early to stay within the daily limits — continues next run)" if quota_hit else ""),
         f"* TMDB calls: {tmdb.calls if tmdb else 'disabled (no TMDB_API_KEY)'}; "
         f"TMDB list of known series: {len(tmdb_index)} titles",
-        f"* With poster: {sum(1 for x in catalog['series'] if x.get('poster'))}, "
+        f"* With poster: {sum(1 for x in catalog['series'] if x.get('poster'))} "
+        f"({sum(1 for x in catalog['series'] if 'wikimedia' in (x.get('poster') or ''))} from Wikidata), "
+        f"Arabic Wikipedia stories: {sum(1 for v in state.get('sources', {}).get('arwiki', {}).values() if v.get('text'))}, "
         f"matched on TMDB: {sum(1 for x in catalog['series'] if x.get('tmdbId'))}",
         f"* Episode lengths still unknown: {len(fetcher.missing_details())}",
         f"* Wikidata: {len((state.get('sources', {}).get('wikidata') or {}).get('items', []))} known series, "

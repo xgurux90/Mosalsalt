@@ -9,6 +9,9 @@
 """
 from __future__ import annotations
 
+from urllib.parse import quote
+import time
+import collections
 import datetime as dt
 import logging
 import re
@@ -129,21 +132,25 @@ class TmdbIndex:
 # Wikidata
 # ---------------------------------------------------------------------------
 _SPARQL = """
-SELECT ?s ?country ?ar ?pl ?year WHERE {
+SELECT ?s ?country ?ar ?pl ?year ?img ?arwiki WHERE {
   VALUES ?country { %s }
   ?s wdt:P31/wdt:P279* wd:Q5398426 ; wdt:P495 ?country .
   OPTIONAL { ?s rdfs:label ?ar FILTER(LANG(?ar) = "ar") }
   OPTIONAL { ?s wdt:P4300 ?pl }
   OPTIONAL { ?s wdt:P580 ?start }
+  OPTIONAL { ?s wdt:P18 ?img }
+  OPTIONAL { ?art schema:about ?s ; schema:isPartOf <https://ar.wikipedia.org/> ; schema:name ?arwiki }
   BIND(YEAR(?start) AS ?year)
 }
 """
 
 
 def refresh_wikidata(state: dict, today: dt.date, session: requests.Session | None = None) -> None:
-    """Keeps state['sources']['wikidata'] = {at, items: [[title, country, year, [playlistIds]]]}."""
+    """Keeps state['sources']['wikidata'] = {at, items: [[title, country, year, [playlistIds],
+    image, arabicWikipediaTitle]]}."""
     src = state.setdefault("sources", {})
-    if not _stale(src.get("wikidata"), today):
+    old = src.get("wikidata") or {}
+    if not _stale(old, today) and all(len(it) >= 6 for it in old.get("items", [])[:1]):
         return
     http = session or requests.Session()
     query = _SPARQL % " ".join(f"wd:{q}" for q in WIKIDATA_COUNTRIES)
@@ -160,13 +167,17 @@ def refresh_wikidata(state: dict, today: dt.date, session: requests.Session | No
     for b in rows:
         sid = b["s"]["value"]
         country = WIKIDATA_COUNTRIES.get(b["country"]["value"].rsplit("/", 1)[-1])
-        it = items.setdefault(sid, [None, country, None, []])
+        it = items.setdefault(sid, [None, country, None, [], None, None])
         if "ar" in b and not it[0]:
             it[0] = b["ar"]["value"]
         if "year" in b and b["year"]["value"].isdigit():
             it[2] = int(b["year"]["value"])
         if "pl" in b and b["pl"]["value"] not in it[3]:
             it[3].append(b["pl"]["value"])
+        if "img" in b and not it[4]:
+            it[4] = commons_image(b["img"]["value"])
+        if "arwiki" in b and not it[5]:
+            it[5] = b["arwiki"]["value"]
     kept = [it for it in items.values() if it[0] or it[3]]
     log.info("Wikidata: %d series (%d with a YouTube playlist)", len(kept), sum(1 for it in kept if it[3]))
     src["wikidata"] = {"at": today.isoformat(), "items": kept}
@@ -175,7 +186,8 @@ def refresh_wikidata(state: dict, today: dt.date, session: requests.Session | No
 def wikidata_playlists(state: dict) -> dict[str, list[str]]:
     """Official YouTube playlists linked on Wikidata: playlistId -> [country]."""
     out = {}
-    for title, country, _, pls in (state.get("sources", {}).get("wikidata") or {}).get("items", []):
+    for it in (state.get("sources", {}).get("wikidata") or {}).get("items", []):
+        country, pls = it[1], it[3]
         for pid in pls:
             if pid.startswith("PL") or pid.startswith("OL"):
                 out[pid] = [country] if country else []
@@ -198,3 +210,52 @@ def wikidata_titles(state: dict, have: set[str], limit: int) -> list[tuple[str, 
         if len(out) >= limit:
             break
     return out
+
+
+def commons_image(value: str, width: int = 500) -> str:
+    """A Wikimedia Commons file (as Wikidata gives it) as a resized https image URL."""
+    name = value.rsplit("/", 1)[-1]
+    return f"https://commons.wikimedia.org/wiki/Special:FilePath/{name}?width={width}"
+
+
+def wikidata_details(state: dict) -> dict[str, dict]:
+    """match_key(title) -> {"year", "image", "arwiki"} from Wikidata, for series that
+    TMDB doesn't know. Titles shared by several Wikidata items are left out (ambiguous)."""
+    out: dict[str, dict] = {}
+    seen: collections.Counter = collections.Counter()
+    for it in (state.get("sources", {}).get("wikidata") or {}).get("items", []):
+        if not it[0]:
+            continue
+        k = match_key(it[0])
+        seen[k] += 1
+        out[k] = {"year": it[2], "image": it[4] if len(it) > 4 else None, "arwiki": it[5] if len(it) > 5 else None}
+    return {k: v for k, v in out.items() if seen[k] == 1}
+
+
+ARWIKI_SUMMARY = "https://ar.wikipedia.org/api/rest_v1/page/summary/"
+ARWIKI_TTL_DAYS = 120
+
+
+def refresh_arwiki_summaries(state: dict, titles: list[str], today: dt.date, limit: int = 300,
+                             session: requests.Session | None = None, deadline: float | None = None) -> int:
+    """Fetches the opening paragraph of Arabic Wikipedia articles (free, no key) into
+    state['sources']['arwiki'][title] = {at, text}. Returns how many were fetched."""
+    cache = state.setdefault("sources", {}).setdefault("arwiki", {})
+    http = session or requests.Session()
+    fetched = 0
+    for title in titles:
+        if fetched >= limit or (deadline is not None and time.monotonic() > deadline):
+            break
+        entry = cache.get(title)
+        if entry and (today - dt.date.fromisoformat(entry["at"])).days < ARWIKI_TTL_DAYS:
+            continue
+        try:
+            r = http.get(ARWIKI_SUMMARY + quote(title.replace(" ", "_"), safe=""), timeout=20,
+                         headers={"User-Agent": "MosalsalatCatalog/1.0 (personal catalog builder)"})
+            text = r.json().get("extract", "") if r.status_code == 200 else ""
+        except Exception as exc:   # optional source: never fail the run
+            log.warning("Arabic Wikipedia unavailable: %s", exc)
+            break
+        cache[title] = {"at": today.isoformat(), "text": (text or "").strip()[:1200]}
+        fetched += 1
+    return fetched
