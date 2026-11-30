@@ -80,7 +80,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           # the tests, then the performance numbers they logged (tag PERF)
           script: |
-            ./gradlew --no-daemon :app:connectedDebugAndroidTest; s=$?; adb logcat -d -s PERF:I TvFocus:I | grep -E 'PERF|TvFocus' | sed -E 's/.*(PERF|TvFocus) *: /\1: /' > perf.txt; cat perf.txt; exit $s
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest; s=$?; mkdir -p app/build/reports/androidTests; adb logcat -d > app/build/reports/androidTests/logcat.txt || true; adb logcat -d -s PERF:I TvFocus:I | grep -E 'PERF|TvFocus' | sed -E 's/.*(PERF|TvFocus) *: /\1: /' > perf.txt; cat perf.txt; exit $s
 
       - name: Performance numbers
         if: always()
