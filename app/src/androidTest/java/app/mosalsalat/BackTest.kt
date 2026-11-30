@@ -60,9 +60,11 @@ private fun onScreen(rule: ComposeTestRule): List<String> {
 
 /** What has focus, as Android's accessibility sees it: its texts and where it is. */
 private fun focusedNow(): String? {
-    val n = device.findObject(androidx.test.uiautomator.By.focused(true)) ?: return null
     fun texts(o: androidx.test.uiautomator.UiObject2): List<String> =
         listOfNotNull(o.text, o.contentDescription).filter { it.isNotBlank() } + o.children.flatMap { texts(it) }
+    // The YouTube player's web page reports its own focused element; only the app's screens count.
+    val n = device.findObjects(androidx.test.uiautomator.By.focused(true))
+        .firstOrNull { o -> texts(o).none { "YouTube" in it } } ?: return null
     val b = n.visibleBounds
     return "${texts(n).joinToString(" ").take(80)} @${b.left},${b.top}"
 }
