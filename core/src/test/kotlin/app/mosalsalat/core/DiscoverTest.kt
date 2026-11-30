@@ -71,7 +71,7 @@ class KindTest {
     }
 
     @Test fun topThisWeekRanksByWeeklyViews() {
-        val ranked = (1..6).map { all[0].copy(id = "t$it", weekViews = it * 100L) }
+        val ranked = (1..6).map { Series(id = "t$it", title = "t$it", weekViews = it * 100L) }
         assertEquals(listOf("t6", "t5", "t4", "t3", "t2"), Discover.topThisWeek(ranked, exclude = setOf("t1")).map { it.id })
         assertTrue(Discover.topThisWeek(ranked.take(3)).isEmpty())   // too few to rank
     }
