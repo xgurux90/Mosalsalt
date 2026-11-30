@@ -76,6 +76,7 @@ class TvScreenMemory {
      * (requestFocus answers false, rather than failing, when the target isn't there yet.)
      */
     suspend fun restoreFocus(fallback: FocusRequester?) {
+        Log.i(TAG, "restoring (remembered: $focusKey)")
         delay(60)
         repeat(40) { attempt ->
             if (focusKey != null && runCatching { restore.requestFocus() }.getOrDefault(false)) {

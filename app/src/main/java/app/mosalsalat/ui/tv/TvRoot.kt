@@ -114,9 +114,10 @@ class TvNav(start: TvDest) {
     private val memories = mutableMapOf<TvDest, TvScreenMemory>()
     fun memoryFor(dest: TvDest): TvScreenMemory = memories.getOrPut(dest) { TvScreenMemory() }
     fun forgetAll() = memories.clear()
-    fun go(dest: TvDest) { stack.add(dest) }
-    fun top(dest: TvDest) { stack.clear(); stack.add(dest) }
-    fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
+    fun go(dest: TvDest) { stack.add(dest); log("go") }
+    fun top(dest: TvDest) { stack.clear(); stack.add(dest); log("top") }
+    fun back(): Boolean = (if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false).also { log("back") }
+    private fun log(what: String) = android.util.Log.i("TvFocus", "nav $what: ${stack.joinToString(" > ")}")
 }
 
 private data class RailItem(val dest: TvDest, val label: Int, val icon: ImageVector, val forKids: Boolean)
