@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.components.SafePinning
 import app.mosalsalat.ui.plural
 import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.material.icons.filled.DoneAll
@@ -291,16 +292,18 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                             ) {
                                 itemsIndexed(people, key = { _, it -> it }) { i, name ->
-                                    Column(Modifier.width(120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Box(
-                                            memory.modifierFor("people", name, i).tvFocus(
-                                                CircleShape,
-                                                onFocus = { if (it) memory.onFocused("people", name, i) },
-                                                onClick = { nav.go(TvDest.Person(name)) },
-                                            ),
-                                        ) { PersonAvatar(name, index.catalog.people[name], 96.dp) }
-                                        Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 2, textAlign = TextAlign.Center,
-                                            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                                    SafePinning {
+                                        Column(Modifier.width(120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Box(
+                                                memory.modifierFor("people", name, i).tvFocus(
+                                                    CircleShape,
+                                                    onFocus = { if (it) memory.onFocused("people", name, i) },
+                                                    onClick = { nav.go(TvDest.Person(name)) },
+                                                ),
+                                            ) { PersonAvatar(name, index.catalog.people[name], 96.dp) }
+                                            Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 2, textAlign = TextAlign.Center,
+                                                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                                        }
                                     }
                                 }
                             }

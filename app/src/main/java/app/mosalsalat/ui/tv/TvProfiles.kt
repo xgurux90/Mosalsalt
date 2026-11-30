@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.components.SafePinning
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.runtime.CompositionLocalProvider
@@ -158,14 +159,16 @@ fun TvProfilesScreen(nav: TvNav) {
                     }
                 }
                 item(key = "add") {
-                    Column(Modifier.width(150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            Modifier.size(130.dp).tvFocus(CircleShape, onClick = { adding = true })
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Filled.Add, null, Modifier.size(56.dp)) }
-                        Text(stringResource(R.string.tv_add_profile), style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(top = 12.dp))
+                    SafePinning {
+                        Column(Modifier.width(150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier.size(130.dp).tvFocus(CircleShape, onClick = { adding = true })
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Filled.Add, null, Modifier.size(56.dp)) }
+                            Text(stringResource(R.string.tv_add_profile), style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(top = 12.dp))
+                        }
                     }
                 }
             }
@@ -244,15 +247,17 @@ fun PinDialog(title: String, onDismiss: () -> Unit, onDone: (String) -> Boolean)
 
 @Composable
 private fun ProfileTile(p: Profile, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.width(150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.tvFocus(CircleShape, scale = 1.12f, onClick = onClick)) { ProfileAvatar(p, 130.dp) }
-        Text(profileName(p), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 12.dp))
-        if (p.kids) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.ChildCare, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
-                Text(stringResource(R.string.tv_kids), color = MaterialTheme.colorScheme.secondary,
-                    style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 4.dp))
+    SafePinning {
+        Column(modifier.width(150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.tvFocus(CircleShape, scale = 1.12f, onClick = onClick)) { ProfileAvatar(p, 130.dp) }
+            Text(profileName(p), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 12.dp))
+            if (p.kids) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.ChildCare, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.tv_kids), color = MaterialTheme.colorScheme.secondary,
+                        style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 4.dp))
+                }
             }
         }
     }
@@ -282,11 +287,13 @@ fun AddProfileDialog(onDismiss: () -> Unit) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(Profile.AVATARS.indices.toList()) { i ->
                     val p = Profile("x", "", i)
-                    Box(
-                        Modifier.tvFocus(CircleShape, onClick = { avatar = i })
-                            .background(if (avatar == i) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape)
-                            .padding(4.dp),
-                    ) { ProfileAvatar(p, 56.dp) }
+                    SafePinning {
+                        Box(
+                            Modifier.tvFocus(CircleShape, onClick = { avatar = i })
+                                .background(if (avatar == i) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape)
+                                .padding(4.dp),
+                        ) { ProfileAvatar(p, 56.dp) }
+                    }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {

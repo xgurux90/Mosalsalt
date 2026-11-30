@@ -10,6 +10,8 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.util.Log
+import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -75,6 +77,22 @@ class MainActivity : AppCompatActivity() {
             runCatching { enterPictureInPictureMode(pipParams(autoEnter = false)) }
         }
     }
+
+    /**
+     * Last-resort guard for a Compose focus bug on some TVs: moving with the remote onto a
+     * list card that was just removed throws "Pin should not be called on an already
+     * disposed item" (crash report from 1.0.56). The cards guard against it themselves
+     * (SafePinning); this keeps the app open if it comes from anywhere else. Only that
+     * error is caught.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        try {
+            super.dispatchKeyEvent(event)
+        } catch (e: IllegalStateException) {
+            if (e.message?.contains("already disposed item") != true) throw e
+            Log.w("MainActivity", "ignored a focus move onto a removed item", e)
+            true
+        }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)

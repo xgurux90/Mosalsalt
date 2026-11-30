@@ -1,0 +1,87 @@
+name: Read a crash report
+
+# Turns the shortened names in a crash report (a.b.c(...)) back into the real class,
+# function and line, so the cause can be found. Put the report the app produced in
+# crash-reports/ (the "App: 1.0.NN" line says which version it came from) and push.
+# The result is shown on the run's summary page.
+
+on:
+  push:
+    paths:
+      - "crash-reports/**"
+      - ".github/workflows/retrace.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  retrace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick the newest report and its version
+        id: report
+        run: |
+          FILE=$(git log -1 --name-only --format= -- crash-reports | grep '^crash-reports/' | head -1)
+          [ -n "$FILE" ] && [ -f "$FILE" ] || FILE=$(ls -t crash-reports/*.txt | head -1)
+          VERSION=$(grep -m1 -oE 'App: [0-9.]+' "$FILE" | cut -d' ' -f2)
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Report $FILE from version $VERSION"
+
+      - name: Code map from the release, if it has one
+        id: map
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ steps.report.outputs.version }}
+          if gh release download "v$V" -R "$GITHUB_REPOSITORY" -p "mapping-$V.txt" -O mapping.txt 2>/dev/null; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Older releases have no map: build that version again (the build is repeatable,
+      # so the names match).
+      - uses: actions/checkout@v4
+        if: steps.map.outputs.found != 'true'
+        with:
+          ref: v${{ steps.report.outputs.version }}
+          path: old
+
+      - uses: actions/setup-java@v4
+        if: steps.map.outputs.found != 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.map.outputs.found != 'true'
+
+      - name: Build that version
+        if: steps.map.outputs.found != 'true'
+        working-directory: old
+        run: |
+          V=${{ steps.report.outputs.version }}
+          GITHUB_RUN_NUMBER=${V##*.} ./gradlew --no-daemon :app:assembleRelease
+          cp app/build/outputs/mapping/release/mapping.txt ../mapping.txt
+
+      - name: Read the report
+        run: |
+          RETRACE=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/retrace | head -1)
+          # reports may give lines as "(:12)"; retrace wants a file name before the line
+          sed -E 's/\(:([0-9]+)\)/(SourceFile:\1)/' "${{ steps.report.outputs.file }}" > trace.txt
+          "$RETRACE" mapping.txt trace.txt | tee readable.txt
+          { echo "### ${{ steps.report.outputs.file }}"; echo; echo '```'; cat readable.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: retrace-${{ steps.report.outputs.version }}
+          path: |
+            readable.txt
+            mapping.txt
+          retention-days: 30
