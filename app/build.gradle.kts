@@ -66,6 +66,8 @@ android {
         disable += "NullSafeMutableLiveData"
         // The TV banner exists only at xhdpi, the density Android TV uses.
         disable += "IconMissingDensityFolder"
+        // targetSdk 36 is the newest this Android Gradle Plugin (8.13) supports; Lint knows newer ones.
+        disable += "OldTargetApi"
         textReport = true
         textOutput = file("build/reports/lint-results-release.txt")
     }

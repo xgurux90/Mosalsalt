@@ -44,7 +44,13 @@ jobs:
         run: |
           mkdir -p app/src/main/assets
           if git fetch --depth=1 origin catalog 2>/dev/null; then
-            git show FETCH_HEAD:catalog.json.gz > app/src/main/assets/catalog.json.gz 2>/dev/null || rm -f app/src/main/assets/catalog.json.gz
+            if git show FETCH_HEAD:catalog-index.cbor.gz > app/src/main/assets/catalog-index.cbor.gz 2>/dev/null; then
+              mkdir -p app/src/main/assets/episodes
+              for f in $(git ls-tree --name-only FETCH_HEAD episodes/); do git show "FETCH_HEAD:$f" > "app/src/main/assets/$f"; done
+            else
+              rm -f app/src/main/assets/catalog-index.cbor.gz
+              git show FETCH_HEAD:catalog.json.gz > app/src/main/assets/catalog.json.gz 2>/dev/null || rm -f app/src/main/assets/catalog.json.gz
+            fi
           fi
 
       - uses: actions/setup-java@v4

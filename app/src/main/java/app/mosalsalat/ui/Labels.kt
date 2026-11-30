@@ -1,6 +1,6 @@
 package app.mosalsalat.ui
 
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.annotation.PluralsRes
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +73,7 @@ fun genreLabel(key: String): String = Labels.genreRes(key)?.let { stringResource
 
 @Composable
 fun countryLabel(code: String): String {
-    val name = Locale("", code).getDisplayCountry(currentLocale())
+    val name = runCatching { Locale.Builder().setRegion(code).build().getDisplayCountry(currentLocale()) }.getOrDefault("")
     return name.ifBlank { code }
 }
 
@@ -101,6 +101,5 @@ fun seriesMeta(series: Series): String {
 /** A counted phrase in the right plural form ("حلقة واحدة", "حلقتان", "3 حلقات", "11 حلقة"...). */
 @Composable
 fun plural(@PluralsRes id: Int, count: Int, vararg args: Any): String {
-    LocalConfiguration.current   // follows language changes
-    return LocalContext.current.resources.getQuantityString(id, count, *args)
+    return LocalResources.current.getQuantityString(id, count, *args)
 }

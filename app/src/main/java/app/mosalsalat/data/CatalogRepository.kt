@@ -1,5 +1,6 @@
 package app.mosalsalat.data
 
+import java.util.Collections
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -74,7 +75,8 @@ class CatalogRepository(
     @Volatile private var base: Catalog? = null
     @Volatile private var delta: CatalogDelta? = null
     private val loaded = ConcurrentHashMap<String, List<Season>>()
-    private val shardsLoaded = ConcurrentHashMap.newKeySet<String>()
+    // (ConcurrentHashMap.newKeySet needs Android 7; this works on 5 and 6 too.)
+    private val shardsLoaded: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val mutex = Mutex()
     private val shardMutex = Mutex()
     private val _state = MutableStateFlow(CatalogState())
@@ -123,6 +125,7 @@ class CatalogRepository(
     private fun loadLocal() {
         val catalog = runCatching { if (indexFile.exists()) Catalog.parseCbor(indexFile.readBytes()) else null }.getOrNull()
             ?: runCatching { if (legacyFile.exists()) legacyFile.inputStream().buffered().use { Catalog.parse(it) } else null }.getOrNull()
+            ?: runCatching { Catalog.parseCbor(asset("catalog-index.cbor.gz")) }.getOrNull()
             ?: runCatching { bundledCatalog() }.onFailure { Log.w(TAG, "no readable local catalog", it) }.getOrNull()
         if (catalog != null && _state.value.index == null) {
             base = catalog
@@ -184,6 +187,9 @@ class CatalogRepository(
     private fun readShard(shard: String, b: Catalog): EpisodeShard? {
         val file = File(shardDir, "$shard.cbor")
         runCatching { if (file.exists()) EpisodeShard.parseCbor(file.readBytes()) else null }.getOrNull()
+            ?.takeIf { it.base == b.generatedAt }?.let { return it }
+        // The copy in the APK, when it belongs to the same series list (first start, offline).
+        runCatching { EpisodeShard.parseCbor(asset("episodes/$shard.cbor.gz")) }.getOrNull()
             ?.takeIf { it.base == b.generatedAt }?.let { return it }
         val url = baseUrl()?.plus("episodes/$shard.cbor.gz") ?: return null
         val bytes = http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
@@ -343,6 +349,9 @@ class CatalogRepository(
         }).use { it.copyTo(out) }
         return out.toByteArray()
     }
+
+    /** A file bundled in the APK, unzipped. */
+    private fun asset(name: String): ByteArray = gunzipIfNeeded(context.assets.open(name).use { it.readBytes() })
 
     private fun gunzipIfNeeded(bytes: ByteArray): ByteArray =
         if (bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) GZIPInputStream(bytes.inputStream()).readBytes()

@@ -30,10 +30,16 @@ jobs:
         run: |
           mkdir -p app/src/main/assets
           if git fetch --depth=1 origin catalog 2>/dev/null; then
-            # the catalog branch publishes only the compressed file now (older ones: plain)
-            git show FETCH_HEAD:catalog.json.gz > app/src/main/assets/catalog.json.gz 2>/dev/null \
-              || { rm -f app/src/main/assets/catalog.json.gz; git show FETCH_HEAD:catalog.json > app/src/main/assets/catalog.json; }
-            ls -l app/src/main/assets/
+            # The series list and episode files (fast first start); else the whole catalog.
+            if git show FETCH_HEAD:catalog-index.cbor.gz > app/src/main/assets/catalog-index.cbor.gz 2>/dev/null; then
+              mkdir -p app/src/main/assets/episodes
+              for f in $(git ls-tree --name-only FETCH_HEAD episodes/); do git show "FETCH_HEAD:$f" > "app/src/main/assets/$f"; done
+            else
+              rm -f app/src/main/assets/catalog-index.cbor.gz
+              git show FETCH_HEAD:catalog.json.gz > app/src/main/assets/catalog.json.gz 2>/dev/null \
+                || { rm -f app/src/main/assets/catalog.json.gz; git show FETCH_HEAD:catalog.json > app/src/main/assets/catalog.json; }
+            fi
+            ls -l app/src/main/assets/ | head
           else
             echo "No catalog branch yet - the app downloads the catalog on first launch."
           fi
