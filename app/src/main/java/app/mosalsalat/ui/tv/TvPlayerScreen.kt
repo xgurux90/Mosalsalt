@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.data.Settings
+import androidx.compose.material.icons.filled.ClosedCaption
 import app.mosalsalat.data.KidsMeter
 import app.mosalsalat.data.WatchNext
 import android.text.format.DateFormat
@@ -444,6 +446,24 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                                         speed = SPEEDS[(SPEEDS.indexOf(speed) + 1).mod(SPEEDS.size)]
                                         container.settings.playbackSpeed = speed
                                         player?.setPlaybackRate(rateFor(speed))
+                                    },
+                                )
+                            }
+                            item {
+                                // Subtitles: Off -> Arabic -> English. YouTube's player takes this when it
+                                // starts, so the player restarts and the episode resumes at the same second.
+                                var subs by remember { mutableStateOf(container.settings.subtitles) }
+                                TvButton(
+                                    stringResource(R.string.settings_subtitles) + ": " + stringResource(
+                                        when (subs) { "ar" -> R.string.lang_ar; "en" -> R.string.lang_en; else -> R.string.subs_off },
+                                    ),
+                                    Icons.Filled.ClosedCaption,
+                                    primary = subs != Settings.SUBS_OFF,
+                                    onClick = {
+                                        val order = listOf(Settings.SUBS_OFF, "ar", "en")
+                                        subs = order[(order.indexOf(subs) + 1).mod(order.size)]
+                                        saveProgress(tracker.currentSecond)
+                                        container.settings.subtitles = subs
                                     },
                                 )
                             }
