@@ -80,7 +80,18 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           # the tests, then the performance numbers they logged (tag PERF)
           script: |
-            ./gradlew --no-daemon :app:connectedDebugAndroidTest; s=$?; adb logcat -d -s PERF:I | grep PERF | sed 's/.*PERF *: //' > perf.txt; cat perf.txt; exit $s
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest; s=$?; mkdir -p app/build/reports/androidTests; adb logcat -d > app/build/reports/androidTests/logcat.txt || true; adb logcat -d -s PERF:I TvFocus:I | grep -E 'PERF|TvFocus' | sed -E 's/.*(PERF|TvFocus) *: /\1: /' > perf.txt; cat perf.txt; exit $s
+
+      - name: App log after Back (TV focus)
+        if: always()
+        run: |
+          L=app/build/reports/androidTests/logcat.txt
+          [ -f "$L" ] || exit 0
+          N=$(grep -n "nav back" "$L" | head -1 | cut -d: -f1)
+          [ -n "$N" ] || exit 0
+          PID=$(sed -n "${N}p" "$L" | awk '{print $3}')
+          # the app's own lines only, from Back on
+          tail -n +"$N" "$L" | awk -v p="$PID" '$3==p' | grep -vE "chromium|cr_|EGL|ralloc|HostConnection|eglCodec|goldfish|OpenGL" | head -n 150
 
       - name: Performance numbers
         if: always()

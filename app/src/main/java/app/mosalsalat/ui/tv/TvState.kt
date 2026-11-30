@@ -1,6 +1,7 @@
 package app.mosalsalat.ui.tv
 
 import android.annotation.SuppressLint
+import android.util.Log
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -68,12 +69,32 @@ class TvScreenMemory {
         return m
     }
 
-    /** Puts focus back on the remembered card, or on [fallback]. */
+    /**
+     * Puts focus back on the remembered card, or on [fallback]. The screen may still be
+     * filling in (rows, the Play button after the episodes load), so it tries again for
+     * a moment; the remembered card gets about half a second before the fallback is used.
+     * (requestFocus answers false, rather than failing, when the target isn't there yet.)
+     */
     suspend fun restoreFocus(fallback: FocusRequester?) {
+        Log.i(TAG, "restoring (remembered: $focusKey)")
         delay(60)
-        val ok = focusKey != null && runCatching { restore.requestFocus() }.isSuccess
-        if (!ok) fallback?.let { f -> runCatching { f.requestFocus() } }
+        repeat(40) { attempt ->
+            if (focusKey != null && runCatching { restore.requestFocus() }.getOrDefault(false)) {
+                Log.i(TAG, "restored $focusKey (try ${attempt + 1})")
+                return
+            }
+            if ((focusKey == null || attempt >= 10) && fallback != null &&
+                runCatching { fallback.requestFocus() }.getOrDefault(false)
+            ) {
+                Log.i(TAG, "fallback focus (remembered: $focusKey, try ${attempt + 1})")
+                return
+            }
+            delay(50)
+        }
+        Log.w(TAG, "no focus restored (remembered: $focusKey)")
     }
+
+    private companion object { const val TAG = "TvFocus" }
 }
 
 /** App-wide TV state: the side menu, the quick menu and the active profile. */

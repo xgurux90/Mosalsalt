@@ -53,6 +53,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -107,16 +110,62 @@ sealed interface TvDest {
     data class Play(val seriesId: String, val videoId: String) : TvDest
 }
 
-/** Simple back stack for the TV screens, plus what each screen remembers. */
-class TvNav(start: TvDest) {
-    val stack = mutableStateListOf(start)
+/**
+ * Simple back stack for the TV screens, plus what each screen remembers. The stack is
+ * kept when Android rebuilds the screen (e.g. after changing the language in Settings),
+ * so the viewer stays where they were instead of starting again on Home.
+ */
+class TvNav(start: List<TvDest>) {
+    constructor(start: TvDest) : this(listOf(start))
+    val stack = mutableStateListOf<TvDest>().apply { addAll(start.ifEmpty { listOf(TvDest.Section(null)) }) }
     val current: TvDest get() = stack.last()
     private val memories = mutableMapOf<TvDest, TvScreenMemory>()
     fun memoryFor(dest: TvDest): TvScreenMemory = memories.getOrPut(dest) { TvScreenMemory() }
     fun forgetAll() = memories.clear()
-    fun go(dest: TvDest) { stack.add(dest) }
-    fun top(dest: TvDest) { stack.clear(); stack.add(dest) }
-    fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
+    fun go(dest: TvDest) { stack.add(dest); log("go") }
+    fun top(dest: TvDest) { stack.clear(); stack.add(dest); log("top") }
+    fun back(): Boolean = (if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false).also { log("back") }
+    private fun log(what: String) = android.util.Log.i("TvFocus", "nav $what: ${stack.joinToString(" > ")}")
+
+    companion object {
+        private fun encode(d: TvDest): String = when (d) {
+            is TvDest.Section -> "section:" + (d.kind ?: "")
+            TvDest.Search -> "search"
+            TvDest.MyList -> "mylist"
+            TvDest.Settings -> "settings"
+            TvDest.Profiles -> "profiles"
+            TvDest.Dedication -> "dedication"
+            TvDest.Licenses -> "licenses"
+            is TvDest.Detail -> "detail:" + d.id
+            is TvDest.Person -> "person:" + d.name
+            is TvDest.Play -> "play:" + d.seriesId + ":" + d.videoId
+        }
+
+        private fun decode(s: String): TvDest? {
+            val rest = s.substringAfter(':', "")
+            return when (s.substringBefore(':')) {
+                "section" -> TvDest.Section(rest.ifEmpty { null })
+                "search" -> TvDest.Search
+                "mylist" -> TvDest.MyList
+                "settings" -> TvDest.Settings
+                "profiles" -> TvDest.Profiles
+                "dedication" -> TvDest.Dedication
+                "licenses" -> TvDest.Licenses
+                "detail" -> TvDest.Detail(rest)
+                "person" -> TvDest.Person(rest)
+                "play" -> rest.split(':', limit = 2).takeIf { it.size == 2 }?.let { TvDest.Play(it[0], it[1]) }
+                else -> null
+            }
+        }
+
+        val Saver = listSaver<TvNav, String>(
+            save = { nav -> nav.stack.map(::encode) },
+            restore = { saved ->
+                android.util.Log.i("TvFocus", "nav restored: ${saved.joinToString(" > ")}")
+                TvNav(saved.mapNotNull(::decode))
+            },
+        )
+    }
 }
 
 private data class RailItem(val dest: TvDest, val label: Int, val icon: ImageVector, val forKids: Boolean)
@@ -156,7 +205,9 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
     val container = LocalContainer.current
     val profiles by container.profiles.profiles.collectAsStateWithLifecycle()
     val profile by container.profiles.current.collectAsStateWithLifecycle()
-    val nav = remember { TvNav(if (container.profiles.profiles.value.size > 1) TvDest.Profiles else TvDest.Section(null)) }
+    val nav = rememberSaveable(saver = TvNav.Saver) {
+        TvNav(if (container.profiles.profiles.value.size > 1) TvDest.Profiles else TvDest.Section(null))
+    }
     val chrome = remember { TvChrome() }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -237,6 +288,18 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
                 runCatching { chrome.railFocus.requestFocus() }
             }
             BackHandler(enabled = nav.stack.size > 1) { nav.back() }
+            // Back on the menu of Home leaves the app, but only when pressed twice, so a
+            // press too many while going back through the rows doesn't close it.
+            var backAt by remember { mutableLongStateOf(0L) }
+            BackHandler(enabled = nav.stack.size == 1 && current == TvDest.Section(null) && chrome.railHasFocus) {
+                val now = System.currentTimeMillis()
+                if (now - backAt < 2_500) {
+                    (context as? android.app.Activity)?.finish()
+                } else {
+                    backAt = now
+                    android.widget.Toast.makeText(context, R.string.back_again_to_leave, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
 
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 // The video sits underneath everything; it only takes the screen while playing.
@@ -266,8 +329,18 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
     }
 }
 
+/** Each screen fades in briefly (and starts fresh: nothing carries over from the screen before). */
 @Composable
 private fun Screen(nav: TvNav, dest: TvDest) {
+    key(dest) {
+        val alpha = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { alpha.animateTo(1f, tween(180)) }
+        Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha.value }) { ScreenContent(nav, dest) }
+    }
+}
+
+@Composable
+private fun ScreenContent(nav: TvNav, dest: TvDest) {
     when (dest) {
         is TvDest.Section -> TvHomeScreen(nav, dest.kind)
         TvDest.Search -> TvSearchScreen(nav)

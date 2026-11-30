@@ -117,7 +117,9 @@ fun TvPlayerScreen(nav: TvNav, seriesId: String, videoId: String) {
     val context = LocalContext.current
     LoadEpisodes(listOf(seriesId))
     if (series == null || !series.hasEpisodes || series.allEpisodes.isEmpty()) {
-        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        app.mosalsalat.ui.components.WaitingOrUnavailable(
+            missing = state.index != null && series == null, onBack = { nav.back() }, modifier = Modifier.background(Color.Black),
+        )
     } else if (container.settings.tvUseYouTubeApp) {
         // Hand the episode to the YouTube app (native playback) and come back here afterwards.
         LaunchedEffect(seriesId, videoId) {

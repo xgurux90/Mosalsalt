@@ -353,7 +353,7 @@ fun TvSettingsScreen(nav: TvNav) {
             ScreenTitle(stringResource(R.string.settings))
             Section(stringResource(R.string.tv_profiles))
             Row(Modifier.padding(horizontal = TvPadH)) {
-                TvButton(stringResource(R.string.tv_switch_profile), null, onClick = { nav.top(TvDest.Profiles) },
+                TvButton(stringResource(R.string.tv_switch_profile), null, onClick = { nav.go(TvDest.Profiles) },
                     modifier = Modifier.focusRequester(first))
             }
             if (!kids) TvProfilesSettings()

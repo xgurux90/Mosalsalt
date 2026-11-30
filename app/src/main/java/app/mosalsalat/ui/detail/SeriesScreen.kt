@@ -57,7 +57,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -149,9 +148,9 @@ fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
         },
     ) { padding ->
         if (index == null || series == null) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            app.mosalsalat.ui.components.WaitingOrUnavailable(
+                missing = index != null, onBack = nav::back, modifier = Modifier.padding(padding),
+            )
         } else {
             LaunchedEffect(series.id, series.episodeCount) { container.userData.markSeen(series) }
             SeriesContent(nav, index, series, user, sharedKey)
