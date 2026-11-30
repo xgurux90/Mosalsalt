@@ -183,6 +183,25 @@ discovery:
     - {q: "مسلسل أردني كوميدي", countries: [JO]}
     - {q: "مسلسل أردني قديم", countries: [JO]}
     - {q: "مسلسل تاريخي أردني", countries: [JO]}
+    # Lebanon
+    - {q: "مسلسل لبناني كامل", countries: [LB]}
+    - {q: "مسلسل لبناني جميع الحلقات", countries: [LB]}
+    - {q: "مسلسل لبناني قديم", countries: [LB]}
+    # Gulf (Kuwait, Saudi Arabia, UAE, Qatar, Bahrain, Oman)
+    - {q: "مسلسل كويتي كامل", countries: [KW]}
+    - {q: "مسلسل كويتي قديم", countries: [KW]}
+    - {q: "مسلسل خليجي كامل", countries: [KW]}
+    - {q: "مسلسل سعودي كامل", countries: [SA]}
+    - {q: "مسلسل إماراتي كامل", countries: [AE]}
+    - {q: "مسلسل بحريني كامل", countries: [BH]}
+    # Iraq
+    - {q: "مسلسل عراقي كامل", countries: [IQ]}
+    - {q: "مسلسل عراقي قديم", countries: [IQ]}
+    # Morocco and the Maghreb
+    - {q: "مسلسل مغربي كامل", countries: [MA]}
+    - {q: "مسلسل مغربي جميع الحلقات", countries: [MA]}
+    - {q: "مسلسل جزائري كامل", countries: [DZ]}
+    - {q: "مسلسل تونسي كامل", countries: [TN]}
     # TV programmes
     - {q: "برنامج ديني الحلقة كاملة", kind: show}
     - {q: "خواطر الشعراوي", kind: show, countries: [EG]}

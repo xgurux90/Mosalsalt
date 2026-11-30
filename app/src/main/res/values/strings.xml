@@ -323,4 +323,6 @@
     <string name="kids_limit_title">حدّ المشاهدة اليومي للأطفال</string>
     <string name="kids_limit_off">بلا حد</string>
     <string name="kids_limit_help">يُحسب وقت مشاهدة ملفات الأطفال كلها معاً، ويبدأ من جديد كل يوم. عند انتهائه يتوقف الفيديو ويُطلب الرمز السري للأهل لإضافة وقت.</string>
+    <string name="settings_home_countries">الدول في الصفحة الرئيسية</string>
+    <string name="settings_home_countries_help">لكل دولة مختارة صفّ خاص بها في الصفحة الرئيسية وزرّ في التصفية. تبقى المسلسلات كلها في البحث والتصفح.</string>
 </resources>

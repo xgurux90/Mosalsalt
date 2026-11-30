@@ -361,6 +361,25 @@ fun TvSettingsScreen(nav: TvNav) {
                 TvButton(stringResource(R.string.lang_en), if (lang == "en") Icons.Filled.Check else null, primary = lang == "en",
                     onClick = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en")) })
             }
+            if (!kids) {
+                Section(stringResource(R.string.settings_home_countries))
+                var homeCountries by remember { mutableStateOf(settings.homeCountries) }
+                androidx.compose.foundation.lazy.LazyRow(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = TvPadH, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(app.mosalsalat.ui.Labels.allCountries.size) { i ->
+                        val code = app.mosalsalat.ui.Labels.allCountries[i]
+                        TvButton("${app.mosalsalat.ui.components.flagOf(code)} ${app.mosalsalat.ui.countryLabel(code)}",
+                            if (code in homeCountries) Icons.Filled.Check else null, primary = code in homeCountries,
+                            onClick = {
+                                homeCountries = if (code in homeCountries) homeCountries - code
+                                else app.mosalsalat.ui.Labels.allCountries.filter { it in homeCountries || it == code }
+                                settings.homeCountries = homeCountries
+                            })
+                    }
+                }
+            }
             Section(stringResource(R.string.settings_playback))
             Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 TvButton(stringResource(R.string.settings_autoplay), if (autoplay) Icons.Filled.Check else Icons.Filled.Close,

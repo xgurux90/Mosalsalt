@@ -1201,7 +1201,8 @@ def main(argv: list[str] | None = None) -> int:
     tmdb_index = TmdbIndex(state)
     have = {match_key(t) for t in state.get("lastTitles", [])} | \
         {match_key(extract_series_title(pl["title"]) or pl["title"]) for pl in state.get("playlists", {}).values()}
-    wanted_countries = ["SY", "EG", "JO"]
+    # Syria / Egypt / Jordan first; Lebanon, the Gulf, Iraq and Morocco as well.
+    wanted_countries = ["SY", "EG", "JO", "LB", "KW", "SA", "AE", "IQ", "MA"]
     titles = tmdb_index.wanted_titles(have, wanted_countries, 200) + wikidata_titles(state, have, 200)
     # Syrian titles first (most under-represented), then the rest, alternating sources.
     titles.sort(key=lambda t: t[1] != "SY")

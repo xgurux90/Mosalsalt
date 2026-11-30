@@ -321,4 +321,6 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="kids_limit_title">Daily limit for kids</string>
     <string name="kids_limit_off">No limit</string>
     <string name="kids_limit_help">Time on all kids profiles counts together and starts again each day. When it\'s used up the video stops and the parent PIN is needed to add time.</string>
+    <string name="settings_home_countries">Countries on the home screen</string>
+    <string name="settings_home_countries_help">Each chosen country gets its own home row and filter button. All series stay in search and browse.</string>
 </resources>

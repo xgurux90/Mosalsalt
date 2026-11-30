@@ -101,6 +101,14 @@ class Settings(context: Context) {
         get() = prefs.getString("parent_pin", "") ?: ""
         set(v) = prefs.edit { putString("parent_pin", v) }
 
+    /** Countries with their own home rows (comma-separated codes). */
+    var homeCountries: List<String>
+        get() = (prefs.getString("home_countries", null) ?: "SY,EG,JO").split(',').filter { it.length == 2 }
+        set(v) {
+            prefs.edit { putString("home_countries", v.joinToString(",")) }
+            app.mosalsalat.ui.Labels.favouriteCountries = v
+        }
+
     var askedNotificationPermission: Boolean
         get() = prefs.getBoolean("asked_notif", false)
         set(v) = prefs.edit { putBoolean("asked_notif", v) }

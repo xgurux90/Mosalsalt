@@ -438,7 +438,8 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
     }
     val genreTitles = genreKeys.associateWith { genreLabel(it) }
     val ramadanTitle = stringResource(R.string.ramadan_badge, 0).substringBefore("0").trim()
-    return remember(index, kind, kids, user.myList, user.ratings) {
+    val homeCountries = Labels.favouriteCountries
+    return remember(index, kind, kids, user.myList, user.ratings, homeCountries) {
         val disliked = user.disliked
         val now = System.currentTimeMillis() / 1000
         val ok: (Series) -> Boolean = { (kind == null || it.kind == kind) && (!kids || it.isForKids()) && it.id !in disliked }
@@ -466,7 +467,7 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
                 }
             }
             if (kind != Series.KIND_CARTOON && !kids) {
-                Labels.favouriteCountries.forEach { c ->
+                homeCountries.forEach { c ->
                     add(TvRow("country-$c", countryTitles.getValue(c),
                         poster(index.sort(index.browse(Filter(countries = setOf(c), kind = kind)), SortOrder.RECENT))))
                 }

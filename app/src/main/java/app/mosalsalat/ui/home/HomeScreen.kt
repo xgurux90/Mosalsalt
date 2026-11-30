@@ -206,8 +206,9 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
     val ramadan = remember(index, kind) {
         latestRamadan?.let { index.browse(Filter(ramadan = it, kind = kind)).take(ROW_SIZE) }.orEmpty()
     }
-    val byCountry = remember(index, kind) {
-        if (kind == Series.KIND_CARTOON) emptyMap() else Labels.favouriteCountries.associateWith { c ->
+    val homeCountries = Labels.favouriteCountries
+    val byCountry = remember(index, kind, homeCountries) {
+        if (kind == Series.KIND_CARTOON) emptyMap() else homeCountries.associateWith { c ->
             index.sort(index.browse(Filter(countries = setOf(c), kind = kind)), SortOrder.RECENT)
                 .sortedByDescending { it.poster != null }.take(ROW_SIZE)
         }
@@ -298,9 +299,10 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
                 val title = when (code) {
                     "SY" -> stringResource(R.string.row_country_SY)
                     "EG" -> stringResource(R.string.row_country_EG)
-                    else -> stringResource(R.string.row_country_JO)
+                    "JO" -> stringResource(R.string.row_country_JO)
+                    else -> null
                 }
-                val rowTitle = if (isSeries) title else "${stringResource(Labels.kindRes(kind))} ${countryLabel(code)}"
+                val rowTitle = if (isSeries && title != null) title else "${stringResource(Labels.kindRes(kind))} ${countryLabel(code)}"
                 SeriesRow("${flagOf(code)}  $rowTitle", byCountry[code].orEmpty(), "c$code", open,
                     onSeeAll = { nav.browse(Filter(countries = setOf(code), kind = kind)) })
             }

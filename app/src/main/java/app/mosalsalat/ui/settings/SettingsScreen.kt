@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package app.mosalsalat.ui.settings
 
@@ -113,6 +113,25 @@ fun SettingsScreen(nav: Nav) {
                     AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
                 }, label = { Text(stringResource(R.string.lang_en)) })
             }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Section(stringResource(R.string.settings_home_countries))
+            var homeCountries by remember { mutableStateOf(settings.homeCountries) }
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                app.mosalsalat.ui.Labels.allCountries.forEach { code ->
+                    FilterChip(
+                        selected = code in homeCountries,
+                        onClick = {
+                            homeCountries = if (code in homeCountries) homeCountries - code
+                            else app.mosalsalat.ui.Labels.allCountries.filter { it in homeCountries || it == code }
+                            settings.homeCountries = homeCountries
+                        },
+                        label = { Text("${app.mosalsalat.ui.components.flagOf(code)} ${app.mosalsalat.ui.countryLabel(code)}") },
+                    )
+                }
+            }
+            Text(stringResource(R.string.settings_home_countries_help), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(stringResource(R.string.settings_theme))

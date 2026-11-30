@@ -1,5 +1,8 @@
 package app.mosalsalat.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import android.text.format.DateUtils
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -11,9 +14,15 @@ import app.mosalsalat.core.Series
 import app.mosalsalat.core.SortOrder
 import java.util.Locale
 
+/** Syria, Egypt and Jordan: the app's home countries by default. */
+val DEFAULT_COUNTRIES = listOf("SY", "EG", "JO")
+
 object Labels {
-    /** Countries shown first, in this order. */
-    val favouriteCountries = listOf("SY", "EG", "JO")
+    /** Countries with their own home rows and filter chips, in this order (Settings). */
+    var favouriteCountries by mutableStateOf(DEFAULT_COUNTRIES)
+
+    /** Countries that can be chosen for home rows. */
+    val allCountries = listOf("SY", "EG", "JO", "LB", "KW", "SA", "AE", "IQ", "MA")
 
     private val genres = mapOf(
         "drama" to R.string.genre_drama, "comedy" to R.string.genre_comedy, "history" to R.string.genre_history,
