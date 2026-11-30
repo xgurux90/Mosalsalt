@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.components.SafePinning
 import app.mosalsalat.ui.plural
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.animateColorAsState
@@ -162,37 +163,39 @@ fun TvPosterCard(
 ) {
     val chrome = LocalTvChrome.current
     var focused by remember { mutableStateOf(false) }
-    Column((if (width > 0.dp) modifier.width(width) else modifier.fillMaxWidth()).rowDim(focused)) {
-        Box(
-            focusModifier.tvFocus(
-                onFocus = { focused = it; if (it) onFocus(series) },
-                onLongClick = { chrome.quickMenu = series },
-                onClick = onClick,
-            ),
-        ) {
-            PosterImage(series, Modifier.fillMaxWidth())
-            if (newEpisodes > 0) {
-                AppBadge(plural(R.plurals.new_episodes_badge, newEpisodes, newEpisodes), BadgeStyle.COUNT,
-                    Modifier.align(Alignment.TopStart).padding(6.dp))
+    SafePinning {
+        Column((if (width > 0.dp) modifier.width(width) else modifier.fillMaxWidth()).rowDim(focused)) {
+            Box(
+                focusModifier.tvFocus(
+                    onFocus = { focused = it; if (it) onFocus(series) },
+                    onLongClick = { chrome.quickMenu = series },
+                    onClick = onClick,
+                ),
+            ) {
+                PosterImage(series, Modifier.fillMaxWidth())
+                if (newEpisodes > 0) {
+                    AppBadge(plural(R.plurals.new_episodes_badge, newEpisodes, newEpisodes), BadgeStyle.COUNT,
+                        Modifier.align(Alignment.TopStart).padding(6.dp))
+                }
             }
+            Text(
+                series.title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp),
+            )
+            // Reserved space, so rows don't jump when the line appears.
+            Text(
+                tvMetaLine(series),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 2.dp).alpha(if (focused) 1f else 0f),
+            )
         }
-        Text(
-            series.title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp),
-        )
-        // Reserved space, so rows don't jump when the line appears.
-        Text(
-            tvMetaLine(series),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 2.dp).alpha(if (focused) 1f else 0f),
-        )
     }
 }
 
@@ -212,30 +215,32 @@ fun TvWideCard(
     onLongClick: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    Column(Modifier.width(width).rowDim(focused)) {
-        Box(
-            modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .tvFocus(onFocus = { focused = it; onFocus(it) }, onLongClick = onLongClick, onClick = onClick)
-                .shimmer(),
-        ) {
-            AsyncImage(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            if (progress > 0f) {
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Color(0x66FFFFFF)))
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(5.dp)
-                    .background(MaterialTheme.colorScheme.primary))
+    SafePinning {
+        Column(Modifier.width(width).rowDim(focused)) {
+            Box(
+                modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .tvFocus(onFocus = { focused = it; onFocus(it) }, onLongClick = onLongClick, onClick = onClick)
+                    .shimmer(),
+            ) {
+                AsyncImage(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                if (progress > 0f) {
+                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Color(0x66FFFFFF)))
+                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(5.dp)
+                        .background(MaterialTheme.colorScheme.primary))
+                }
+                if (badge != null) {
+                    Icon(badge, null, tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp))
+                }
             }
-            if (badge != null) {
-                Icon(badge, null, tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp))
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(top = 8.dp))
+            subtitle?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-        }
-        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(top = 8.dp))
-        subtitle?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -314,18 +319,20 @@ fun TvButton(
         else -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
     }
     val fg = if (focused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    Row(
-        modifier
-            .tvFocus(RoundedCornerShape(50), scale = 1.06f, onFocus = { focused = it; onFocus(it) }, onClick = onClick)
-            .background(bg, RoundedCornerShape(50))
-            .padding(horizontal = 24.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Icon(icon, null, tint = fg, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(10.dp))
+    SafePinning {
+        Row(
+            modifier
+                .tvFocus(RoundedCornerShape(50), scale = 1.06f, onFocus = { focused = it; onFocus(it) }, onClick = onClick)
+                .background(bg, RoundedCornerShape(50))
+                .padding(horizontal = 24.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Icon(icon, null, tint = fg, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(text, color = fg, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         }
-        Text(text, color = fg, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
     }
 }
 

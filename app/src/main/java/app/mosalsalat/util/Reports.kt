@@ -29,11 +29,23 @@ object CrashLog {
                 val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
                 File(app.filesDir, FILE).writeText(
                     deviceInfo() + "\nThread: ${thread.name}\n" +
-                        "Time: ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())}\n\n" + trace.take(12_000),
+                        "Time: ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())}\n\n" +
+                        compact(trace).take(12_000),
                 )
             }
             previous?.uncaughtException(thread, error)
         }
+    }
+
+    /**
+     * Release builds name every line "(r8-map-id-<64 hex>:12)"; the id is the same on each
+     * line, so it is kept once at the top and lines become "(:12)". About three times more
+     * of the trace then fits in a GitHub issue link. ("Read a crash report" on GitHub
+     * turns the short names back into real ones.)
+     */
+    fun compact(trace: String): String {
+        val id = Regex("r8-map-id-([0-9a-f]{12,})").find(trace)?.groupValues?.get(1) ?: return trace
+        return "Map: ${id.take(16)}\n" + trace.replace(Regex("\\(r8-map-id-[0-9a-f]+:"), "(:").replace("\tat ", "  at ")
     }
 
     /** The saved report from the last crash, if there is one. */

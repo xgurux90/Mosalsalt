@@ -82,6 +82,8 @@ jobs:
           VERSION="1.0.${{ github.run_number }}"
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/Mosalsalat-$VERSION.apk"
+          # the code map, to read crash reports from this version (see retrace.yml)
+          cp app/build/outputs/mapping/release/mapping.txt "dist/mapping-$VERSION.txt" || true
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Verify the APK installs (signature, SDK levels, contents)
@@ -107,7 +109,9 @@ jobs:
           target_commitish: ${{ github.sha }}
           prerelease: ${{ github.ref_name != github.event.repository.default_branch }}
           make_latest: ${{ github.ref_name == github.event.repository.default_branch }}
-          files: dist/*.apk
+          files: |
+            dist/*.apk
+            dist/mapping-*.txt
           # "What's changed" (the merged pull requests), shown in the app's update message
           generate_release_notes: true
           body: |
