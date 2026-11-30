@@ -70,6 +70,7 @@ TMDB_CACHE_VERSION = 2
 DETAILS_PER_RUN = 120_000     # video lookups per run (50 per unit): finishes the backlog in ~2 days
 RECHECK_PER_RUN = 25_000      # old videos re-checked per run (~500 units)
 SEARCH_RESERVE = 1_500        # quota kept back from searching
+REFRESH_FLOOR = 3_500         # stop re-reading channels below this, so ~20 searches can still run
 ROTATE_DAYS = 7               # channels without feed news are still re-read this often
 LOW_YIELD = 3                 # fewer playlist series than this: also group the channel's uploads
 NEW_UPLOAD_CHANNELS_PER_RUN = 8
@@ -858,6 +859,9 @@ def fetch_all(fetcher: Fetcher, discovery: Discovery, entries: list[dict], playl
         for ch, c in order:
             if not due(ch):
                 continue
+            if left() < REFRESH_FLOOR:
+                log.info("keeping the rest of the quota for searches; other channels wait for the next run")
+                break
             mode = effective_mode(fetcher.state, ch, c)
             if mode == "both" and c.get("mode") != "both" and ch["id"] not in fetcher.state["uploads"]:
                 # switching a channel to reading its uploads: a few per run
