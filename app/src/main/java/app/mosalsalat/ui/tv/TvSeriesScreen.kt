@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.plural
 import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -241,7 +242,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                         var focusedSummary by remember(rowKey) { mutableStateOf<String?>(null) }
                         Column {
                         Box(Modifier.padding(top = 24.dp)) {
-                            TvRowFrame(stringResource(R.string.episodes_count, season.size)) {
+                            TvRowFrame(plural(R.plurals.episodes_count, season.size, season.size)) {
                                 val rowState = memory.row(rowKey)
                                 LaunchedEffect(rowKey) {
                                     if (memory.focusedRow != rowKey && resume?.ref?.season == season) {
@@ -267,7 +268,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                             onFocus = { if (it) { memory.onFocused(rowKey, ep.v, i); focusedSummary = ep.summary } },
                                             width = 240.dp,
                                             badge = if (watched) Icons.Filled.CheckCircle else null,
-                                            focusModifier = memory.modifierFor(rowKey, ep.v, i),
+                                            modifier = memory.modifierFor(rowKey, ep.v, i),
                                         )
                                     }
                                 }
@@ -337,7 +338,7 @@ fun TvPersonScreen(nav: TvNav, name: String) {
             PersonAvatar(name, index.catalog.people[name], 110.dp)
             Column(Modifier.padding(start = 24.dp)) {
                 Text(name, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                Text(stringResource(R.string.person_works, works.size), style = MaterialTheme.typography.titleMedium,
+                Text(plural(R.plurals.series_count, works.size, works.size), style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

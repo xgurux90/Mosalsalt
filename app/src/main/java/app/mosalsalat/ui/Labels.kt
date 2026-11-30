@@ -1,5 +1,7 @@
 package app.mosalsalat.ui
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.annotation.PluralsRes
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -92,6 +94,13 @@ fun seriesMeta(series: Series): String {
     if (series.kind != Series.KIND_SERIES) parts += stringResource(Labels.kindRes(series.kind))
     series.year?.let { parts += it.toString() }
     series.countries.take(2).forEach { parts += countryLabel(it) }
-    parts += stringResource(R.string.episodes_count, series.episodeCount)
+    parts += plural(R.plurals.episodes_count, series.episodeCount, series.episodeCount)
     return parts.joinToString(" • ")
+}
+
+/** A counted phrase in the right plural form ("حلقة واحدة", "حلقتان", "3 حلقات", "11 حلقة"...). */
+@Composable
+fun plural(@PluralsRes id: Int, count: Int, vararg args: Any): String {
+    LocalConfiguration.current   // follows language changes
+    return LocalContext.current.resources.getQuantityString(id, count, *args)
 }

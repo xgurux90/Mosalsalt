@@ -14,13 +14,13 @@ val repoSlug = env("GITHUB_REPOSITORY") ?: "xgurux90/Mosalsalt"
 
 android {
     namespace = "app.mosalsalat"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.mosalsalat"
         minSdk = 21
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        targetSdk = 35
+        targetSdk = 36
         versionCode = runNumber
         versionName = "1.0.$runNumber"
         buildConfigField("String", "CATALOG_URL",
@@ -64,6 +64,8 @@ android {
         abortOnError = false
         // This lifecycle detector crashes with this lint version and stops the whole run.
         disable += "NullSafeMutableLiveData"
+        // The TV banner exists only at xhdpi, the density Android TV uses.
+        disable += "IconMissingDensityFolder"
         textReport = true
         textOutput = file("build/reports/lint-results-release.txt")
     }

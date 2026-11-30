@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.player
 
+import app.mosalsalat.ui.plural
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,12 +47,12 @@ fun KidsTimeUp(onExtended: () -> Unit, tv: Boolean = false) {
             if (tv) {
                 val focus = remember { androidx.compose.ui.focus.FocusRequester() }
                 androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-                app.mosalsalat.ui.tv.TvButton(stringResource(R.string.kids_time_more, KidsTime.EXTEND_MINUTES), null,
+                app.mosalsalat.ui.tv.TvButton(plural(R.plurals.kids_time_more, KidsTime.EXTEND_MINUTES, KidsTime.EXTEND_MINUTES), null,
                     onClick = { if (container.settings.parentPin.isEmpty()) extend() else askPin = true },
                     modifier = androidx.compose.ui.Modifier.focusRequester(focus))
             } else {
                 Button(onClick = { if (container.settings.parentPin.isEmpty()) extend() else askPin = true }) {
-                    Text(stringResource(R.string.kids_time_more, KidsTime.EXTEND_MINUTES))
+                    Text(plural(R.plurals.kids_time_more, KidsTime.EXTEND_MINUTES, KidsTime.EXTEND_MINUTES))
                 }
             }
         }

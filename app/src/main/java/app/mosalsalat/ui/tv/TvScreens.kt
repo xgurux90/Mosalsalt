@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.plural
 import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.material.icons.filled.SystemUpdate
 import kotlinx.coroutines.launch
@@ -210,7 +211,7 @@ fun TvSearchScreen(nav: TvNav) {
                     }
                 }
                 series.isEmpty() && people.isEmpty() -> {
-                    EmptyIllustration(EmptyArt.SEARCH, 140.dp, Modifier.padding(start = TvPadH, top = 8.dp))
+                    EmptyIllustration(EmptyArt.SEARCH, Modifier.padding(start = TvPadH, top = 8.dp), size = 140.dp)
                     SubTitle(stringResource(R.string.search_no_results))
                     didYouMean?.let { s -> ChipRow(listOf(stringResource(R.string.did_you_mean, s))) { type(s) } }
                 }
@@ -285,7 +286,7 @@ fun TvMyListScreen(nav: TvNav) {
         ScreenTitle(stringResource(R.string.nav_mylist))
         if (mine.isEmpty() && history.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(TvPadH), horizontalAlignment = Alignment.CenterHorizontally) {
-                EmptyIllustration(EmptyArt.LIST, 170.dp)
+                EmptyIllustration(EmptyArt.LIST, size = 170.dp)
                 Text(stringResource(R.string.mylist_empty), style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(top = 12.dp).tvFocusTrap())
             }
@@ -307,7 +308,7 @@ fun TvMyListScreen(nav: TvNav) {
                             onFocus = { if (it) memory.onFocused("continue", item.series.id, i) },
                             onLongClick = { chrome.quickMenu = item.series },
                             width = 240.dp,
-                            focusModifier = memory.modifierFor("continue", item.series.id, i)
+                            modifier = memory.modifierFor("continue", item.series.id, i)
                                 .then(if (i == 0) Modifier.focusRequester(first) else Modifier),
                         )
                     }
@@ -437,7 +438,7 @@ fun TvSettingsScreen(nav: TvNav) {
                 val count = state.index?.catalog?.series?.size ?: 0
                 val updated = if (state.lastUpdated > 0) DateUtils.getRelativeTimeSpanString(state.lastUpdated).toString()
                 else stringResource(R.string.catalog_never)
-                Text(stringResource(R.string.catalog_info, count, updated), modifier = Modifier.padding(horizontal = TvPadH))
+                Text(plural(R.plurals.catalog_info, count, count, updated), modifier = Modifier.padding(horizontal = TvPadH))
                 state.error?.let {
                     Text(stringResource(R.string.catalog_error, it), color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(horizontal = TvPadH))

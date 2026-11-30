@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.home
 
+import app.mosalsalat.ui.plural
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import app.mosalsalat.ui.components.LoadEpisodes
@@ -276,7 +277,7 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
         }
         item(key = "mylist-new") {
             SeriesRow(stringResource(R.string.row_mylist_new), myListNew, "mylistnew", open,
-                badge = { stringResource(R.string.new_episodes_badge, user.newEpisodes(it)) })
+                badge = { user.newEpisodes(it).let { n -> plural(R.plurals.new_episodes_badge, n, n) } })
         }
         if (top10.isNotEmpty()) {
             item(key = "top10") { Top10Row(stringResource(R.string.row_top10), top10, open) }
@@ -423,7 +424,7 @@ private fun FeaturedBanner(
                                 s.year?.toString(),
                                 s.countries.firstOrNull()?.let { flagOf(it) },
                                 s.genres.firstOrNull()?.let { genreLabel(it) },
-                                stringResource(R.string.episodes_count, s.episodeCount),
+                                plural(R.plurals.episodes_count, s.episodeCount, s.episodeCount),
                             ).joinToString(" • "),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xDDFFFFFF),

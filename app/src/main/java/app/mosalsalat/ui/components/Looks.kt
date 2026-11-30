@@ -131,7 +131,7 @@ enum class EmptyArt { LIST, SEARCH, HISTORY, OFFLINE, STATS, SPARKLE }
 
 /** The app's TV icon, drawn large, showing something that fits the empty screen. */
 @Composable
-fun EmptyIllustration(art: EmptyArt, size: Dp = 150.dp, modifier: Modifier = Modifier) {
+fun EmptyIllustration(art: EmptyArt, modifier: Modifier = Modifier, size: Dp = 150.dp) {
     val gold = MaterialTheme.colorScheme.primary
     val bright = Color(0xFFFFE3A3)
     val screen = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -217,7 +217,7 @@ fun FirstLoad(progress: Float?, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        EmptyIllustration(EmptyArt.SPARKLE, 170.dp)
+        EmptyIllustration(EmptyArt.SPARKLE, size = 170.dp)
         Text(stringResource(R.string.first_load_title), style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(18.dp))

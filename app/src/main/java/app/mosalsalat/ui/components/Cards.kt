@@ -440,7 +440,7 @@ fun EmptyState(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(Modifier.size(190.dp).arabesque(MaterialTheme.colorScheme.primary, 0.08f, 34.dp), contentAlignment = Alignment.Center) {
-            EmptyIllustration(art, 150.dp)
+            EmptyIllustration(art, size = 150.dp)
         }
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         if (body != null) {

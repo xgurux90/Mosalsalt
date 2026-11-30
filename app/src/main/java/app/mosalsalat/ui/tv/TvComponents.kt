@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.plural
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -154,8 +155,8 @@ fun TvPosterCard(
     series: Series,
     onFocus: (Series) -> Unit,
     onClick: () -> Unit,
-    width: Dp = 140.dp,
     modifier: Modifier = Modifier,
+    width: Dp = 140.dp,
     focusModifier: Modifier = Modifier,
     newEpisodes: Int = 0,
 ) {
@@ -171,7 +172,7 @@ fun TvPosterCard(
         ) {
             PosterImage(series, Modifier.fillMaxWidth())
             if (newEpisodes > 0) {
-                AppBadge(stringResource(R.string.new_episodes_badge, newEpisodes), BadgeStyle.COUNT,
+                AppBadge(plural(R.plurals.new_episodes_badge, newEpisodes, newEpisodes), BadgeStyle.COUNT,
                     Modifier.align(Alignment.TopStart).padding(6.dp))
             }
         }
@@ -203,16 +204,17 @@ fun TvWideCard(
     subtitle: String?,
     progress: Float,
     onClick: () -> Unit,
+    /** Applied to the focusable picture (focus restore / first-of-row targets). */
+    modifier: Modifier = Modifier,
     onFocus: (Boolean) -> Unit = {},
     width: Dp = 260.dp,
     badge: ImageVector? = null,
-    focusModifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.width(width).rowDim(focused)) {
         Box(
-            focusModifier
+            modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .tvFocus(onFocus = { focused = it; onFocus(it) }, onLongClick = onLongClick, onClick = onClick)
@@ -301,8 +303,8 @@ fun TvButton(
     text: String,
     icon: ImageVector?,
     onClick: () -> Unit,
-    primary: Boolean = false,
     modifier: Modifier = Modifier,
+    primary: Boolean = false,
     onFocus: (Boolean) -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }

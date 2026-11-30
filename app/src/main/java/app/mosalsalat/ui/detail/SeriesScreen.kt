@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.detail
 
+import app.mosalsalat.ui.plural
 import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.MyLocation
@@ -373,7 +374,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            stringResource(R.string.episodes_count, season?.size ?: 0),
+                            plural(R.plurals.episodes_count, season?.size ?: 0, season?.size ?: 0),
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.weight(1f),
                         )

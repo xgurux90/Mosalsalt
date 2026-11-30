@@ -10,7 +10,6 @@
     <string name="retry">Retry</string>
     <string name="refresh">Refresh</string>
     <string name="see_all">See all</string>
-    <string name="loading">Loading…</string>
     <string name="catalog_empty_title">No series yet</string>
     <string name="catalog_empty_body">The catalog downloads automatically. If this persists, open Settings and check the catalog source.</string>
     <string name="catalog_error">Couldn\'t update the catalog: %1$s</string>
@@ -22,8 +21,6 @@
     <string name="row_country_EG">Egyptian series</string>
     <string name="row_country_JO">Jordanian series</string>
     <string name="row_ongoing">Now airing</string>
-    <string name="row_classics">Classics</string>
-    <string name="row_comedy">Comedy</string>
     <string name="row_genres">Categories</string>
     <string name="filter_country">Country</string>
     <string name="filter_genre">Genre</string>
@@ -34,7 +31,6 @@
     <string name="filter_sort">Sort</string>
     <string name="filter_clear">Clear</string>
     <string name="filter_any">All</string>
-    <string name="filter_person">%1$s</string>
     <string name="status_complete">Complete</string>
     <string name="status_ongoing">Airing now</string>
     <string name="sort_recent">Recently updated</string>
@@ -44,14 +40,12 @@
     <string name="sort_title">A–Z</string>
     <string name="sort_episodes">Most episodes</string>
     <string name="decade_label">%1$d – %2$d</string>
-    <string name="results_count">%1$d series</string>
     <string name="search_hint">Search series or actors…</string>
     <string name="search_people">People</string>
     <string name="search_no_results">No results</string>
     <string name="search_tip">Type in Arabic or in English letters, e.g. \"bab al hara\"</string>
     <string name="search_recent">Recent searches</string>
     <string name="search_matched_person">With %1$s</string>
-    <string name="episodes_count">%1$d episodes</string>
     <string name="episode_n">Episode %1$d</string>
     <string name="season_n">Season %1$d</string>
     <string name="play_episode">Play episode %1$d</string>
@@ -62,17 +56,14 @@
     <string name="open_youtube">Open in YouTube</string>
     <string name="cast">Cast</string>
     <string name="directors">Directed by</string>
-    <string name="channel">Channel</string>
     <string name="mark_watched">Mark as watched</string>
     <string name="mark_unwatched">Mark as unwatched</string>
-    <string name="new_episodes_badge">%1$d new</string>
     <string name="minutes">%1$d min</string>
     <string name="next_episode">Next</string>
     <string name="previous_episode">Previous</string>
     <string name="up_next_in">Episode %1$d in %2$d s</string>
     <string name="play_now">Play now</string>
     <string name="cancel">Cancel</string>
-    <string name="ok">OK</string>
     <string name="dont_show_again">Don\'t show again</string>
     <string name="not_embeddable">This channel only allows this episode to be played in the YouTube app.</string>
     <string name="player_error">This episode can\'t be played here.</string>
@@ -90,7 +81,6 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="settings_autoplay">Autoplay next episode</string>
     <string name="settings_notifications">Notify me about new episodes in My List</string>
     <string name="settings_catalog">Catalog</string>
-    <string name="catalog_info">%1$d series • updated %2$s</string>
     <string name="catalog_never">never</string>
     <string name="settings_catalog_url">Catalog URL</string>
     <string name="save">Save</string>
@@ -105,10 +95,7 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="up_to_date">Catalog is up to date</string>
     <string name="notif_channel">New episodes</string>
     <string name="notif_title">New episodes</string>
-    <string name="notif_body_one">%1$s: %2$d new episode(s)</string>
-    <string name="notif_body_many">%1$d series in your list have new episodes</string>
     <string name="ramadan_badge">Ramadan %1$d</string>
-    <string name="watched">Watched</string>
     <string name="genre_drama">Drama</string>
     <string name="genre_comedy">Comedy</string>
     <string name="genre_history">Historical</string>
@@ -147,7 +134,6 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="intro_set_here">Intro ends here (%1$s)</string>
     <string name="mark_series_watched">Mark series as watched</string>
     <string name="next_unwatched">Next unwatched: episode %1$d</string>
-    <string name="person_works">%1$d series</string>
     <string name="remove_from_mylist">Remove from My List</string>
     <string name="row_because">Because you watched %1$s</string>
     <string name="row_decade">Series %1$d – %2$d</string>
@@ -162,7 +148,6 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="skip_intro">Skip intro</string>
     <string name="sleep_timer">Sleep timer</string>
     <string name="sleep_end_of_episode">At the end of this episode</string>
-    <string name="sleep_minutes">In %1$d minutes</string>
     <string name="sleep_off">Turn off timer</string>
     <string name="speed_normal">Normal (1x)</string>
     <string name="stats_title">My stats</string>
@@ -227,7 +212,6 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="dedication_subtitle">My companion for every episode, and the best part of every story</string>
     <string name="dedication_body">This app was made for you.\n\nBecause the best thing about all those series was never the heroes or the plots,\nit was having you beside me while we watched.\n\nWe laughed together in the old Damascus alleys,\nstayed up late with Egypt\'s stories,\nand crossed the Jordanian desert without leaving our sofa.\n\nEvery year we waited for Ramadan to start a new story together,\nheld our breath at the end of every episode,\nand argued about who was right and who was wrong… and you were always right.\n\nEvery \"next episode\" was a small promise\nthat we would meet again on the same sofa,\nand every series that ended left us a memory that never will.\n\nIf every story has an ending,\nours, yours and mine, is the one series I never want to end.</string>
     <string name="dedication_wall">Our series</string>
-    <string name="dedication_stats">%1$d series • %2$d episodes • %3$d hours watched together</string>
     <string name="dedication_sign">With all my love</string>
     <string name="dedication_continue">Continue</string>
     <string name="tv_link_got_backup">✓ Watch progress received from the phone</string>
@@ -258,7 +242,6 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="rate_dislike">Not for me</string>
     <string name="row_top10">Most watched this week</string>
     <string name="row_loved">Because you loved %1$s</string>
-    <string name="notif_reminder_hint">You\'ll get a notification when a new episode is out.</string>
     <string name="pin_enter">Enter the parent PIN</string>
     <string name="pin_wrong">Wrong PIN</string>
     <string name="pin_set">Set a parent PIN</string>
@@ -317,7 +300,6 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="update_none">You have the latest version ✓</string>
     <string name="kids_time_up">That\'s all for today</string>
     <string name="kids_time_up_body">See you tomorrow! A parent can add more time with the PIN.</string>
-    <string name="kids_time_more">Add %1$d minutes</string>
     <string name="kids_limit_title">Daily limit for kids</string>
     <string name="kids_limit_off">No limit</string>
     <string name="kids_limit_help">Time on all kids profiles counts together and starts again each day. When it\'s used up the video stops and the parent PIN is needed to add time.</string>

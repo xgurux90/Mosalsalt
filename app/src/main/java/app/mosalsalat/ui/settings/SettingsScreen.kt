@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.settings
 
+import app.mosalsalat.ui.plural
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.graphics.Color
@@ -185,8 +186,8 @@ fun SettingsScreen(nav: Nav) {
             Section(stringResource(R.string.settings_catalog))
             val count = state.index?.catalog?.series?.size ?: 0
             Text(
-                stringResource(
-                    R.string.catalog_info, count,
+                plural(
+                    R.plurals.catalog_info, count, count,
                     if (state.lastUpdated > 0) relativeTime(state.lastUpdated) else stringResource(R.string.catalog_never),
                 ),
                 style = MaterialTheme.typography.bodyMedium,

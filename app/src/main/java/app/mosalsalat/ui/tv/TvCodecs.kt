@@ -57,15 +57,15 @@ object TvCodecs {
     /** Installs the script on the WebView inside [root]; returns whether it could. */
     fun install(root: ViewGroup, maxHeight: Int = 1080): Boolean {
         val web = root.findWebView() ?: return false
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            Log.i(TAG, "WebView too old for document-start scripts; YouTube picks its own format")
-            return false
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            return runCatching {
+                // "*": every frame, including YouTube's player frame inside the library's page.
+                WebViewCompat.addDocumentStartJavaScript(web, script(maxHeight), setOf("*"))
+                true
+            }.onFailure { Log.w(TAG, "could not install the codec script", it) }.getOrDefault(false)
         }
-        return runCatching {
-            // "*": every frame, including YouTube's player frame inside the library's page.
-            WebViewCompat.addDocumentStartJavaScript(web, script(maxHeight), setOf("*"))
-            true
-        }.onFailure { Log.w(TAG, "could not install the codec script", it) }.getOrDefault(false)
+        Log.i(TAG, "WebView too old for document-start scripts; YouTube picks its own format")
+        return false
     }
 
     private fun ViewGroup.findWebView(): WebView? {

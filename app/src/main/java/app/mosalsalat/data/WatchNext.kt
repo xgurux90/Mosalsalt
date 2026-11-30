@@ -1,11 +1,11 @@
 package app.mosalsalat.data
 
+import androidx.core.net.toUri
 import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.content.edit
@@ -59,9 +59,9 @@ object WatchNext {
                 .setEpisodeNumber(target.episode.n)
                 .setSeasonNumber(target.season.n)
                 .setInternalProviderId(series.id)
-                .setIntentUri(Uri.parse(playIntent(context, series.id, target.episode.v).toUri(Intent.URI_INTENT_SCHEME)))
+                .setIntentUri((playIntent(context, series.id, target.episode.v).toUri(Intent.URI_INTENT_SCHEME)).toUri())
             (series.backdrop ?: YouTubeLinks.thumbnail(target.episode.v, "hqdefault")).let {
-                builder.setPosterArtUri(Uri.parse(it))
+                builder.setPosterArtUri((it).toUri())
                     .setPosterArtAspectRatio(TvContractCompat.WatchNextPrograms.ASPECT_RATIO_16_9)
             }
             series.overview?.let { builder.setDescription(it.take(300)) }

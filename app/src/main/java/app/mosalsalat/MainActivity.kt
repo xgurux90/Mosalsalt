@@ -41,6 +41,17 @@ class MainActivity : AppCompatActivity() {
     private var inPip by mutableStateOf(false)
     private var pipAllowed = false
 
+    /** Where the video is on screen: the picture-in-picture window grows out of it smoothly. */
+    private var pipSource: android.graphics.Rect? = null
+
+    fun setPipSource(rect: android.graphics.Rect) {
+        if (rect == pipSource) return
+        pipSource = rect
+        if (pipAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { setPictureInPictureParams(pipParams(autoEnter = true)) }
+        }
+    }
+
     /** The player screen allows picture-in-picture while it is open. */
     fun setPipAllowed(allowed: Boolean) {
         pipAllowed = allowed
@@ -52,6 +63,7 @@ class MainActivity : AppCompatActivity() {
     @RequiresApi(Build.VERSION_CODES.O)
     private fun pipParams(autoEnter: Boolean): PictureInPictureParams {
         val b = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+        pipSource?.let { b.setSourceRectHint(it) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(autoEnter).setSeamlessResizeEnabled(true)
         return b.build()
     }

@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.mylist
 
+import app.mosalsalat.ui.plural
 import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -81,7 +82,7 @@ fun MyListScreen(nav: Nav) {
                                 s,
                                 onClick = { nav.openSeries(s.id) },
                                 width = null,
-                                badge = if (n > 0) stringResource(R.string.new_episodes_badge, n) else null,
+                                badge = if (n > 0) plural(R.plurals.new_episodes_badge, n, n) else null,
                             )
                         }
                     }

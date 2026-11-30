@@ -119,9 +119,9 @@ object Notifications {
             context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val body = if (updates.size == 1) {
-            context.getString(R.string.notif_body_one, updates[0].first.title, updates[0].second)
+            context.resources.getQuantityString(R.plurals.notif_body_one, updates[0].second, updates[0].first.title, updates[0].second)
         } else {
-            context.getString(R.string.notif_body_many, updates.size)
+            context.resources.getQuantityString(R.plurals.notif_body_many, updates.size, updates.size)
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
@@ -129,7 +129,7 @@ object Notifications {
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(
                 if (updates.size == 1) body
-                else updates.joinToString("\n") { (s, n) -> context.getString(R.string.notif_body_one, s.title, n) },
+                else updates.joinToString("\n") { (s, n) -> context.resources.getQuantityString(R.plurals.notif_body_one, n, s.title, n) },
             ))
             .setContentIntent(pending)
             .setAutoCancel(true)

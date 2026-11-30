@@ -1,8 +1,9 @@
 package app.mosalsalat.data
 
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings as AndroidSettings
 import android.util.Log
@@ -55,7 +56,7 @@ class Updater(context: Context, private val http: OkHttpClient) {
     /** The version whose "update available" message was closed (it isn't shown again by itself). */
     var dismissedCode: Int
         get() = prefs.getInt("dismissed", 0)
-        set(v) = prefs.edit().putInt("dismissed", v).apply()
+        set(v) = prefs.edit { putInt("dismissed", v) }
 
     /** Returns the newer release, or null when this is the latest (or GitHub can't be reached). */
     suspend fun check(force: Boolean = false): AppUpdate? = withContext(Dispatchers.IO) {
@@ -68,7 +69,7 @@ class Updater(context: Context, private val http: OkHttpClient) {
                     parseRelease(resp.body?.string().orEmpty())
                 }
         }.onFailure { Log.w(TAG, "update check failed", it) }.getOrNull().also { update ->
-            prefs.edit().putLong("checked", now).apply()
+            prefs.edit { putLong("checked", now) }
             _available.value = update?.takeIf { it.code > BuildConfig.VERSION_CODE }
             // Shown by itself once per version; always after "Check for updates".
             _dialog.value = _available.value?.let { force || it.code != dismissedCode } ?: false
@@ -112,7 +113,7 @@ class Updater(context: Context, private val http: OkHttpClient) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !app.packageManager.canRequestPackageInstalls()) {
             runCatching {
                 app.startActivity(
-                    Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
+                    Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, ("package:${app.packageName}").toUri())
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
             }

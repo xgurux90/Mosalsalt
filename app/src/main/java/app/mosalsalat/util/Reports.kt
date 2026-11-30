@@ -1,8 +1,8 @@
 package app.mosalsalat.util
 
+import androidx.core.net.toUri
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import app.mosalsalat.BuildConfig
 import java.io.File
@@ -60,7 +60,7 @@ object Reports {
     fun openIssue(context: Context, title: String, body: String) {
         runCatching {
             context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(issueUrl(title, body))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                Intent(Intent.ACTION_VIEW, (issueUrl(title, body)).toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }
     }

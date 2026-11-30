@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.plural
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
 import app.mosalsalat.ui.components.LoadEpisodes
@@ -224,6 +225,10 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
             }
 
             override fun onVideoDuration(youTubePlayer: YouTubePlayer, duration: Float) = setDuration(duration.toInt())
+
+            // "e": "error" is this screen\'s own state
+
+            @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
 
             override fun onError(youTubePlayer: YouTubePlayer, e: PlayerConstants.PlayerError) {
                 error = e
@@ -495,7 +500,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                                     when (sleep) {
                                         null -> stringResource(R.string.sleep_timer)
                                         0 -> stringResource(R.string.sleep_end_of_episode)
-                                        else -> stringResource(R.string.sleep_minutes, sleep!!)
+                                        else -> plural(R.plurals.sleep_minutes, sleep!!, sleep!!)
                                     },
                                     Icons.Filled.Bedtime,
                                     primary = sleep != null,

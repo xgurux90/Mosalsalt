@@ -1,5 +1,9 @@
 package app.mosalsalat.ui.player
 
+import androidx.compose.ui.graphics.toAndroidRectF
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import app.mosalsalat.ui.plural
 import androidx.compose.runtime.derivedStateOf
 import app.mosalsalat.ui.components.LoadEpisodes
 import kotlinx.coroutines.launch
@@ -189,6 +193,8 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     // Borrow the shared player while this screen is open.
     DisposableEffect(host) {
         host.fullscreen = object : FullscreenListener {
+            // "view" / "exit": the library\'s names are this screen\'s own state
+            @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
             override fun onEnterFullscreen(view: View, exit: () -> Unit) {
                 fullscreenView = view
                 exitFullscreen = exit
@@ -232,6 +238,10 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
             override fun onVideoDuration(youTubePlayer: YouTubePlayer, duration: Float) {
                 setDuration(duration.toInt())
             }
+
+            // "e": "error" is this screen\'s own state
+
+            @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
 
             override fun onError(youTubePlayer: YouTubePlayer, e: PlayerConstants.PlayerError) {
                 error = e
@@ -371,7 +381,11 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                     },
                     // Hand the view back when the screen closes, so the next one can show it.
                     onRelease = { (host.view.parent as? ViewGroup)?.removeView(host.view) },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().onGloballyPositioned { c ->
+                        (activity as? MainActivity)?.setPipSource(c.boundsInWindow().toAndroidRectF().let { r ->
+                            android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
+                        })
+                    },
                 )
                 if (timeUp) {
                     KidsTimeUp(onExtended = { timeUp = false; player?.play() })
@@ -397,7 +411,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                     // Next episode near the end.
                     if (showNextButton) {
                         FilledTonalButton(
-                            onClick = { currentVid = next.episode.v },
+                            onClick = { next?.let { currentVid = it.episode.v } },
                             modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
                         ) {
                             Text(stringResource(R.string.next_episode))
@@ -592,7 +606,7 @@ private fun PlayerTools(
             DropdownMenu(expanded = sleepMenu, onDismissRequest = { sleepMenu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.sleep_end_of_episode)) }, onClick = { onSleep(0); sleepMenu = false })
                 listOf(15, 30, 45, 60).forEach { m ->
-                    DropdownMenuItem(text = { Text(stringResource(R.string.sleep_minutes, m)) }, onClick = { onSleep(m); sleepMenu = false })
+                    DropdownMenuItem(text = { Text(plural(R.plurals.sleep_minutes, m, m)) }, onClick = { onSleep(m); sleepMenu = false })
                 }
                 if (active) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.sleep_off)) }, onClick = { onSleep(null); sleepMenu = false })

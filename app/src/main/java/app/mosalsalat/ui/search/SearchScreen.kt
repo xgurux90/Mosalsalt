@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.search
 
+import app.mosalsalat.ui.plural
 import app.mosalsalat.ui.currentLocale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.filled.Mic
@@ -227,7 +228,7 @@ fun SearchScreen(nav: Nav) {
                         }
                     }
                     item {
-                        SectionHeader(stringResource(R.string.results_count, result.series.size))
+                        SectionHeader(plural(R.plurals.series_count, result.series.size, result.series.size))
                     }
                     items(result.series, key = { it.series.id }) { hit ->
                         SeriesListItem(

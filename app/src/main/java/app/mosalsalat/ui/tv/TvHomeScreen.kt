@@ -216,7 +216,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (state.refreshing) FirstLoad(state.progress)
             else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                EmptyIllustration(if (state.error != null) EmptyArt.OFFLINE else EmptyArt.SPARKLE, 180.dp)
+                EmptyIllustration(if (state.error != null) EmptyArt.OFFLINE else EmptyArt.SPARKLE, size = 180.dp)
                 Text(state.error?.let { stringResource(R.string.catalog_error, it) } ?: stringResource(R.string.tv_link_hint),
                     style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(32.dp).tvFocusTrap())
             }
@@ -298,7 +298,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
                                                     }
                                                 },
                                                 onLongClick = { chrome.quickMenu = item.series },
-                                                focusModifier = memory.modifierFor("continue", item.series.id, i),
+                                                modifier = memory.modifierFor("continue", item.series.id, i),
                                             )
                                         }
                                     }
