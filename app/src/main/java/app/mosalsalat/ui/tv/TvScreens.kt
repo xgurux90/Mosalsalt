@@ -381,6 +381,18 @@ fun TvSettingsScreen(nav: TvNav) {
                         onClick = { container.catalog.refreshAsync() })
                 }
             }
+            if (!kids) {
+                Section(stringResource(R.string.sync_title))
+                val syncLast by container.syncServer.lastSync.collectAsStateWithLifecycle()
+                Text(stringResource(R.string.sync_tv_code, container.syncServer.code),
+                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = TvPadH))
+                Text(
+                    stringResource(R.string.sync_tv_help) + if (syncLast > 0)
+                        "\n" + stringResource(R.string.sync_tv_last, DateUtils.getRelativeTimeSpanString(syncLast).toString()) else "",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = TvPadH),
+                )
+            }
             Section(stringResource(R.string.tv_screensaver))
             Text(stringResource(R.string.tv_screensaver_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = TvPadH))

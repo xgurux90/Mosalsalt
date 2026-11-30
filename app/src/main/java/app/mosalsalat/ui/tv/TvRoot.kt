@@ -82,6 +82,7 @@ import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
 import app.mosalsalat.core.Series
 import app.mosalsalat.data.Profile
+import app.mosalsalat.data.isForKids
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -151,7 +152,7 @@ private fun tvTypography(base: Typography): Typography {
 
 /** The whole TV app: a side menu (top-level screens) and full-screen detail / player. */
 @Composable
-fun TvRoot() {
+fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit = {}) {
     val container = LocalContainer.current
     val profiles by container.profiles.profiles.collectAsStateWithLifecycle()
     val profile by container.profiles.current.collectAsStateWithLifecycle()
@@ -167,6 +168,7 @@ fun TvRoot() {
             s.webViewChecked = true
             if (WebViewInfo.isOld(context) && YouTubeLinks.hasApp(context)) s.tvUseYouTubeApp = true
         }
+        true
     }
     // Made again when quality or subtitles change in Settings (they are fixed when the player starts).
     val playerConfig by container.settings.playerConfig.collectAsStateWithLifecycle()
@@ -180,6 +182,17 @@ fun TvRoot() {
     }
     var splash by rememberSaveable { mutableStateOf(true) }
     val current = nav.current
+
+    // Opened from the home screen's "Continue watching" row: go straight to the episode.
+    LaunchedEffect(openPlay) {
+        val (sid, vid) = openPlay ?: return@LaunchedEffect
+        onDeepLinkHandled()
+        val series = container.catalog.state.value.index?.byId?.get(sid)
+        if (container.profiles.current.value.kids && series != null && !series.isForKids()) return@LaunchedEffect
+        nav.top(TvDest.Section(null))
+        nav.go(TvDest.Detail(sid))
+        nav.go(TvDest.Play(sid, vid))
+    }
 
     // The dedication opens by itself the first time.
     LaunchedEffect(Unit) {

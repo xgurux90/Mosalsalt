@@ -268,4 +268,20 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="pin_repeat">Enter the PIN again</string>
     <string name="pin_help">With a parent PIN, children can\'t leave a kids profile.</string>
     <string name="pin_is_set">Parent PIN is on: it is needed to leave a kids profile.</string>
+    <string name="sync_title">Phone and TV sync</string>
+    <string name="sync_help">Pair the phone with the TV once; after that My List, watch progress and ratings sync by themselves over the home Wi-Fi.</string>
+    <string name="sync_paired">Paired with %1$s</string>
+    <string name="sync_find_tv">Find the TV</string>
+    <string name="sync_now">Sync now</string>
+    <string name="sync_unpair">Unpair</string>
+    <string name="sync_no_tv">No TV found. Open the app on the TV and make sure both are on the same network.</string>
+    <string name="sync_failed">Couldn\'t sync right now. Open the app on the TV and try again.</string>
+    <string name="sync_done">✓ Synced</string>
+    <string name="sync_choose_tv">Choose the TV</string>
+    <string name="sync_enter_code">Pairing code for %1$s</string>
+    <string name="sync_code_where">The code is in the TV app\'s Settings, under \"Phone and TV sync\".</string>
+    <string name="sync_pair">Pair</string>
+    <string name="sync_tv_code">Pairing code: %1$s</string>
+    <string name="sync_tv_help">In the phone app: Settings → Phone and TV sync → Find the TV, then enter this code. After that the phone syncs by itself whenever the app is opened.</string>
+    <string name="sync_tv_last">Last sync: %1$s</string>
 </resources>

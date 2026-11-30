@@ -204,6 +204,10 @@ fun SettingsScreen(nav: Nav) {
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Section(stringResource(R.string.sync_title))
+            TvSyncSection()
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(stringResource(R.string.backup_title))
             Text(stringResource(R.string.backup_help), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)

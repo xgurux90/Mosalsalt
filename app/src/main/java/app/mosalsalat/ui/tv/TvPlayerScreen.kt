@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.data.WatchNext
 import android.text.format.DateFormat
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
@@ -214,6 +215,14 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
             saveProgress(tracker.currentSecond)
             host.listener = null
             host.player?.pause()
+            // Google TV home: "Continue watching" this series (or its next episode).
+            val vid = tracker.videoId ?: currentRef.episode.v
+            series.find(vid)?.let { ref ->
+                val sec = tracker.currentSecond.toInt()
+                val dur = tracker.videoDuration.toInt().takeIf { it > 0 } ?: ref.episode.d
+                val app = context.applicationContext
+                Thread { WatchNext.update(app, series, ref, sec, dur) }.start()
+            }
         }
     }
 

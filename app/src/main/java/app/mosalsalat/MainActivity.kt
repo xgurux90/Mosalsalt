@@ -1,6 +1,7 @@
 package app.mosalsalat
 
 import android.app.PictureInPictureParams
+import androidx.annotation.RequiresApi
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.content.res.Configuration
@@ -46,6 +47,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun pipParams(autoEnter: Boolean): PictureInPictureParams {
         val b = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(autoEnter).setSeamlessResizeEnabled(true)
@@ -55,7 +57,7 @@ class MainActivity : AppCompatActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         // Android 12+ enters automatically (setAutoEnterEnabled); older versions need this.
-        if (pipAllowed && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        if (pipAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             runCatching { enterPictureInPictureMode(pipParams(autoEnter = false)) }
         }
     }
@@ -97,7 +99,7 @@ class MainActivity : AppCompatActivity() {
             MosalsalatTheme(theme) {
                 CompositionLocalProvider(LocalContainer provides container, LocalPipMode provides inPip) {
                     if (television) {
-                        TvRoot()
+                        TvRoot(openPlay) { openPlay = null }
                     } else {
                         AppRoot(openSeriesId, openMyList, openPlay) {
                             openSeriesId = null
@@ -124,9 +126,31 @@ class MainActivity : AppCompatActivity() {
         openPlay = if (playSeries != null && playVideo != null) playSeries to playVideo else null
     }
 
+    private var lastSyncAttempt = 0L
+
+    override fun onStart() {
+        super.onStart()
+        val container = (application as MosalsalatApp).container
+        if (isTelevision(this)) {
+            container.syncServer.start()
+        } else if (container.syncClient.pairedTvName != null &&
+            System.currentTimeMillis() - lastSyncAttempt > 60_000
+        ) {
+            // Phone: pick up what was watched on the TV.
+            lastSyncAttempt = System.currentTimeMillis()
+            container.scope.launch { container.syncClient.sync() }
+        }
+    }
+
     override fun onStop() {
         super.onStop()
-        (application as MosalsalatApp).container.userData.flush()
+        val container = (application as MosalsalatApp).container
+        // (The TV keeps answering in the background while the app stays in memory.)
+        if (!isTelevision(this) && container.syncClient.pairedTvName != null) {
+            // Phone: hand what was just watched to the TV.
+            container.scope.launch { container.syncClient.sync() }
+        }
+        container.userData.flush()
         // Refresh the home-screen widget with the latest progress.
         lifecycleScope.launch { runCatching { ContinueWidget().updateAll(this@MainActivity) } }
     }

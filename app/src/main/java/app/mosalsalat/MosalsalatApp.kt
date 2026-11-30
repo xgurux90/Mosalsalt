@@ -1,5 +1,7 @@
 package app.mosalsalat
 
+import app.mosalsalat.data.SyncClient
+import app.mosalsalat.data.SyncServer
 import app.mosalsalat.ui.tv.isTelevision
 import coil.memory.MemoryCache
 import coil.disk.DiskCache
@@ -58,6 +60,10 @@ class AppContainer(app: Application) {
     val catalog = CatalogRepository(app, settings, http, scope)
     val userData = UserDataRepository(app, scope)
     val profiles = ProfileStore(app, userData)
+
+    /** Phone <-> TV sync over the home network (the TV answers, the phone asks). */
+    val syncServer by lazy { SyncServer(app, userData, scope) }
+    val syncClient by lazy { SyncClient(app, userData, http) }
 }
 
 val LocalContainer = staticCompositionLocalOf<AppContainer> { error("AppContainer not provided") }

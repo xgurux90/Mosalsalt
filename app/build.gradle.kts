@@ -18,7 +18,7 @@ android {
 
     defaultConfig {
         applicationId = "app.mosalsalat"
-        minSdk = 26
+        minSdk = 21
         targetSdk = 35
         versionCode = runNumber
         versionName = "1.0.$runNumber"
@@ -108,6 +108,7 @@ dependencies {
     implementation(libs.androidx.glance)
     implementation(libs.zxing.core)
     implementation(libs.androidx.webkit)
+    implementation(libs.androidx.tvprovider)
 
     testImplementation(libs.junit)
 }

@@ -270,4 +270,20 @@
     <string name="pin_repeat">أعد إدخال الرمز</string>
     <string name="pin_help">بالرمز السري لا يستطيع الأطفال الخروج من ملف الأطفال.</string>
     <string name="pin_is_set">الرمز السري مفعّل: يلزم للخروج من ملف الأطفال.</string>
+    <string name="sync_title">المزامنة بين الهاتف والتلفاز</string>
+    <string name="sync_help">اربط الهاتف بالتلفاز مرة واحدة، وبعدها تتزامن قائمتي وتقدّم المشاهدة والتقييمات تلقائياً عبر شبكة الواي فاي المنزلية.</string>
+    <string name="sync_paired">مرتبط بـ %1$s</string>
+    <string name="sync_find_tv">البحث عن التلفاز</string>
+    <string name="sync_now">زامن الآن</string>
+    <string name="sync_unpair">إلغاء الربط</string>
+    <string name="sync_no_tv">لم يُعثر على التلفاز. افتح التطبيق على التلفاز وتأكّد أن الجهازين على نفس الشبكة.</string>
+    <string name="sync_failed">تعذّرت المزامنة الآن — افتح التطبيق على التلفاز ثم حاول مجدداً.</string>
+    <string name="sync_done">✓ تمت المزامنة</string>
+    <string name="sync_choose_tv">اختر التلفاز</string>
+    <string name="sync_enter_code">رمز الربط لـ %1$s</string>
+    <string name="sync_code_where">ستجد الرمز في إعدادات التطبيق على التلفاز، قسم "المزامنة بين الهاتف والتلفاز".</string>
+    <string name="sync_pair">ربط</string>
+    <string name="sync_tv_code">رمز الربط: %1$s</string>
+    <string name="sync_tv_help">في تطبيق الهاتف: الإعدادات ← المزامنة ← البحث عن التلفاز، ثم أدخل هذا الرمز. بعدها تتم المزامنة تلقائياً عند فتح التطبيق على الهاتف.</string>
+    <string name="sync_tv_last">آخر مزامنة: %1$s</string>
 </resources>

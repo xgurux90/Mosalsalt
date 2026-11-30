@@ -1,5 +1,6 @@
 package app.mosalsalat.data
 
+import android.os.Build
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -163,7 +164,7 @@ function upload(){const f=document.getElementById('f').files[0]; if(!f) return; 
      * 192.168.49.x for screen mirroring) that the phone can't reach.
      */
     private fun localIpv4(): String? {
-        runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) runCatching {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             cm.getLinkProperties(cm.activeNetwork)?.linkAddresses
                 ?.map { it.address }

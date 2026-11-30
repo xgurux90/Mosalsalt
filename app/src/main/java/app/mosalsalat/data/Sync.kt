@@ -1,0 +1,310 @@
+package app.mosalsalat.data
+
+import android.content.Context
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.os.Build
+import android.util.Log
+import androidx.core.content.edit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.BufferedInputStream
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.random.Random
+
+/*
+ * Automatic phone <-> TV sync of My List, progress, ratings and reminders over the
+ * home Wi-Fi. Nothing leaves the home network.
+ *
+ * The TV app announces itself on the network (DNS-SD "_mosalsalat._tcp") and shows a
+ * 6-digit code in Settings. The phone finds it, asks for the code once, and from then
+ * on syncs by itself whenever the app is opened: it sends its data, the TV merges it
+ * with its own (main profile) and sends the result back, which the phone merges too.
+ */
+
+private const val SERVICE_TYPE = "_mosalsalat._tcp."
+private const val TAG = "Sync"
+private val syncJson = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+
+/**
+ * Combines two copies of the user data. Later times win (progress, last watched,
+ * My List vs. removals); sets are joined. For ratings and recent searches, [this] wins
+ * on conflicts.
+ */
+fun UserData.mergedWith(other: UserData): UserData {
+    fun <V> newer(a: Map<String, V>, b: Map<String, V>, time: (V) -> Long): Map<String, V> =
+        (a.keys + b.keys).associateWith { k ->
+            val x = a[k]
+            val y = b[k]
+            when {
+                x == null -> y!!
+                y == null -> x
+                time(y) > time(x) -> y
+                else -> x
+            }
+        }
+
+    val removed = newer(removedFromList, other.removedFromList) { it }
+    val added = newer(myList, other.myList) { it }
+    return copy(
+        myList = added.filter { (id, at) -> at > (removed[id] ?: 0L) },
+        removedFromList = removed.filter { (id, at) -> at >= (added[id] ?: 0L) },
+        lastWatched = newer(lastWatched, other.lastWatched) { it.at },
+        progress = newer(progress, other.progress) { it.at },
+        watched = watched + other.watched,
+        seenCounts = (seenCounts.keys + other.seenCounts.keys).associateWith {
+            maxOf(seenCounts[it] ?: 0, other.seenCounts[it] ?: 0)
+        },
+        notifiedCounts = (notifiedCounts.keys + other.notifiedCounts.keys).associateWith {
+            maxOf(notifiedCounts[it] ?: 0, other.notifiedCounts[it] ?: 0)
+        },
+        ratings = other.ratings + ratings,
+        reminders = reminders + other.reminders,
+        recentSearches = (recentSearches + other.recentSearches).distinct().take(10),
+    )
+}
+
+/** TV side: answers sync requests from paired phones while the app runs. */
+class SyncServer(context: Context, private val userData: UserDataRepository, private val scope: CoroutineScope) {
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences("sync_server", Context.MODE_PRIVATE)
+
+    /** The code a phone enters once to pair. */
+    val code: String = prefs.getString("code", null) ?: (100000 + Random.nextInt(900000)).toString().also {
+        prefs.edit { putString("code", it) }
+    }
+
+    /** Identifies this TV on the network (stays the same between runs). */
+    private val tvId: String = prefs.getString("id", null) ?: Random.nextLong().toULong().toString(36).also {
+        prefs.edit { putString("id", it) }
+    }
+
+    private val _lastSync = MutableStateFlow(prefs.getLong("last", 0L))
+    val lastSync: StateFlow<Long> = _lastSync.asStateFlow()
+
+    private var socket: ServerSocket? = null
+    private var job: Job? = null
+    private var registration: NsdManager.RegistrationListener? = null
+    private var wrongCodes = 0
+    private var lockedUntil = 0L
+
+    fun start() {
+        if (job != null) return
+        val server = runCatching { ServerSocket(0) }.getOrNull() ?: return
+        socket = server
+        job = scope.launch(Dispatchers.IO) {
+            while (isActive && !server.isClosed) {
+                val client = runCatching { server.accept() }.getOrNull() ?: break
+                launch { runCatching { handle(client) }.onFailure { Log.w(TAG, "sync request failed", it) } }
+            }
+        }
+        register(server.localPort)
+    }
+
+    fun stop() {
+        registration?.let { l -> runCatching { (app.getSystemService(Context.NSD_SERVICE) as NsdManager).unregisterService(l) } }
+        registration = null
+        job?.cancel()
+        job = null
+        runCatching { socket?.close() }
+        socket = null
+    }
+
+    private fun register(port: Int) {
+        val nsd = app.getSystemService(Context.NSD_SERVICE) as? NsdManager ?: return
+        val info = NsdServiceInfo().apply {
+            serviceName = "Mosalsalat-$tvId-${Build.MODEL.take(20)}"
+            serviceType = SERVICE_TYPE
+            setPort(port)
+        }
+        val listener = object : NsdManager.RegistrationListener {
+            override fun onServiceRegistered(serviceInfo: NsdServiceInfo) = Unit
+            override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                Log.w(TAG, "could not announce the TV on the network ($errorCode)")
+            }
+            override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) = Unit
+            override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = Unit
+        }
+        runCatching { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
+            .onSuccess { registration = listener }
+    }
+
+    private fun handle(client: Socket) = client.use { s ->
+        s.soTimeout = 15_000
+        val req = readRequest(BufferedInputStream(s.getInputStream())) ?: return
+        val out = s.getOutputStream()
+        fun reply(code: Int, text: String) {
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            out.write(("HTTP/1.1 $code X\r\nContent-Type: application/json; charset=utf-8\r\n" +
+                "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray())
+            out.write(bytes)
+            out.flush()
+        }
+        val now = System.currentTimeMillis()
+        if (now < lockedUntil) return reply(429, "\"too many wrong codes, wait a minute\"")
+        if (req.headers["x-sync-code"] != code) {
+            if (++wrongCodes >= 5) { wrongCodes = 0; lockedUntil = now + 60_000 }
+            return reply(403, "\"wrong code\"")
+        }
+        wrongCodes = 0
+        when {
+            req.method == "GET" && req.path == "/hello" -> reply(200, "\"ok\"")
+            req.method == "POST" && req.path == "/sync" -> {
+                val phone = runCatching { syncJson.decodeFromString(UserData.serializer(), req.body) }.getOrNull()
+                    ?: return reply(400, "\"not user data\"")
+                val merged = userData.mergeIntoMain(phone)
+                prefs.edit { putLong("last", now) }
+                _lastSync.value = now
+                reply(200, syncJson.encodeToString(UserData.serializer(), merged))
+            }
+            else -> reply(404, "\"not found\"")
+        }
+    }
+}
+
+private class HttpRequest(val method: String, val path: String, val headers: Map<String, String>, val body: String)
+
+/** Reads one small HTTP request (bytes, so Content-Length matches Arabic text too). */
+private fun readRequest(input: BufferedInputStream): HttpRequest? {
+    fun line(): String? {
+        val sb = StringBuilder()
+        while (true) {
+            val b = input.read()
+            if (b < 0) return if (sb.isEmpty()) null else sb.toString()
+            if (b == '\n'.code) return sb.toString().trimEnd('\r')
+            if (sb.length > 8_000) return sb.toString()
+            sb.append(b.toChar())
+        }
+    }
+    val parts = (line() ?: return null).split(" ")
+    if (parts.size < 2) return null
+    val headers = mutableMapOf<String, String>()
+    while (true) {
+        val l = line() ?: break
+        if (l.isEmpty()) break
+        headers[l.substringBefore(':').trim().lowercase()] = l.substringAfter(':', "").trim()
+    }
+    val length = headers["content-length"]?.toIntOrNull() ?: 0
+    val body = if (length in 1..10_000_000) {
+        val buf = ByteArray(length)
+        var read = 0
+        while (read < length) {
+            val n = input.read(buf, read, length - read)
+            if (n < 0) break
+            read += n
+        }
+        String(buf, 0, read, Charsets.UTF_8)
+    } else ""
+    return HttpRequest(parts[0], parts[1].substringBefore('?'), headers, body)
+}
+
+/** A TV found on the network. */
+data class FoundTv(val id: String, val name: String, val host: String, val port: Int)
+
+/** Phone side: finds the TV, pairs once, and syncs. */
+class SyncClient(context: Context, private val userData: UserDataRepository, private val http: OkHttpClient) {
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences("sync_client", Context.MODE_PRIVATE)
+    private val client = http.newBuilder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
+
+    val pairedTvName: String? get() = prefs.getString("tv_name", null)
+    private val pairedTvId: String? get() = prefs.getString("tv_id", null)
+    private val pairedCode: String? get() = prefs.getString("code", null)
+
+    private val _lastSync = MutableStateFlow(prefs.getLong("last", 0L))
+    val lastSync: StateFlow<Long> = _lastSync.asStateFlow()
+
+    /** Looks for TVs running the app on this network for up to [timeoutMs]. */
+    suspend fun discover(timeoutMs: Long = 6_000): List<FoundTv> = withContext(Dispatchers.IO) {
+        val nsd = app.getSystemService(Context.NSD_SERVICE) as? NsdManager ?: return@withContext emptyList()
+        val services = mutableListOf<NsdServiceInfo>()
+        val listener = object : NsdManager.DiscoveryListener {
+            override fun onDiscoveryStarted(serviceType: String) = Unit
+            override fun onDiscoveryStopped(serviceType: String) = Unit
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
+            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
+            override fun onServiceLost(serviceInfo: NsdServiceInfo) = Unit
+            override fun onServiceFound(serviceInfo: NsdServiceInfo) {
+                if (serviceInfo.serviceName.startsWith("Mosalsalat-")) synchronized(services) { services += serviceInfo }
+            }
+        }
+        runCatching { nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }.onFailure { return@withContext emptyList() }
+        kotlinx.coroutines.delay(timeoutMs)
+        runCatching { nsd.stopServiceDiscovery(listener) }
+        val found = synchronized(services) { services.distinctBy { it.serviceName } }
+        // Resolve one at a time (older Android allows only one resolve at once).
+        found.mapNotNull { resolve(nsd, it) }
+    }
+
+    @Suppress("DEPRECATION")
+    private suspend fun resolve(nsd: NsdManager, info: NsdServiceInfo): FoundTv? = withTimeoutOrNull(4_000) {
+        suspendCancellableCoroutine { cont ->
+            runCatching {
+                nsd.resolveService(info, object : NsdManager.ResolveListener {
+                    override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                        if (cont.isActive) cont.resume(null)
+                    }
+
+                    override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
+                        val host = serviceInfo.host?.hostAddress
+                        val parts = serviceInfo.serviceName.removePrefix("Mosalsalat-").split('-', limit = 2)
+                        if (cont.isActive) {
+                            cont.resume(host?.let { FoundTv(parts[0], parts.getOrElse(1) { "TV" }, it, serviceInfo.port) })
+                        }
+                    }
+                })
+            }.onFailure { if (cont.isActive) cont.resume(null) }
+        }
+    }
+
+    /** Checks [code] with [tv] and remembers the pairing if it is right. */
+    suspend fun pair(tv: FoundTv, code: String): Boolean = withContext(Dispatchers.IO) {
+        val ok = runCatching {
+            client.newCall(Request.Builder().url("http://${tv.host}:${tv.port}/hello").header("X-Sync-Code", code).build())
+                .execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+        if (ok) prefs.edit { putString("tv_id", tv.id); putString("tv_name", tv.name); putString("code", code) }
+        ok
+    }
+
+    fun unpair() = prefs.edit { clear() }
+
+    /** Syncs with the paired TV if it can be found; returns whether it worked. */
+    suspend fun sync(): Boolean = withContext(Dispatchers.IO) {
+        val id = pairedTvId ?: return@withContext false
+        val code = pairedCode ?: return@withContext false
+        val tv = discover(3_000).firstOrNull { it.id == id } ?: return@withContext false
+        runCatching {
+            val body = syncJson.encodeToString(UserData.serializer(), userData.data.value)
+                .toRequestBody("application/json; charset=utf-8".toMediaType())
+            client.newCall(
+                Request.Builder().url("http://${tv.host}:${tv.port}/sync").header("X-Sync-Code", code).post(body).build(),
+            ).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching false
+                val merged = syncJson.decodeFromString(UserData.serializer(), resp.body?.string().orEmpty())
+                userData.update { it.mergedWith(merged) }
+                val now = System.currentTimeMillis()
+                prefs.edit { putLong("last", now) }
+                _lastSync.value = now
+                true
+            }
+        }.onFailure { Log.w(TAG, "sync failed", it) }.getOrDefault(false)
+    }
+}
