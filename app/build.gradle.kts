@@ -76,6 +76,10 @@ kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(project.layout.projectDirectory.file("compose-stability.conf"))
+}
+
 dependencies {
     implementation(project(":core"))
 
@@ -103,6 +107,7 @@ dependencies {
     implementation(libs.androidx.palette)
     implementation(libs.androidx.glance)
     implementation(libs.zxing.core)
+    implementation(libs.androidx.webkit)
 
     testImplementation(libs.junit)
 }

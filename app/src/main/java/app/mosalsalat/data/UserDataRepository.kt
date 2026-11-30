@@ -62,7 +62,7 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
     init {
         scope.launch(Dispatchers.IO) {
             for (signal in saveSignal) {
-                delay(800)
+                delay(2_000)   // coalesce quick successive changes into one write
                 writeCurrent()
             }
         }

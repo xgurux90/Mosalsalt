@@ -236,4 +236,9 @@
     <string name="dedication_stats">%1$d مسلسل • %2$d حلقة • %3$d ساعة شاهدناها معاً</string>
     <string name="dedication_sign">بكل حبي</string>
     <string name="dedication_continue">متابعة</string>
+    <string name="tv_link_got_token">✓ وصل رمز GitHub — جارٍ تحديث الكتالوج</string>
+    <string name="tv_link_got_backup">✓ وصلت نسخة تقدّم المشاهدة من الهاتف</string>
+    <string name="tv_link_same_wifi">إن لم تفتح الصفحة على الهاتف: تأكد أن الهاتف والتلفاز على نفس شبكة الواي فاي (وليس شبكة الضيوف).</string>
+    <string name="first_load_title">جارٍ تحميل المسلسلات لأول مرة…</string>
+    <string name="first_load_body">يتم ذلك مرة واحدة فقط، وبعدها يفتح التطبيق فوراً ويحدّث نفسه بهدوء.</string>
 </resources>

@@ -234,4 +234,9 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="dedication_stats">%1$d series • %2$d episodes • %3$d hours watched together</string>
     <string name="dedication_sign">With all my love</string>
     <string name="dedication_continue">Continue</string>
+    <string name="tv_link_got_token">✓ GitHub token received — updating the catalog</string>
+    <string name="tv_link_got_backup">✓ Watch progress received from the phone</string>
+    <string name="tv_link_same_wifi">If the page does not open on the phone, make sure the phone and the TV are on the same Wi-Fi (not a guest network).</string>
+    <string name="first_load_title">Loading the series for the first time…</string>
+    <string name="first_load_body">This happens only once. After that the app opens instantly and updates itself quietly.</string>
 </resources>

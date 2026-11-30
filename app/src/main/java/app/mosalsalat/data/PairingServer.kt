@@ -1,5 +1,10 @@
 package app.mosalsalat.data
 
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import android.net.ConnectivityManager
+import android.content.Context
 import android.util.Log
 import app.mosalsalat.AppContainer
 import kotlinx.coroutines.CoroutineScope
@@ -21,8 +26,16 @@ import kotlin.random.Random
  * progress to the TV, or download the TV's progress. Every request needs the 6-digit
  * code shown on the TV (it is part of the QR code).
  */
-class PairingServer(private val container: AppContainer, private val scope: CoroutineScope) {
+class PairingServer(
+    private val context: Context,
+    private val container: AppContainer,
+    private val scope: CoroutineScope,
+) {
     val pin: String = (100000 + Random.nextInt(900000)).toString()
+
+    /** What the phone just sent ("token" / "backup"), so the TV can say so on screen. */
+    private val _received = MutableStateFlow<String?>(null)
+    val received: StateFlow<String?> = _received.asStateFlow()
     private var server: ServerSocket? = null
     private var job: Job? = null
 
@@ -96,13 +109,20 @@ class PairingServer(private val container: AppContainer, private val scope: Coro
             method == "GET" && path == "/backup" -> reply(200, "application/json", container.userData.exportJson(),
                 "Content-Disposition: attachment; filename=\"mosalsalat-tv-backup.json\"\r\n")
             method == "POST" && path == "/token" -> {
-                container.settings.githubToken = body.trim()
-                container.settings.catalogEtag = null
-                container.catalog.refreshAsync()
-                reply(200, "text/plain", "OK")
+                val token = body.trim()
+                if (token.length < 20 || token.any { it.isWhitespace() }) {
+                    reply(400, "text/plain", "This doesn't look like a GitHub token. Copy it again from the phone's Settings.")
+                } else {
+                    container.settings.githubToken = token
+                    container.settings.catalogEtag = null
+                    container.catalog.refreshAsync()
+                    _received.value = "token"
+                    reply(200, "text/plain", "OK")
+                }
             }
             method == "POST" && path == "/backup" -> {
                 val ok = container.userData.importJson(body)
+                if (ok) _received.value = "backup"
                 reply(if (ok) 200 else 400, "text/plain", if (ok) "OK" else "Not a Mosalsalat backup file")
             }
             else -> reply(404, "text/plain", "Not found")
@@ -153,14 +173,30 @@ function upload(){const f=document.getElementById('f').files[0]; if(!f) return; 
 </script></body></html>"""
     }
 
-    private fun localIpv4(): String? = runCatching {
-        NetworkInterface.getNetworkInterfaces().toList()
-            .filter { it.isUp && !it.isLoopback }
-            .flatMap { it.inetAddresses.toList() }
-            .filterIsInstance<Inet4Address>()
-            .firstOrNull { it.isSiteLocalAddress }
-            ?.hostAddress
-    }.getOrNull()
+    /**
+     * The TV's address on the home network. Prefer the active Wi-Fi / Ethernet
+     * connection: TVs also have hidden interfaces (e.g. Wi-Fi Direct "p2p0" with
+     * 192.168.49.x for screen mirroring) that the phone can't reach.
+     */
+    private fun localIpv4(): String? {
+        runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            cm.getLinkProperties(cm.activeNetwork)?.linkAddresses
+                ?.map { it.address }
+                ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress && it.isSiteLocalAddress }
+                ?.hostAddress
+        }.getOrNull()?.let { return it }
+        return runCatching {
+            val skip = listOf("p2p", "dummy", "tun", "rmnet", "docker", "veth", "ap")
+            NetworkInterface.getNetworkInterfaces().toList()
+                .filter { it.isUp && !it.isLoopback && !it.isVirtual && skip.none { s -> it.name.startsWith(s) } }
+                .sortedBy { if (it.name.startsWith("wlan") || it.name.startsWith("eth")) 0 else 1 }
+                .flatMap { it.inetAddresses.toList() }
+                .filterIsInstance<Inet4Address>()
+                .firstOrNull { it.isSiteLocalAddress }
+                ?.hostAddress
+        }.getOrNull()
+    }
 
     private companion object {
         const val TAG = "PairingServer"

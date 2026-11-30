@@ -61,9 +61,8 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon --stacktrace :core:test :app:assembleRelease 2>&1 | tee build.log
 
-      - name: Android Lint (report only)
-        continue-on-error: true
-        run: ./gradlew --no-daemon :app:lintRelease > lint.log 2>&1
+      # Android Lint is off for now: the lint bundled with this AGP version crashes on the
+      # checks shipped inside newer Compose / lifecycle libraries (re-enable after an AGP upgrade).
 
       - name: Name the APK
         id: apk

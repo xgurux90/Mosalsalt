@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.components.FirstLoad
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.SideEffect
@@ -110,7 +112,9 @@ private data class TvRow(val key: String, val title: String, val items: List<Ser
 fun backdropsOf(s: Series): List<String> {
     val v = s.allEpisodes.firstOrNull()?.episode?.v
     val frames = if (v == null) emptyList() else listOf("maxresdefault", "sddefault", "hqdefault").map { YouTubeLinks.thumbnail(v, it) }
-    return listOfNotNull(s.backdrop) + frames + listOfNotNull(s.poster ?: s.thumb)
+    // TMDB backdrops come as 780 px wide; full-screen on a TV the 1280 px size looks sharper.
+    val tmdb = listOfNotNull(s.backdrop?.replace("/w780/", "/w1280/"), s.backdrop).distinct()
+    return tmdb + frames + listOfNotNull(s.poster ?: s.thumb)
 }
 
 /** Shows the first image of [urls] that loads (see [FallbackImage]). */
@@ -133,14 +137,23 @@ fun TvBackdrop(series: Series?, strong: Boolean) {
     Box(Modifier.fillMaxSize().background(bg)) {
         Crossfade(series, animationSpec = tween(600), label = "backdrop") { s ->
             if (s != null) {
-                TvArt(
-                    remember(s.id) { backdropsOf(s) },
-                    Modifier.fillMaxSize().graphicsLayer {
-                        scaleX = scale.value
-                        scaleY = scale.value
-                        alpha = dim.value
-                    },
-                )
+                if (s.backdrop != null) {
+                    TvArt(
+                        remember(s.id) { backdropsOf(s) },
+                        Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = scale.value
+                            scaleY = scale.value
+                            alpha = dim.value
+                        },
+                    )
+                } else {
+                    // Only a YouTube frame: soften it so the low resolution doesn't show
+                    // (no slow zoom here, so the blur is drawn once, not every frame).
+                    TvArt(
+                        remember(s.id) { backdropsOf(s) },
+                        Modifier.fillMaxSize().graphicsLayer { alpha = dim.value * 0.85f }.blur(14.dp),
+                    )
+                }
             }
         }
         // Readability and a wash of the series' colour, drawn in one pass.
@@ -200,7 +213,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
     val index = state.index
     if (index == null || index.catalog.series.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (state.refreshing) CircularProgressIndicator()
+            if (state.refreshing) FirstLoad(state.progress)
             else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 EmptyIllustration(if (state.error != null) EmptyArt.OFFLINE else EmptyArt.SPARKLE, 180.dp)
                 Text(state.error?.let { stringResource(R.string.catalog_error, it) } ?: stringResource(R.string.tv_link_hint),

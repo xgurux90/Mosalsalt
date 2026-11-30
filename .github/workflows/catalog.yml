@@ -52,7 +52,11 @@ jobs:
         run: |
           mkdir -p out
           if git fetch --depth=1 origin catalog 2>/dev/null; then
-            git show FETCH_HEAD:state.json > out/state.json 2>/dev/null || rm -f out/state.json
+            # state.json.gz since the plain file outgrew GitHub's 100 MB limit; older runs saved state.json
+            git show FETCH_HEAD:state.json.gz > out/state.json.gz 2>/dev/null || rm -f out/state.json.gz
+            if [ ! -s out/state.json.gz ]; then
+              git show FETCH_HEAD:state.json > out/state.json 2>/dev/null || rm -f out/state.json
+            fi
           fi
 
       - name: Build the catalog
@@ -60,8 +64,11 @@ jobs:
         working-directory: pipeline
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          CATALOG_MINUTES: "30"   # free Actions minutes are limited for private repositories
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-        run: python -m mosalsalat.build --channels channels.yaml --state ../out/state.json --out ../out
+        run: |
+          python -m mosalsalat.build --channels channels.yaml --state ../out/state.json.gz --out ../out
+          rm -f ../out/state.json
 
       - name: Publish to the catalog branch
         if: steps.keys.outputs.ok == 'true'

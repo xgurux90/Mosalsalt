@@ -13,6 +13,7 @@ import datetime as dt
 import logging
 
 from .parsing import looks_like_clip
+from .sources import match_key
 from .youtube import RateLimited
 
 log = logging.getLogger(__name__)
@@ -54,8 +55,14 @@ class Discovery:
     def enabled(self) -> bool:
         return bool(self.cfg.get("enabled", True)) and bool(_queries(self.cfg))
 
-    def search(self, today: dt.date) -> int:
-        """Run up to ``searches_per_run`` searches; returns how many playlists were queued."""
+    def search(self, today: dt.date, titles: list[tuple[str, str]] | None = None,
+               max_searches: int | None = None) -> int:
+        """Run up to ``searches_per_run`` searches; returns how many playlists were queued.
+
+        ``titles`` are known series we don't have yet ((title, country), most wanted
+        first): a share of the searches looks for them by name, which finds far more
+        per search than the general queries.
+        """
         queries = _queries(self.cfg)
         if not queries:
             return 0
@@ -69,12 +76,45 @@ class Discovery:
             set(self.st["queue"]) | self.blocked_playlists
         found: dict[str, dict] = {}
         searches = int(self.cfg.get("searches_per_run", 20))
+        if max_searches is not None:
+            searches = min(searches, max_searches)
         if len(self.st["pending"]) + len(self.st["queue"]) >= SEARCH_WHEN_PENDING_BELOW:
             searches = 0   # check what we already found before looking for more
             log.info("discovery: %d playlists waiting, not searching this run",
                      len(self.st["pending"]) + len(self.st["queue"]))
-        i = self.st["next"]
         done = 0
+        # Known titles first (each searched once), then the general queries.
+        searched = self.st.setdefault("titlesSearched", [])
+        searched_set = set(searched)
+        title_budget = min(searches, int(self.cfg.get("title_searches_per_run", 20)))
+        for title, country in titles or []:
+            if done >= title_budget:
+                break
+            key = match_key(title)
+            if not key or key in searched_set:
+                continue
+            try:
+                data = self.yt.search_playlists(f"مسلسل {title}")
+            except RateLimited:
+                log.info("discovery: daily search limit reached")
+                searches = done
+                break
+            done += 1
+            searched.append(key)
+            searched_set.add(key)
+            for item in data.get("items", []):
+                pid = item.get("id", {}).get("playlistId")
+                sn = item.get("snippet", {})
+                if not pid or pid in known or pid in found:
+                    continue
+                if sn.get("channelId") in self.blocked_channels or looks_like_clip(sn.get("title", "")):
+                    continue
+                if key not in match_key(sn.get("title", "")):
+                    continue   # unrelated result
+                found[pid] = {"countries": [country] if country else [], "kind": "series"}
+        self.st["titlesSearched"] = searched[-30000:]
+
+        i = self.st["next"]
         tries = 0
         while done < searches and tries < len(queries) * 2:
             q = queries[i % len(queries)]
@@ -116,6 +156,17 @@ class Discovery:
             queued += 1
         log.info("discovery: %d searches, %d new playlists queued", done, queued)
         return queued
+
+    def enqueue(self, playlists: dict[str, list[str]]) -> int:
+        """Queue playlists found elsewhere (e.g. linked on Wikidata) for checking."""
+        known = set(self.f.state["playlists"]) | set(self.st["rejected"]) | set(self.st["pending"]) | \
+            set(self.st["queue"]) | self.blocked_playlists
+        n = 0
+        for pid, countries in playlists.items():
+            if pid not in known:
+                self.st["queue"][pid] = {"countries": countries, "kind": "series"}
+                n += 1
+        return n
 
     def pending_video_ids(self) -> list[str]:
         """Videos of waiting playlists whose length is still unknown (to look up first)."""

@@ -1,5 +1,7 @@
 package app.mosalsalat.data
 
+import java.io.InputStream
+import java.io.FilterInputStream
 import android.content.Context
 import android.util.Log
 import app.mosalsalat.core.Catalog
@@ -16,7 +18,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.BufferedInputStream
 import java.io.File
+import java.util.zip.GZIPInputStream
 import java.io.IOException
 
 data class CatalogState(
@@ -24,6 +28,8 @@ data class CatalogState(
     val refreshing: Boolean = false,
     val error: String? = null,
     val lastUpdated: Long = 0,
+    /** Download progress 0..1 while fetching (null when unknown / not downloading). */
+    val progress: Float? = null,
 )
 
 enum class RefreshOutcome { UPDATED, UNCHANGED, FAILED }
@@ -65,12 +71,17 @@ class CatalogRepository(
         mutex.withLock {
             _state.update { it.copy(refreshing = true, error = null) }
             try {
-                val builder = Request.Builder().url(settings.catalogUrl)
-                settings.githubToken.takeIf { it.isNotBlank() }?.let { builder.header("Authorization", "token $it") }
-                if (file.exists() && _state.value.index != null) {
-                    settings.catalogEtag?.let { builder.header("If-None-Match", it) }
+                // The compressed copy is ~5x smaller; fall back to the plain file if it isn't there.
+                val url = settings.catalogUrl
+                val urls = if (url.endsWith(".json")) listOf("$url.gz", url) else listOf(url)
+                var call = request(urls[0])
+                var resp = http.newCall(call).execute()
+                if (resp.code == 404 && urls.size > 1) {
+                    resp.close()
+                    call = request(urls[1])
+                    resp = http.newCall(call).execute()
                 }
-                http.newCall(builder.build()).execute().use { resp ->
+                resp.use {
                     val now = System.currentTimeMillis()
                     when {
                         resp.code == 304 -> {
@@ -82,7 +93,16 @@ class CatalogRepository(
                             val body = resp.body ?: throw IOException("empty response")
                             // Download to a temporary file, check it parses, then replace the old copy.
                             val tmp = File(file.path + ".tmp")
-                            tmp.outputStream().use { out -> body.byteStream().use { it.copyTo(out) } }
+                            val total = body.contentLength()
+                            tmp.outputStream().use { out ->
+                                val input = BufferedInputStream(ProgressStream(body.byteStream(), total) { p ->
+                                    _state.update { it.copy(progress = p) }
+                                })
+                                input.mark(2)
+                                val gzip = input.read() == 0x1f && input.read() == 0x8b
+                                input.reset()
+                                (if (gzip) GZIPInputStream(input) else input).use { it.copyTo(out) }
+                            }
                             val catalog = tmp.inputStream().buffered().use { Catalog.parse(it) }
                             if (!tmp.renameTo(file)) {
                                 tmp.copyTo(file, overwrite = true)
@@ -90,7 +110,7 @@ class CatalogRepository(
                             }
                             settings.catalogEtag = resp.header("ETag")
                             settings.catalogFetchedAt = now
-                            _state.update { CatalogState(CatalogIndex(catalog), false, null, now) }
+                            _state.update { CatalogState(CatalogIndex(catalog), false, null, now, null) }
                             RefreshOutcome.UPDATED
                         }
                         resp.code == 404 -> throw IOException(
@@ -100,13 +120,22 @@ class CatalogRepository(
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "refresh failed", e)
-                _state.update { it.copy(refreshing = false, error = e.message ?: e.javaClass.simpleName) }
+                _state.update { it.copy(refreshing = false, progress = null, error = e.message ?: e.javaClass.simpleName) }
                 RefreshOutcome.FAILED
             }
         }
     }
 
-    fun refreshAsync() {
+    private fun request(url: String): Request {
+        val builder = Request.Builder().url(url)
+        settings.githubToken.takeIf { it.isNotBlank() }?.let { builder.header("Authorization", "token $it") }
+        if (file.exists() && _state.value.index != null) {
+            settings.catalogEtag?.let { builder.header("If-None-Match", it) }
+        }
+        return builder.build()
+    }
+
+        fun refreshAsync() {
         scope.launch { refresh() }
     }
 
@@ -114,4 +143,27 @@ class CatalogRepository(
         const val TAG = "CatalogRepository"
         const val STALE_AFTER_MS = 3L * 60 * 60 * 1000
     }
+}
+
+/** Counts bytes as they are read and reports the share done (about every 1%). */
+private class ProgressStream(
+    input: InputStream,
+    private val total: Long,
+    private val onProgress: (Float) -> Unit,
+) : FilterInputStream(input) {
+    private var read = 0L
+    private var lastReported = -1
+
+    private fun count(n: Int) {
+        if (n <= 0 || total <= 0) return
+        read += n
+        val pct = (read * 100 / total).toInt().coerceIn(0, 100)
+        if (pct != lastReported) {
+            lastReported = pct
+            onProgress(pct / 100f)
+        }
+    }
+
+    override fun read(): Int = super.read().also { if (it >= 0) count(1) }
+    override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { count(it) }
 }

@@ -1,5 +1,16 @@
 package app.mosalsalat.ui.components
 
+import app.mosalsalat.R
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.stringResource
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -192,5 +203,33 @@ fun EmptyIllustration(art: EmptyArt, size: Dp = 150.dp, modifier: Modifier = Mod
                 }
             }
         }
+    }
+}
+
+/**
+ * First launch: the catalog is downloading. Shows the app's TV, a progress bar with
+ * the percentage, and that this happens only once.
+ */
+@Composable
+fun FirstLoad(progress: Float?, modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxSize().arabesque(MaterialTheme.colorScheme.primary, 0.05f, 48.dp).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        EmptyIllustration(EmptyArt.SPARKLE, 170.dp)
+        Text(stringResource(R.string.first_load_title), style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(18.dp))
+        if (progress != null) {
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().height(6.dp))
+            Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+        } else {
+            LinearProgressIndicator(modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().height(6.dp))
+        }
+        Text(stringResource(R.string.first_load_body), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 12.dp))
     }
 }

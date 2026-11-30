@@ -209,7 +209,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
 
                 override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
                     setSecond(second.toInt())
-                    if (abs(second - lastSaved) >= 5f) {
+                    if (abs(second - lastSaved) >= 15f) {   // and on pause / exit
                         lastSaved = second
                         saveProgress(second)
                     }

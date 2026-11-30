@@ -92,6 +92,8 @@ import kotlin.math.abs
 
 private const val SEEK_STEP = 10
 private const val AUTOPLAY_SECONDS = 10
+/** Progress is saved this often while playing (and on pause / exit). */
+private const val SAVE_EVERY_SECONDS = 15f
 private const val STILL_WATCHING_AFTER = 3
 private val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
 /** Sleep options in minutes; 0 = after this episode. */
@@ -124,7 +126,8 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     val context = LocalContext.current
     val container = LocalContainer.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val user by container.userData.data.collectAsStateWithLifecycle()
+    // Watch data is read when needed, not observed here: saving progress must not
+    // redraw the whole player (only the episode strip, while it is shown, follows it).
 
     var currentVid by remember { mutableStateOf(initialVideoId) }
     val ref = series.find(currentVid) ?: series.allEpisodes.first()
@@ -194,7 +197,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
 
             override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
                 setSecond(second.toInt())
-                if (abs(second - lastSaved) >= 5f) {
+                if (abs(second - lastSaved) >= SAVE_EVERY_SECONDS) {
                     lastSaved = second
                     saveProgress(second)
                 }
@@ -221,7 +224,8 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         second = 0
         duration = ref.episode.d
         if (ref.episode.embeddable) {
-            p.loadOrCueVideo(lifecycleOwner.lifecycle, ref.episode.v, user.startSecondsFor(ref.episode.v).toFloat())
+            p.loadOrCueVideo(lifecycleOwner.lifecycle, ref.episode.v,
+                container.userData.data.value.startSecondsFor(ref.episode.v).toFloat())
         } else {
             p.pause()
             overlay = true
@@ -275,7 +279,8 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
 
     fun openInYouTube() {
         player?.pause()
-        val start = maxOf(user.startSecondsFor(ref.episode.v), if (tracker.videoId == ref.episode.v) second else 0)
+        val start = maxOf(container.userData.data.value.startSecondsFor(ref.episode.v),
+            if (tracker.videoId == ref.episode.v) second else 0)
         YouTubeLinks.open(context, ref.episode.v, ref.season.playlistId, ref.indexInSeason, start)
     }
     fun togglePlay() {
@@ -451,6 +456,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                         }
                     }
                     // Episodes of this season.
+                    val user by container.userData.data.collectAsStateWithLifecycle()
                     val rowState = rememberLazyListState(initialFirstVisibleItemIndex = ref.indexInSeason.coerceAtLeast(0))
                     TvPivot(leading = TvPadH) {
                         LazyRow(

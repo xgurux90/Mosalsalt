@@ -1,5 +1,8 @@
 package app.mosalsalat.ui.tv
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.filled.Favorite
 import app.mosalsalat.ui.components.EmptyIllustration
 import app.mosalsalat.ui.components.EmptyArt
@@ -95,17 +98,28 @@ fun TvSearchScreen(nav: TvNav) {
     val firstKey = remember { FocusRequester() }
     LaunchedEffect(Unit) { memory.restoreFocus(firstKey) }
 
-    val result = remember(index, debounced, kids) {
-        if (index == null || debounced.isBlank()) null else index.search.search(debounced)
+    // Search off the main thread: typing on the remote keyboard stays smooth.
+    var found by remember(index, kids) { mutableStateOf(TvFound(null, null, emptyList(), emptyList(), emptyList(), null)) }
+    LaunchedEffect(index, debounced, kids) {
+        val idx = index ?: return@LaunchedEffect
+        val q = debounced
+        found = withContext(Dispatchers.Default) {
+            if (q.isBlank()) return@withContext TvFound(q, null, emptyList(), emptyList(), emptyList(), null)
+            val r = idx.search.search(q)
+            val list = r.series.map { it.series }.filter { !kids || it.isForKids() }
+            TvFound(
+                q, r, list,
+                if (kids) emptyList() else r.people.take(10).map { it.name },
+                if (q.length < 2) emptyList() else idx.search.suggest(q, 6).filter { it != q },
+                if (list.isEmpty()) idx.search.didYouMean(q) else null,
+            )
+        }
     }
-    val series = remember(result, kids) { result?.series?.map { it.series }?.filter { !kids || it.isForKids() } ?: emptyList() }
-    val people = if (kids) emptyList() else result?.people?.take(10)?.map { it.name } ?: emptyList()
-    val suggestions = remember(index, debounced) {
-        if (index == null || debounced.length < 2) emptyList() else index.search.suggest(debounced, 6).filter { it != debounced }
-    }
-    val didYouMean = remember(index, debounced, series) {
-        if (index != null && result != null && series.isEmpty()) index.search.didYouMean(debounced) else null
-    }
+    val result = found.result.takeIf { debounced.isNotBlank() }
+    val series = found.series
+    val people = found.people
+    val suggestions = found.suggestions
+    val didYouMean = found.didYouMean
     fun type(text: String) { query = text }
     fun open() { if (query.isNotBlank()) container.userData.addRecentSearch(query) }
 
@@ -276,7 +290,11 @@ fun TvSettingsScreen(nav: TvNav) {
 
     // Phone linking page, served while this screen is open.
     val scope = rememberCoroutineScope()
-    val server = remember { PairingServer(container, scope) }
+    val context = LocalContext.current
+    val server = remember { PairingServer(context.applicationContext, container, scope) }
+    val received by server.received.collectAsStateWithLifecycle()
+    var tokenSet by remember { mutableStateOf(settings.githubToken.isNotBlank()) }
+    LaunchedEffect(received) { if (received == "token") tokenSet = true }
     var link by remember { mutableStateOf<String?>(null) }
     DisposableEffect(server) {
         link = if (kids) null else server.start()
@@ -329,8 +347,8 @@ fun TvSettingsScreen(nav: TvNav) {
                         onClick = { container.catalog.refreshAsync() })
                 }
                 Text(
-                    stringResource(if (settings.githubToken.isBlank()) R.string.tv_token_missing else R.string.tv_token_set),
-                    color = if (settings.githubToken.isBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                    stringResource(if (!tokenSet) R.string.tv_token_missing else R.string.tv_token_set),
+                    color = if (!tokenSet) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.padding(horizontal = TvPadH),
                 )
             }
@@ -364,6 +382,15 @@ fun TvSettingsScreen(nav: TvNav) {
                     }
                     Text(link!!, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+                    received?.let { what ->
+                        Text(
+                            stringResource(if (what == "token") R.string.tv_link_got_token else R.string.tv_link_got_backup),
+                            color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                    Text(stringResource(R.string.tv_link_same_wifi), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
                 } else {
                     Text(stringResource(R.string.tv_link_no_network), color = MaterialTheme.colorScheme.error)
                 }
@@ -377,3 +404,13 @@ private fun Section(text: String) {
     Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = TvPadH, top = 18.dp))
 }
+
+/** Results of one TV search, computed in the background. */
+private data class TvFound(
+    val query: String?,
+    val result: app.mosalsalat.core.SearchResult?,
+    val series: List<app.mosalsalat.core.Series>,
+    val people: List<String>,
+    val suggestions: List<String>,
+    val didYouMean: String?,
+)

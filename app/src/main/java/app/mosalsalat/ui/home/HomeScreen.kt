@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.home
 
+import app.mosalsalat.ui.components.FirstLoad
 import app.mosalsalat.ui.theme.titleLettering
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -149,7 +150,7 @@ fun HomeScreen(nav: Nav) {
             if (index == null || index.catalog.series.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (state.refreshing) {
-                        CircularProgressIndicator()
+                        FirstLoad(state.progress)
                     } else {
                         EmptyState(
                             title = stringResource(R.string.catalog_empty_title),
