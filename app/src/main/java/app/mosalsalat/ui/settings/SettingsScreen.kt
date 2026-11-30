@@ -244,6 +244,8 @@ fun SettingsScreen(nav: Nav) {
             Section(stringResource(R.string.settings_about))
             Text(stringResource(R.string.about_body), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.made_by, AUTHOR), style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary)
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -265,3 +267,6 @@ private fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Uni
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
+
+/** The app's author (GitHub name). */
+const val AUTHOR = "xgurux90"

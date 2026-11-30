@@ -241,4 +241,5 @@
     <string name="tv_link_same_wifi">إن لم تفتح الصفحة على الهاتف: تأكد أن الهاتف والتلفاز على نفس شبكة الواي فاي (وليس شبكة الضيوف).</string>
     <string name="first_load_title">جارٍ تحميل المسلسلات لأول مرة…</string>
     <string name="first_load_body">يتم ذلك مرة واحدة فقط، وبعدها يفتح التطبيق فوراً ويحدّث نفسه بهدوء.</string>
+    <string name="made_by">صُنع بواسطة %1$s</string>
 </resources>
