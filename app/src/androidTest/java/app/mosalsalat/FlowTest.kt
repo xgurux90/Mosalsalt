@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -141,7 +142,9 @@ class TvFlowTest {
     private fun click(text: String) {
         val m = hasText(text) and hasClickAction()
         rule.waitUntil(15_000) { rule.onAllNodes(m).fetchSemanticsNodes().isNotEmpty() }
-        rule.onAllNodes(m).onFirst().performClick()
+        val node = rule.onAllNodes(m).onFirst()
+        runCatching { node.performScrollTo() }   // buttons further down Settings
+        node.performClick()
         rule.waitForIdle()
     }
 
