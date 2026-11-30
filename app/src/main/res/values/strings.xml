@@ -248,4 +248,26 @@
     <string name="licenses_title">تراخيص البرمجيات المفتوحة</string>
     <string name="licenses_intro">بُني هذا التطبيق بمكتبات وخطوط مفتوحة المصدر. اختر أياً منها لقراءة نص ترخيصه.</string>
     <string name="tmdb_notice">يستخدم هذا التطبيق واجهة TMDB البرمجية، لكنه غير معتمد أو مصدَّق من TMDB.</string>
+    <string name="airs_label">حلقات جديدة: %1$s · نحو %2$s</string>
+    <string name="airs_daily">يومياً</string>
+    <string name="count_millions">%1$s مليون</string>
+    <string name="count_thousands">%1$s ألف</string>
+    <string name="views_count">%1$s مشاهدة على يوتيوب</string>
+    <string name="views_week">+%1$s هذا الأسبوع</string>
+    <string name="remind_me">ذكّرني</string>
+    <string name="reminder_on">سأذكّرك</string>
+    <string name="rate_love">أحببته</string>
+    <string name="rate_dislike">ليس لي</string>
+    <string name="row_top10">الأكثر مشاهدة هذا الأسبوع</string>
+    <string name="row_loved">لأنك أحببت %1$s</string>
+    <string name="notif_reminder_hint">سنرسل إشعاراً عند صدور حلقة جديدة.</string>
+    <string name="pin_enter">أدخل الرمز السري للأهل</string>
+    <string name="pin_wrong">رمز غير صحيح</string>
+    <string name="pin_set">تعيين رمز سري للأهل</string>
+    <string name="pin_change">تغيير الرمز السري</string>
+    <string name="pin_remove">إزالة الرمز</string>
+    <string name="pin_new">اختر رمزاً من 4 أرقام</string>
+    <string name="pin_repeat">أعد إدخال الرمز</string>
+    <string name="pin_help">بالرمز السري لا يستطيع الأطفال الخروج من ملف الأطفال.</string>
+    <string name="pin_is_set">الرمز السري مفعّل: يلزم للخروج من ملف الأطفال.</string>
 </resources>

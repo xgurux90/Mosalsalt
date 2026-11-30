@@ -69,4 +69,19 @@ class KindTest {
         assertEquals(setOf("animation", "sports"), idx.genresFor(Series.KIND_CARTOON).map { it.value }.toSet())
         assertEquals(3, idx.browse(Filter()).size)
     }
+
+    @Test fun topThisWeekRanksByWeeklyViews() {
+        val ranked = (1..6).map { all[0].copy(id = "t$it", weekViews = it * 100L) }
+        assertEquals(listOf("t6", "t5", "t4", "t3", "t2"), Discover.topThisWeek(ranked, exclude = setOf("t1")).map { it.id })
+        assertTrue(Discover.topThisWeek(ranked.take(3)).isEmpty())   // too few to rank
+    }
+
+    @Test fun airsFindsNextAiring() {
+        // 2026-01-05 is a Monday; 18:00 UTC on Monday and Thursday.
+        val monday = 1_767_571_200L   // 2026-01-05T00:00:00Z
+        val airs = Airs(days = listOf(0, 3), h = 18)
+        assertEquals(monday + 18 * 3_600, airs.nextAfter(monday + 3_600))
+        assertEquals(monday + 3 * 86_400 + 18 * 3_600, airs.nextAfter(monday + 19 * 3_600))
+        assertEquals(null, Airs().nextAfter(monday))
+    }
 }

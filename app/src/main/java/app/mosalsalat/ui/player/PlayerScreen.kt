@@ -96,10 +96,7 @@ import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstan
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.FullscreenListener
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFramePlayerOptions
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.utils.YouTubePlayerTracker
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.utils.loadOrCueVideo
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -110,15 +107,16 @@ fun PlayerScreen(nav: Nav, seriesId: String, videoId: String) {
     val container = LocalContainer.current
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val series = state.index?.byId?.get(seriesId)
-    if (series == null) {
+    val host = LocalPhonePlayerHost.current
+    if (series == null || host == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     } else {
-        PlayerContent(nav, series, videoId)
+        PlayerContent(nav, series, videoId, host)
     }
 }
 
 @Composable
-private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
+private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host: PhonePlayerHost) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val container = LocalContainer.current
@@ -132,13 +130,13 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
     val next = all.getOrNull(pos + 1)
     val prev = all.getOrNull(pos - 1)
 
-    var player by remember { mutableStateOf<YouTubePlayer?>(null) }
+    val player = host.player
     var fullscreenView by remember { mutableStateOf<View?>(null) }
     var exitFullscreen by remember { mutableStateOf<(() -> Unit)?>(null) }
     var error by remember { mutableStateOf<PlayerConstants.PlayerError?>(null) }
     var countdown by remember { mutableStateOf<Int?>(null) }
     var tvHint by remember { mutableStateOf(false) }
-    val tracker = remember { YouTubePlayerTracker() }
+    val tracker = host.tracker
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val inPip = LocalPipMode.current
     var speed by remember { mutableFloatStateOf(container.settings.playbackSpeed) }
@@ -171,71 +169,57 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
     val setSecond: (Int) -> Unit = { if (it != second) second = it }
     val setDuration: (Int) -> Unit = { duration = it }
 
-    val playerView = remember {
-        YouTubePlayerView(context).apply {
-            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            enableAutomaticInitialization = false
-            keepScreenOn = true
-            addFullscreenListener(object : FullscreenListener {
-                override fun onEnterFullscreen(view: View, exit: () -> Unit) {
-                    fullscreenView = view
-                    exitFullscreen = exit
-                }
+    // Borrow the shared player while this screen is open.
+    DisposableEffect(host) {
+        host.fullscreen = object : FullscreenListener {
+            override fun onEnterFullscreen(view: View, exit: () -> Unit) {
+                fullscreenView = view
+                exitFullscreen = exit
+            }
 
-                override fun onExitFullscreen() {
-                    fullscreenView = null
-                    exitFullscreen = null
-                }
-            })
-            addYouTubePlayerListener(tracker)
-            val listener = object : AbstractYouTubePlayerListener() {
-                private var lastSaved = 0f
-                override fun onReady(youTubePlayer: YouTubePlayer) {
-                    player = youTubePlayer
-                }
+            override fun onExitFullscreen() {
+                fullscreenView = null
+                exitFullscreen = null
+            }
+        }
+        host.listener = object : AbstractYouTubePlayerListener() {
+            private var lastSaved = 0f
 
-                override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
-                    when (state) {
-                        PlayerConstants.PlayerState.PLAYING -> {
-                            error = null
-                            countdown = null
-                            youTubePlayer.setPlaybackRate(rateFor(currentSpeed))
-                        }
-                        PlayerConstants.PlayerState.PAUSED -> saveProgress(tracker.currentSecond)
-                        PlayerConstants.PlayerState.ENDED -> onEnded()
-                        else -> Unit
+            override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
+                when (state) {
+                    PlayerConstants.PlayerState.PLAYING -> {
+                        error = null
+                        countdown = null
+                        youTubePlayer.setPlaybackRate(rateFor(currentSpeed))
                     }
-                }
-
-                override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
-                    setSecond(second.toInt())
-                    if (abs(second - lastSaved) >= 15f) {   // and on pause / exit
-                        lastSaved = second
-                        saveProgress(second)
-                    }
-                }
-
-                override fun onVideoDuration(youTubePlayer: YouTubePlayer, duration: Float) {
-                    setDuration(duration.toInt())
-                }
-
-                override fun onError(youTubePlayer: YouTubePlayer, e: PlayerConstants.PlayerError) {
-                    error = e
+                    PlayerConstants.PlayerState.PAUSED -> saveProgress(tracker.currentSecond)
+                    PlayerConstants.PlayerState.ENDED -> onEnded()
+                    else -> Unit
                 }
             }
-            initialize(
-                listener,
-                true,
-                IFramePlayerOptions.Builder(context).controls(1).fullscreen(1).rel(0).captions(container.settings).build(),
-            )
+
+            override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
+                setSecond(second.toInt())
+                if (abs(second - lastSaved) >= 15f) {   // and on pause / exit
+                    lastSaved = second
+                    saveProgress(second)
+                }
+            }
+
+            override fun onVideoDuration(youTubePlayer: YouTubePlayer, duration: Float) {
+                setDuration(duration.toInt())
+            }
+
+            override fun onError(youTubePlayer: YouTubePlayer, e: PlayerConstants.PlayerError) {
+                error = e
+            }
         }
-    }
-    DisposableEffect(lifecycleOwner) {
-        lifecycleOwner.lifecycle.addObserver(playerView)
         onDispose {
             saveProgress(tracker.currentSecond)
-            lifecycleOwner.lifecycle.removeObserver(playerView)
-            playerView.release()
+            exitFullscreen?.invoke()
+            host.listener = null
+            host.fullscreen = null
+            host.player?.pause()
         }
     }
 
@@ -342,9 +326,11 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String) {
             ) {
                 AndroidView(
                     factory = {
-                        (playerView.parent as? ViewGroup)?.removeView(playerView)
-                        playerView
+                        (host.view.parent as? ViewGroup)?.removeView(host.view)
+                        host.view
                     },
+                    // Hand the view back when the screen closes, so the next one can show it.
+                    onRelease = { (host.view.parent as? ViewGroup)?.removeView(host.view) },
                     modifier = Modifier.fillMaxSize(),
                 )
                 val blocked = !ref.episode.embeddable ||

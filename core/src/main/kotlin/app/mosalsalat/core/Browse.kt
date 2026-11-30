@@ -119,6 +119,12 @@ object Discover {
         return null
     }
 
+    /** Most watched this week on YouTube; empty until there's enough to rank. */
+    fun topThisWeek(all: List<Series>, exclude: Set<String> = emptySet(), limit: Int = 10): List<Series> {
+        val ranked = all.filter { it.weekViews > 0 && it.id !in exclude }.sortedByDescending { it.weekViews }.take(limit)
+        return if (ranked.size >= 5) ranked else emptyList()
+    }
+
     fun topRated(all: List<Series>, limit: Int = 20): List<Series> =
         all.filter { (it.rating ?: 0.0) >= 6.0 }
             .sortedWith(compareByDescending<Series> { it.rating ?: 0.0 }.thenByDescending { it.episodeCount })

@@ -1,0 +1,45 @@
+package app.mosalsalat.ui.components
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import app.mosalsalat.R
+import app.mosalsalat.core.Airs
+import java.text.DateFormat
+import java.text.DateFormatSymbols
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/** A Monday at 00:00 UTC, to turn the catalog's UTC weekday + time into local ones. */
+private const val REFERENCE_MONDAY = 1_767_571_200L   // 2026-01-05
+
+/**
+ * "Mon, Thu · about 9:00 PM" in the phone's time zone and language,
+ * or "Daily · about 9:00 PM".
+ */
+@Composable
+fun airsLabel(airs: Airs): String {
+    val locale = Locale.getDefault()
+    val names = DateFormatSymbols.getInstance(locale).shortWeekdays
+    val cal = Calendar.getInstance()
+    val localDays = airs.days.map { d ->
+        cal.timeInMillis = (REFERENCE_MONDAY + d * 86_400L + airs.h * 3_600L + airs.m * 60L) * 1000
+        cal.get(Calendar.DAY_OF_WEEK)
+    }.distinct()
+    cal.timeInMillis = (REFERENCE_MONDAY + airs.h * 3_600L + airs.m * 60L) * 1000
+    val time = DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(Date(cal.timeInMillis))
+    // Saturday first (the week as it is usually written in the region).
+    val order = listOf(Calendar.SATURDAY, Calendar.SUNDAY, Calendar.MONDAY, Calendar.TUESDAY,
+        Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY)
+    val days = if (airs.daily) stringResource(R.string.airs_daily)
+    else order.filter { it in localDays }.joinToString("، ".takeIf { locale.language == "ar" } ?: ", ") { names[it] }
+    return stringResource(R.string.airs_label, days, time)
+}
+
+/** 1,234,567 views → "1.2M" / "1.2 مليون" style short numbers. */
+@Composable
+fun shortCount(n: Long): String = when {
+    n >= 1_000_000 -> stringResource(R.string.count_millions, "%.1f".format(n / 1_000_000.0).removeSuffix(".0"))
+    n >= 1_000 -> stringResource(R.string.count_thousands, (n / 1_000).toString())
+    else -> n.toString()
+}

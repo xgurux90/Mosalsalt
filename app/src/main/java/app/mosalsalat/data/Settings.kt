@@ -92,6 +92,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("webview_checked", false)
         set(v) = prefs.edit { putBoolean("webview_checked", v) }
 
+    /** Parent PIN (4 digits) needed to leave a kids profile; empty = no PIN. */
+    var parentPin: String
+        get() = prefs.getString("parent_pin", "") ?: ""
+        set(v) = prefs.edit { putString("parent_pin", v) }
+
     var askedNotificationPermission: Boolean
         get() = prefs.getBoolean("asked_notif", false)
         set(v) = prefs.edit { putBoolean("asked_notif", v) }

@@ -1,5 +1,10 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import app.mosalsalat.ui.theme.titleLettering
 import app.mosalsalat.ui.components.arabesque
 import androidx.compose.foundation.background
@@ -125,8 +130,13 @@ fun TvProfilesScreen(nav: TvNav) {
     val profiles by container.profiles.profiles.collectAsStateWithLifecycle()
     val current by container.profiles.current.collectAsStateWithLifecycle()
     var adding by remember { mutableStateOf(false) }
+    var askPinFor by remember { mutableStateOf<Profile?>(null) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    val choose: (Profile) -> Unit = { p ->
+        container.profiles.select(p.id)
+        nav.top(TvDest.Section(null))
+    }
 
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
@@ -141,8 +151,9 @@ fun TvProfilesScreen(nav: TvNav) {
             ) {
                 itemsIndexed(profiles, key = { _, p -> p.id }) { _, p ->
                     ProfileTile(p, Modifier.then(if (p.id == current.id) Modifier.focusRequester(first) else Modifier)) {
-                        container.profiles.select(p.id)
-                        nav.top(TvDest.Section(null))
+                        // Leaving a kids profile needs the parent PIN (if one is set).
+                        val pin = container.settings.parentPin
+                        if (current.kids && !p.kids && pin.isNotEmpty()) askPinFor = p else choose(p)
                     }
                 }
                 item(key = "add") {
@@ -159,7 +170,75 @@ fun TvProfilesScreen(nav: TvNav) {
             }
         }
     }
-    if (adding) AddProfileDialog(onDismiss = { adding = false })
+    if (adding) {
+        val pin = container.settings.parentPin
+        if (current.kids && pin.isNotEmpty()) {
+            PinDialog(stringResource(R.string.pin_enter), onDismiss = { adding = false }) { entered ->
+                (entered == pin).also { ok -> if (ok) { adding = false; askPinFor = null } }
+            }
+        } else {
+            AddProfileDialog(onDismiss = { adding = false })
+        }
+    }
+    askPinFor?.let { target ->
+        PinDialog(stringResource(R.string.pin_enter), onDismiss = { askPinFor = null }) { entered ->
+            (entered == container.settings.parentPin).also { ok -> if (ok) { askPinFor = null; choose(target) } }
+        }
+    }
+}
+
+/**
+ * Four-digit PIN pad for the remote. [onDone] gets the digits and returns whether
+ * they are accepted; if not, the pad clears and says so.
+ */
+@Composable
+fun PinDialog(title: String, onDismiss: () -> Unit, onDone: (String) -> Boolean) {
+    var digits by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    fun press(d: Char) {
+        if (digits.length >= 4) return
+        digits += d
+        wrong = false
+        if (digits.length == 4) {
+            wrong = !onDone(digits)
+            digits = ""
+        }
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp)).padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                (0 until 4).joinToString("  ") { if (it < digits.length) "●" else "○" },
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            if (wrong) Text(stringResource(R.string.pin_wrong), color = MaterialTheme.colorScheme.error)
+            // Digits laid out left to right like a phone keypad, whatever the language.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    listOf("123", "456", "789").forEachIndexed { r, row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEachIndexed { c, d ->
+                                TvButton(d.toString(), null, onClick = { press(d) },
+                                    modifier = if (r == 0 && c == 0) Modifier.focusRequester(focus) else Modifier)
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvButton("⌫", null, onClick = { digits = digits.dropLast(1) })
+                        TvButton("0", null, onClick = { press('0') })
+                        TvButton(stringResource(R.string.cancel), null, onClick = onDismiss)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -233,6 +312,7 @@ fun TvProfilesSettings() {
     val profiles by container.profiles.profiles.collectAsStateWithLifecycle()
     var adding by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<Profile?>(null) }
+    var settingPin by remember { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = TvPadH), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         profiles.forEach { p ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -245,6 +325,39 @@ fun TvProfilesSettings() {
             }
         }
         Row { TvButton(stringResource(R.string.tv_add_profile), Icons.Filled.Add, onClick = { adding = true }) }
+        // Parent PIN: needed to leave a kids profile.
+        var pinSet by remember { mutableStateOf(container.settings.parentPin.isNotEmpty()) }
+        Text(stringResource(if (pinSet) R.string.pin_is_set else R.string.pin_help),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            TvButton(stringResource(if (pinSet) R.string.pin_change else R.string.pin_set), Icons.Filled.Lock,
+                onClick = { settingPin = true })
+            if (pinSet) {
+                TvButton(stringResource(R.string.pin_remove), Icons.Filled.LockOpen, onClick = {
+                    container.settings.parentPin = ""
+                    pinSet = false
+                })
+            }
+        }
+        if (settingPin) {
+            var first by remember { mutableStateOf<String?>(null) }
+            PinDialog(
+                stringResource(if (first == null) R.string.pin_new else R.string.pin_repeat),
+                onDismiss = { settingPin = false },
+            ) { entered ->
+                val prev = first
+                when {
+                    prev == null -> { first = entered; true }
+                    prev == entered -> {
+                        container.settings.parentPin = entered
+                        pinSet = true
+                        settingPin = false
+                        true
+                    }
+                    else -> { first = null; false }
+                }
+            }
+        }
     }
     if (adding) AddProfileDialog(onDismiss = { adding = false })
     confirmDelete?.let { p ->

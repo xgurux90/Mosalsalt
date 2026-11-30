@@ -2,6 +2,16 @@
 
 package app.mosalsalat.ui
 
+import app.mosalsalat.ui.player.LocalPhonePlayerHost
+import app.mosalsalat.ui.player.PhonePlayerHost
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalContext
 import app.mosalsalat.ui.about.LicensesScreen
 import app.mosalsalat.ui.dedication.DedicationScreen
 import app.mosalsalat.LocalContainer
@@ -150,6 +160,27 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
     val showBar = !route.startsWith("player") && route != Routes.DEDICATION
     val container = LocalContainer.current
 
+    // One YouTube player for the app, started just after launch (not during it) and
+    // made again when the subtitle setting changes.
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val playerConfig by container.settings.playerConfig.collectAsStateWithLifecycle()
+    var playerHost by remember { mutableStateOf<PhonePlayerHost?>(null) }
+    LaunchedEffect(playerConfig) {
+        if (playerHost == null) delay(1_500)
+        playerHost = PhonePlayerHost(context, container.settings)
+    }
+    DisposableEffect(lifecycleOwner, playerHost) {
+        val host = playerHost
+        host?.let { lifecycleOwner.lifecycle.addObserver(it.view) }
+        onDispose {
+            host?.let {
+                lifecycleOwner.lifecycle.removeObserver(it.view)
+                it.view.release()
+            }
+        }
+    }
+
     // The dedication opens by itself the first time.
     LaunchedEffect(Unit) {
         if (!container.settings.dedicationShown && openPlay == null && openSeriesId == null) {
@@ -166,6 +197,7 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
         }
     }
 
+    CompositionLocalProvider(LocalPhonePlayerHost provides playerHost) {
     Scaffold(
         bottomBar = {
             if (showBar) {
@@ -239,5 +271,6 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
                 }
             }
         }
+    }
     }
 }

@@ -103,7 +103,7 @@ import kotlinx.coroutines.launch
 private const val ROW = 24
 private const val SLIDE_MS = 8000L
 
-private data class TvRow(val key: String, val title: String, val items: List<Series>)
+private data class TvRow(val key: String, val title: String, val items: List<Series>, val ranked: Boolean = false)
 
 /**
  * Big artwork for a series, best first: TMDB backdrop, then YouTube frames of the
@@ -309,6 +309,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
                                     onFocus = { focus.card = it },
                                     onOpen = { nav.go(TvDest.Detail(it.id)) },
                                     newEpisodes = { user.newEpisodes(it) },
+                                    ranked = row.ranked,
                                 )
                             }
                         }
@@ -422,6 +423,9 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
     val titleMyList = stringResource(R.string.nav_mylist)
     val titleNew = stringResource(R.string.row_new_week)
     val titleTop = stringResource(R.string.row_top_rated)
+    val titleTop10 = stringResource(R.string.row_top10)
+    val lovedSeed = user.loved.firstNotNullOfOrNull { id -> index.byId[id]?.takeIf { kind == null || it.kind == kind } }
+    val titleLoved = lovedSeed?.let { stringResource(R.string.row_loved, it.title) }
     val titleClassics = stringResource(R.string.row_cartoon_classics)
     val sectionTitles = Labels.kinds.associateWith { stringResource(Labels.kindRes(it)) }
     val countryTitles = Labels.favouriteCountries.associateWith { "${flagOf(it)}  ${countryLabel(it)}" }
@@ -434,14 +438,20 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
     }
     val genreTitles = genreKeys.associateWith { genreLabel(it) }
     val ramadanTitle = stringResource(R.string.ramadan_badge, 0).substringBefore("0").trim()
-    return remember(index, kind, kids, user.myList) {
+    return remember(index, kind, kids, user.myList, user.ratings) {
+        val disliked = user.disliked
         val now = System.currentTimeMillis() / 1000
-        val ok: (Series) -> Boolean = { (kind == null || it.kind == kind) && (!kids || it.isForKids()) }
-        val pool = (if (kind == null) index.catalog.series else index.ofKind(kind)).filter { !kids || it.isForKids() }
+        val ok: (Series) -> Boolean = { (kind == null || it.kind == kind) && (!kids || it.isForKids()) && it.id !in disliked }
+        val pool = (if (kind == null) index.catalog.series else index.ofKind(kind)).filter(ok)
         fun poster(list: List<Series>) = list.filter(ok).sortedByDescending { it.poster != null }.take(ROW)
         buildList {
             val mine = user.myList.keys.mapNotNull { index.byId[it] }.filter(ok)
             if (mine.isNotEmpty()) add(TvRow("mylist", titleMyList, mine.take(ROW)))
+            Discover.topThisWeek(pool).takeIf { it.isNotEmpty() }?.let { add(TvRow("top10", titleTop10, it, ranked = true)) }
+            if (lovedSeed != null && titleLoved != null) {
+                add(TvRow("loved", titleLoved,
+                    Discover.similarTo(lovedSeed, pool, ROW).filter { it.id !in user.ratings && it.id !in user.lastWatched }))
+            }
             add(TvRow("new", titleNew, index.newSince(now, 7).filter(ok).take(ROW)))
             if (kind == null && !kids) {
                 Labels.kinds.forEach { k -> add(TvRow("kind-$k", sectionTitles.getValue(k), Discover.featured(index.ofKind(k), now, ROW))) }

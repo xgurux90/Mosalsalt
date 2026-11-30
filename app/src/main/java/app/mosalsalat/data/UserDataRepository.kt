@@ -40,7 +40,14 @@ data class UserData(
     /** Episode count we already sent a notification for. */
     val notifiedCounts: Map<String, Int> = emptyMap(),
     val recentSearches: List<String> = emptyList(),
-)
+    /** seriesId -> 1 (loved) or -1 (not for me). */
+    val ratings: Map<String, Int> = emptyMap(),
+    /** Series to remind about when a new episode is due. */
+    val reminders: Set<String> = emptySet(),
+) {
+    val loved: Set<String> get() = ratings.filterValues { it > 0 }.keys
+    val disliked: Set<String> get() = ratings.filterValues { it < 0 }.keys
+}
 
 data class ContinueItem(val series: Series, val ref: EpisodeRef, val fraction: Float)
 
@@ -159,6 +166,20 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
         } else {
             d.copy(watched = d.watched - videoId, progress = d.progress - videoId)
         }
+    }
+
+    /** 1 = loved, -1 = not for me; the same value again clears it. */
+    fun rate(seriesId: String, value: Int) = update { d ->
+        if (d.ratings[seriesId] == value) d.copy(ratings = d.ratings - seriesId)
+        else d.copy(ratings = d.ratings + (seriesId to value))
+    }
+
+    fun toggleReminder(series: Series) = update { d ->
+        if (series.id in d.reminders) d.copy(reminders = d.reminders - series.id)
+        else d.copy(
+            reminders = d.reminders + series.id,
+            notifiedCounts = d.notifiedCounts + (series.id to series.episodeCount),
+        )
     }
 
     fun removeFromHistory(seriesId: String) = update { it.copy(lastWatched = it.lastWatched - seriesId) }

@@ -95,7 +95,9 @@ import app.mosalsalat.core.Discover
 import app.mosalsalat.core.Episode
 import app.mosalsalat.core.Filter
 import app.mosalsalat.core.Series
+import app.mosalsalat.data.CatalogRefreshWorker
 import app.mosalsalat.data.Notifications
+import app.mosalsalat.ui.components.SeriesFeedback
 import app.mosalsalat.data.UserData
 import app.mosalsalat.data.resumePoint
 import app.mosalsalat.data.startSecondsFor
@@ -280,6 +282,14 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                             Text(stringResource(R.string.watch_on_tv), maxLines = 1)
                         }
                     }
+                    SeriesFeedback(series, user, onToggleReminder = {
+                        val adding = series.id !in user.reminders
+                        container.userData.toggleReminder(series)
+                        CatalogRefreshWorker.scheduleReminder(context, index, container.userData.data.value)
+                        if (adding && Build.VERSION.SDK_INT >= 33 && !Notifications.canNotify(context)) {
+                            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    })
                 }
             }
 
