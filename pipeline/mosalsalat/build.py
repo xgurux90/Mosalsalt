@@ -26,6 +26,7 @@ import sys
 import time
 from pathlib import Path
 
+import cbor2
 import yaml
 
 from .arabic import has_arabic, normalize
@@ -764,6 +765,58 @@ def catalog_delta(base: dict, current: dict) -> dict:
     }
 
 
+PROGRAMME_EPISODES = 300   # newest episodes kept per TV programme (series keep all of theirs)
+
+
+def trim_programme(series: dict, keep: int = PROGRAMME_EPISODES) -> None:
+    """A daily talk show can have 20,000 episodes; the app keeps the newest [keep] (by
+    publish date) and notes how many older ones exist ("older") for a YouTube link.
+    Drama series and cartoons are never trimmed."""
+    if series.get("kind") != KIND_SHOW:
+        return
+    episodes = [e for se in series["seasons"] for e in se["episodes"]]
+    if len(episodes) <= keep:
+        return
+    newest = {e["v"] for e in sorted(episodes, key=lambda e: -(e.get("p") or 0))[:keep]}
+    for se in series["seasons"]:
+        se["episodes"] = [e for e in se["episodes"] if e["v"] in newest]
+    series["seasons"] = [se for se in series["seasons"] if se["episodes"]]
+    series["older"] = len(episodes) - keep
+
+
+def write_split_catalog(out: Path, catalog: dict) -> None:
+    """The catalog the app loads: a series list without episodes (catalog-index.cbor.gz,
+    each season with its episode count "c") and the episodes in 256 small files
+    (episodes/<2 chars of the series id>.cbor.gz), fetched when a series is opened.
+    CBOR (binary JSON) parses faster than JSON text on slow TVs."""
+    index = {k: v for k, v in catalog.items() if k != "series"}
+    index["series"] = []
+    shards: dict[str, dict] = collections.defaultdict(dict)
+    for series in catalog["series"]:
+        stub = dict(series)
+        stub["seasons"] = [{**{k: v for k, v in se.items() if k != "episodes"}, "c": len(se["episodes"])}
+                           for se in series["seasons"]]
+        index["series"].append(stub)
+        shards[episode_shard(series["id"])][series["id"]] = series["seasons"]
+    _write_cbor_gz(out / "catalog-index.cbor.gz", index)
+    folder = out / "episodes"
+    folder.mkdir(exist_ok=True)
+    for old in folder.glob("*.cbor.gz"):
+        old.unlink()
+    for shard, series in shards.items():
+        _write_cbor_gz(folder / f"{shard}.cbor.gz", {"base": catalog["generatedAt"], "series": series})
+
+
+def episode_shard(series_id: str) -> str:
+    """Which episode file a series is in: "s8b038f5795" -> "8b"."""
+    return series_id[1:3]
+
+
+def _write_cbor_gz(path: Path, data: dict) -> None:
+    with gzip.open(path, "wb", compresslevel=9) as fh:
+        fh.write(cbor2.dumps(data))
+
+
 def _read_json_gz(path: Path) -> dict | None:
     try:
         with gzip.open(path, "rt", encoding="utf-8") as fh:
@@ -987,6 +1040,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         if tmdb and not meta:
             report.append(f"- no TMDB match: {first['title']}")
 
+    for series in series_out:
+        trim_programme(series)
     series_out.sort(key=lambda s: -s["updatedAt"])
     state["arwikiWanted"] = wanted_articles
     state["elcinemaWanted"] = wanted_elcinema
@@ -1247,9 +1302,11 @@ def main(argv: list[str] | None = None) -> int:
         delta = catalog_delta(base, catalog)
         log.info("delta against %s: %d changed, %d removed", delta["base"], len(delta["series"]), len(delta["removed"]))
     else:
-        _write_json_gz(out / "catalog.json.gz", catalog)
+        _write_json_gz(out / "catalog.json.gz", catalog)      # whole catalog: older app versions, APK snapshot
+        write_split_catalog(out, catalog)                    # series list + episode files (current app)
         delta = catalog_delta(catalog, catalog)
     _write_json_gz(out / "catalog-delta.json.gz", delta)
+    _write_cbor_gz(out / "catalog-delta.cbor.gz", delta)
     (out / "catalog.json").unlink(missing_ok=True)
     save_state(state_path, state)
 

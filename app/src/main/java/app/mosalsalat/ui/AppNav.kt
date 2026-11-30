@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui
 
+import kotlinx.coroutines.flow.first
 import app.mosalsalat.ui.settings.RemoteScreen
 import app.mosalsalat.ui.components.UpdateDialog
 import app.mosalsalat.ui.components.CrashReportDialog
@@ -191,8 +192,11 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
     // A new version on GitHub Releases: offer to install it.
     UpdateDialog()
 
+    // Navigating before the screens are set up crashes ("navigation graph has not been set"),
+    // so deep links and the first-start dedication wait for the first screen to exist.
     // The dedication opens by itself the first time.
     LaunchedEffect(Unit) {
+        controller.currentBackStackEntryFlow.first()
         if (!container.settings.dedicationShown && openPlay == null && openSeriesId == null) {
             container.settings.dedicationShown = true
             nav.dedication()
@@ -200,6 +204,8 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
     }
 
     LaunchedEffect(openSeriesId, openMyList, openPlay) {
+        if (openSeriesId == null && !openMyList && openPlay == null) return@LaunchedEffect
+        controller.currentBackStackEntryFlow.first()
         when {
             openPlay != null -> { nav.play(openPlay.first, openPlay.second); onDeepLinkHandled() }
             openSeriesId != null -> { nav.openSeries(openSeriesId); onDeepLinkHandled() }

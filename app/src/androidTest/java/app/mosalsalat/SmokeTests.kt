@@ -62,14 +62,18 @@ private object Setup {
     fun clickText(rule: ComposeTestRule, res: Int) {
         val text = ctx.getString(res)
         rule.waitUntil(15_000) { rule.onAllNodes(hasText(text) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
-        rule.onAllNodes(hasText(text) and hasClickAction()).onFirst().performScrollTo().performClick()
+        val node = rule.onAllNodes(hasText(text) and hasClickAction()).onFirst()
+        runCatching { node.performScrollTo() }   // only inside scrolling screens
+        node.performClick()
         rule.waitForIdle()
     }
 
+    /** An icon button by its spoken name, or by its text when the label is shown (TV menu open). */
     fun clickIcon(rule: ComposeTestRule, res: Int) {
         val text = ctx.getString(res)
-        rule.waitUntil(15_000) { rule.onAllNodes(hasContentDescription(text)).fetchSemanticsNodes().isNotEmpty() }
-        rule.onAllNodes(hasContentDescription(text)).onFirst().performClick()
+        val matcher = hasContentDescription(text) or (hasText(text) and hasClickAction())
+        rule.waitUntil(15_000) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(matcher).onFirst().performClick()
         rule.waitForIdle()
     }
 
