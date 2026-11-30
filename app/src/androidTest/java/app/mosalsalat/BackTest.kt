@@ -72,6 +72,21 @@ private fun onScreen(rule: ComposeTestRule): List<String> {
         .mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { t -> t.text } }
 }
 
+/** The focused item once focus has moved away from [other] and stayed put for a moment (up to 20 s). */
+private fun settledFocus(rule: ComposeTestRule, other: String?): String? {
+    val end = System.currentTimeMillis() + 20_000
+    var last: String? = null
+    var since = 0L
+    while (System.currentTimeMillis() < end) {
+        rule.waitForIdle()
+        val now = focused(rule)
+        if (now != last) { last = now; since = System.currentTimeMillis() }
+        if (now != null && now != other && System.currentTimeMillis() - since > 1_500) return now
+        Thread.sleep(250)
+    }
+    return last
+}
+
 @RunWith(AndroidJUnit4::class)
 class TvBackTest {
     @get:Rule val rule = createEmptyComposeRule()
@@ -91,13 +106,10 @@ class TvBackTest {
             rule.waitForIdle()
             val before = focused(rule)
             device.pressDPadCenter()
-            Thread.sleep(3_000)   // the series page
-            rule.waitForIdle()
-            val onSeries = focused(rule)
+            // the series page; emulators without a GPU are slow, so wait for focus to settle
+            val onSeries = settledFocus(rule, other = before)
             device.pressBack()
-            Thread.sleep(2_000)
-            rule.waitForIdle()
-            val after = focused(rule)
+            val after = settledFocus(rule, other = onSeries)
             val view = device.findObject(androidx.test.uiautomator.By.focused(true))?.className
             Log.i("PERF", "TV back: before=[$before] series=[$onSeries] after=[$after] focused view=$view")
             assertTrue("nothing had focus before opening the series", before != null)
