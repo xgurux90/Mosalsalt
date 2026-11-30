@@ -2,13 +2,16 @@
 
 package app.mosalsalat.ui
 
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import app.mosalsalat.ui.settings.RemoteScreen
 import app.mosalsalat.ui.components.UpdateDialog
 import app.mosalsalat.ui.components.CrashReportDialog
 import app.mosalsalat.ui.player.LocalPhonePlayerHost
 import app.mosalsalat.ui.player.PhonePlayerHost
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -173,7 +176,15 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
     val playerConfig by container.settings.playerConfig.collectAsStateWithLifecycle()
     var playerHost by remember { mutableStateOf<PhonePlayerHost?>(null) }
     LaunchedEffect(playerConfig) {
-        if (playerHost == null) delay(1_500)
+        if (playerHost == null) {
+            // Starting the player's web view takes a moment of the main thread: not while the
+            // home screen is being scrolled, but when a series or player opens, or the app is idle.
+            withTimeoutOrNull(6_000) {
+                snapshotFlow { backStack?.destination?.route.orEmpty() }
+                    .first { it.startsWith("series") || it.startsWith("player") }
+            }
+            awaitMainThreadIdle()
+        }
         playerHost = PhonePlayerHost(context, container.settings)
     }
     DisposableEffect(lifecycleOwner, playerHost) {
@@ -289,5 +300,13 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
             }
         }
     }
+    }
+}
+
+/** Suspends until the main thread has nothing else to do (no input, drawing or messages pending). */
+private suspend fun awaitMainThreadIdle() = suspendCancellableCoroutine { cont ->
+    android.os.Looper.myQueue().addIdleHandler {
+        if (cont.isActive) cont.resume(Unit)
+        false
     }
 }

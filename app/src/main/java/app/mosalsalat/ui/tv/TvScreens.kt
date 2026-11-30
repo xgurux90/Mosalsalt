@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.material.icons.filled.SystemUpdate
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Mic
@@ -270,6 +271,7 @@ fun TvMyListScreen(nav: TvNav) {
     val user by container.userData.data.collectAsStateWithLifecycle()
     val index = state.index ?: return
     val memory = nav.memoryFor(TvDest.MyList)
+    LoadEpisodes(user.lastWatched.keys + user.myList.keys)   // history and list need their episodes
     val mine = remember(index, user.myList, kids) {
         user.myList.entries.sortedByDescending { it.value }.mapNotNull { index.byId[it.key] }.filter { !kids || it.isForKids() }
     }

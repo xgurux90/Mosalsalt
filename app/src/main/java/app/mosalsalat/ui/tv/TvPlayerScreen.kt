@@ -1,5 +1,8 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.derivedStateOf
+import app.mosalsalat.ui.components.LoadEpisodes
 import app.mosalsalat.data.RemoteStatus
 import app.mosalsalat.data.TvRemote
 import app.mosalsalat.data.Settings
@@ -111,7 +114,8 @@ fun TvPlayerScreen(nav: TvNav, seriesId: String, videoId: String) {
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val series = state.index?.byId?.get(seriesId)
     val context = LocalContext.current
-    if (series == null || series.allEpisodes.isEmpty()) {
+    LoadEpisodes(listOf(seriesId))
+    if (series == null || !series.hasEpisodes || series.allEpisodes.isEmpty()) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     } else if (container.settings.tvUseYouTubeApp) {
         // Hand the episode to the YouTube app (native playback) and come back here afterwards.
@@ -138,7 +142,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     var currentVid by remember { mutableStateOf(initialVideoId) }
     val ref = series.find(currentVid) ?: series.allEpisodes.first()
     val all = series.allEpisodes
-    val pos = all.indexOfFirst { it.episode.v == ref.episode.v }
+    val pos = series.indexOf(ref.episode.v)
     val next = all.getOrNull(pos + 1)
     val prev = all.getOrNull(pos - 1)
 
@@ -299,8 +303,12 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         error == PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER ||
         error == PlayerConstants.PlayerError.VIDEO_NOT_FOUND ||
         error == PlayerConstants.PlayerError.REQUEST_MISSING_HTTP_REFERER
-    val showSkipIntro = !blocked && introEnd > 5 && second in 2 until introEnd - 2
-    val showNextCard = !blocked && next != null && (countdown != null || (duration > 60 && duration - second in 1..40))
+    // The position changes every second; these only redraw the screen when their answer changes.
+    val showSkipIntro by remember(series.id, blocked) { derivedStateOf { !blocked && introEnd > 5 && second in 2 until introEnd - 2 } }
+    val showNextCard by remember(series.id, blocked, next) {
+        derivedStateOf { !blocked && next != null && (countdown != null || (duration > 60 && duration - second in 1..40)) }
+    }
+    val started by remember { derivedStateOf { second > 0 } }
 
     fun openInYouTube() {
         player?.pause()
@@ -337,8 +345,9 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
             }
     }
     LaunchedEffect(Unit) { TvRemote.commands.collect { handleRemote(it) } }
-    LaunchedEffect(second, playing, duration, episodeText) {
-        TvRemote.report(RemoteStatus(series.title, episodeText, second, duration, playing, container.settings.subtitles))
+    LaunchedEffect(episodeText) {
+        snapshotFlow { RemoteStatus(series.title, episodeText, second, duration, playing, container.settings.subtitles) }
+            .collect { TvRemote.report(it) }
     }
     DisposableEffect(Unit) { onDispose { TvRemote.report(null) } }
 
@@ -422,18 +431,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                     Clock()
                 }
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 24.dp)) {
-                    if (duration > 0) {
-                        Row(Modifier.padding(horizontal = TvPadH), verticalAlignment = Alignment.CenterVertically) {
-                            Text(clock(second), color = Color.White, style = MaterialTheme.typography.labelLarge)
-                            LinearProgressIndicator(
-                                progress = { (second.toFloat() / duration).coerceIn(0f, 1f) },
-                                modifier = Modifier.weight(1f).padding(horizontal = 14.dp).height(5.dp),
-                                trackColor = Color(0x55FFFFFF),
-                            )
-                            Text("-" + clock((duration - second).coerceAtLeast(0)), color = Color.White,
-                                style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
+                    if (duration > 0) TimeBar({ second }, duration)
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = TvPadH, vertical = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -554,7 +552,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                 }
             }
         }
-        if (!overlay && !blocked && !playing && player != null && second > 0 && !stillWatching && countdown == null) {
+        if (!overlay && !blocked && !playing && player != null && started && !stillWatching && countdown == null) {
             Icon(Icons.Filled.Pause, null, tint = Color.White,
                 modifier = Modifier.align(Alignment.Center).size(96.dp)
                     .background(Color(0x66000000), RoundedCornerShape(48.dp)).padding(16.dp))
@@ -634,4 +632,20 @@ private fun clock(seconds: Int): String {
     val m = (seconds % 3600) / 60
     val s = seconds % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}
+
+/** Position and progress bar: the only part redrawn every second while the controls show. */
+@Composable
+private fun TimeBar(second: () -> Int, duration: Int) {
+    val now = second()
+    Row(Modifier.padding(horizontal = TvPadH), verticalAlignment = Alignment.CenterVertically) {
+        Text(clock(now), color = Color.White, style = MaterialTheme.typography.labelLarge)
+        LinearProgressIndicator(
+            progress = { (second().toFloat() / duration).coerceIn(0f, 1f) },
+            modifier = Modifier.weight(1f).padding(horizontal = 14.dp).height(5.dp),
+            trackColor = Color(0x55FFFFFF),
+        )
+        Text("-" + clock((duration - now).coerceAtLeast(0)), color = Color.White,
+            style = MaterialTheme.typography.labelLarge)
+    }
 }

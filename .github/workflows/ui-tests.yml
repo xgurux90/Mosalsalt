@@ -72,7 +72,16 @@ jobs:
           profile: ${{ matrix.profile }}
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          # the tests, then the performance numbers they logged (tag PERF)
+          script: |
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest; s=$?; adb logcat -d -s PERF:I | grep PERF | sed 's/.*PERF *: //' > perf.txt; cat perf.txt; exit $s
+
+      - name: Performance numbers
+        if: always()
+        run: |
+          if [ -s perf.txt ]; then
+            { echo "### Performance (${{ matrix.name }} emulator)"; echo; echo '```'; cat perf.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Test report
         if: always()

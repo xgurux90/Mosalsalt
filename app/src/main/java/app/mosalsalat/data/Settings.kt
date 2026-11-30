@@ -23,6 +23,10 @@ class Settings(context: Context) {
         get() = prefs.getString("catalog_etag", null)
         set(v) = prefs.edit { putString("catalog_etag", v) }
 
+    var indexEtag: String?
+        get() = prefs.getString("index_etag", null)
+        set(v) = prefs.edit { putString("index_etag", v) }
+
     var deltaEtag: String?
         get() = prefs.getString("delta_etag", null)
         set(v) = prefs.edit { putString("delta_etag", v) }

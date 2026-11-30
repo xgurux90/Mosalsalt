@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Flag
@@ -87,6 +88,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
     val user by container.userData.data.collectAsStateWithLifecycle()
     val index = state.index
     val series = index?.byId?.get(seriesId)
+    LoadEpisodes(listOf(seriesId))   // the series list has no episodes; they arrive in a moment
     if (index == null || series == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
@@ -239,7 +241,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                         var focusedSummary by remember(rowKey) { mutableStateOf<String?>(null) }
                         Column {
                         Box(Modifier.padding(top = 24.dp)) {
-                            TvRowFrame(stringResource(R.string.episodes_count, season.episodes.size)) {
+                            TvRowFrame(stringResource(R.string.episodes_count, season.size)) {
                                 val rowState = memory.row(rowKey)
                                 LaunchedEffect(rowKey) {
                                     if (memory.focusedRow != rowKey && resume?.ref?.season == season) {

@@ -2,6 +2,9 @@
 
 package app.mosalsalat.ui.home
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import app.mosalsalat.ui.components.LoadEpisodes
 import app.mosalsalat.ui.components.FirstLoad
 import app.mosalsalat.ui.theme.titleLettering
 import androidx.compose.foundation.background
@@ -186,6 +189,10 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
         Discover.becauseYouWatched(seeds, index, exclude = user.lastWatched.keys + user.ratings.keys)
             ?.let { (seed, list) -> seed to list.filter { it.kind == kind && it.id !in disliked } }?.takeIf { it.second.size >= 3 }
     }
+    val container = LocalContainer.current
+    val homeScope = rememberCoroutineScope()
+    // Continue watching needs those series' episodes (the series list has none).
+    LoadEpisodes(user.lastWatched.entries.sortedByDescending { it.value.at }.take(30).map { it.key })
     val continueItems = remember(index, kind, user.lastWatched, user.watched) {
         user.continueWatching(index).filter { it.series.kind == kind }
     }
@@ -243,7 +250,13 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
                 FeaturedBanner(
                     featured,
                     onOpen = open,
-                    onPlay = { s -> user.resumePoint(s)?.let { nav.play(s.id, it.ref.episode.v) } },
+                    onPlay = { s ->
+                        homeScope.launch {
+                            container.catalog.withEpisodes(s.id)?.let { full ->
+                                user.resumePoint(full)?.let { nav.play(s.id, it.ref.episode.v) }
+                            } ?: nav.openSeries(s.id)
+                        }
+                    },
                     inMyList = { it.id in user.myList },
                 )
             }

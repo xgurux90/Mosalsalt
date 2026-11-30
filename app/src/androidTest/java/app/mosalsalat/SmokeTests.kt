@@ -54,8 +54,9 @@ private object Setup {
         rule.waitUntil(60_000) { app.container.catalog.state.value.index?.catalog?.series?.isNotEmpty() == true }
     }
 
+    /** A drama series with episodes (loaded or not: the series list alone has no episodes). */
     fun someSeries(): Series = app.container.catalog.state.value.index!!.catalog.series
-        .first { s -> s.allEpisodes.isNotEmpty() && s.allEpisodes.first().episode.embeddable }
+        .first { s -> s.kind == Series.KIND_SERIES && s.episodeCount > 0 && s.firstVideoId != null }
 
     fun assertNoCrash() = assertNull("the app crashed:\n" + CrashLog.pending(ctx), CrashLog.pending(ctx))
 
@@ -110,9 +111,8 @@ class PhoneSmokeTest {
         ActivityScenario.launch<MainActivity>(Setup.intent().putExtra(MainActivity.EXTRA_SERIES_ID, series.id)).use {
             rule.waitUntil(20_000) { rule.onAllNodes(hasText(series.title)).fetchSemanticsNodes().isNotEmpty() }
         }
-        val ep = series.allEpisodes.first().episode
         ActivityScenario.launch<MainActivity>(
-            Setup.intent().putExtra(MainActivity.EXTRA_PLAY_SERIES, series.id).putExtra(MainActivity.EXTRA_PLAY_VIDEO, ep.v),
+            Setup.intent().putExtra(MainActivity.EXTRA_PLAY_SERIES, series.id).putExtra(MainActivity.EXTRA_PLAY_VIDEO, series.firstVideoId!!),
         ).use {
             Thread.sleep(10_000)   // the YouTube player loads and starts
             rule.waitForIdle()
@@ -149,9 +149,8 @@ class TvSmokeTest {
     @Test fun playerOpens() {
         ActivityScenario.launch(MainActivity::class.java).use { Setup.waitForCatalog(rule) }
         val series = Setup.someSeries()
-        val ep = series.allEpisodes.first().episode
         ActivityScenario.launch<MainActivity>(
-            Setup.intent().putExtra(MainActivity.EXTRA_PLAY_SERIES, series.id).putExtra(MainActivity.EXTRA_PLAY_VIDEO, ep.v),
+            Setup.intent().putExtra(MainActivity.EXTRA_PLAY_SERIES, series.id).putExtra(MainActivity.EXTRA_PLAY_VIDEO, series.firstVideoId!!),
         ).use {
             Thread.sleep(12_000)
             Setup.device.pressDPadCenter()

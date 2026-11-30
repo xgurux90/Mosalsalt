@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.detail
 
+import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.MyLocation
 import kotlinx.coroutines.launch
@@ -131,6 +132,7 @@ fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
     val user by container.userData.data.collectAsStateWithLifecycle()
     val index = state.index
     val series = index?.byId?.get(seriesId)
+    LoadEpisodes(listOf(seriesId))   // the series list has no episodes; they arrive in a moment
 
     Scaffold(
         topBar = {
@@ -371,7 +373,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            stringResource(R.string.episodes_count, season?.episodes?.size ?: 0),
+                            stringResource(R.string.episodes_count, season?.size ?: 0),
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.weight(1f),
                         )

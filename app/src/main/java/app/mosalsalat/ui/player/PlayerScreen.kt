@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.player
 
+import androidx.compose.runtime.derivedStateOf
+import app.mosalsalat.ui.components.LoadEpisodes
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import app.mosalsalat.data.KidsMeter
@@ -111,7 +113,8 @@ fun PlayerScreen(nav: Nav, seriesId: String, videoId: String) {
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val series = state.index?.byId?.get(seriesId)
     val host = LocalPhonePlayerHost.current
-    if (series == null || host == null) {
+    LoadEpisodes(listOf(seriesId))
+    if (series == null || host == null || !series.hasEpisodes || series.allEpisodes.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     } else {
         PlayerContent(nav, series, videoId, host)
@@ -129,7 +132,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     var currentVid by rememberSaveable { mutableStateOf(initialVideoId) }
     val ref: EpisodeRef = series.find(currentVid) ?: series.allEpisodes.first()
     val all = series.allEpisodes
-    val pos = all.indexOfFirst { it.episode.v == ref.episode.v }
+    val pos = series.indexOf(ref.episode.v)
     val next = all.getOrNull(pos + 1)
     val prev = all.getOrNull(pos - 1)
 
@@ -170,6 +173,11 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     }
 
     val setSecond: (Int) -> Unit = { if (it != second) second = it }
+    // The position changes every second; these only redraw the screen when their answer changes.
+    val showSkipIntro by remember(series.id) { derivedStateOf { introEnd > 5 && second in 2 until introEnd - 2 } }
+    val showNextButton by remember(series.id, next) {
+        derivedStateOf { next != null && countdown == null && duration > 60 && duration - second in 1..40 }
+    }
     val setDuration: (Int) -> Unit = { duration = it }
 
     // Kids profile: daily viewing limit (pauses and asks for the parent PIN when used up).
@@ -380,14 +388,14 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                 }
                 if (!inPip && !blocked) {
                     // Skip intro (first minutes, when an intro length is set for this series).
-                    if (introEnd > 5 && second in 2 until introEnd - 2) {
+                    if (showSkipIntro) {
                         FilledTonalButton(
                             onClick = { player?.seekTo(introEnd.toFloat()) },
                             modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
                         ) { Text(stringResource(R.string.skip_intro)) }
                     }
                     // Next episode near the end.
-                    if (next != null && countdown == null && duration > 60 && duration - second in 1..40) {
+                    if (showNextButton) {
                         FilledTonalButton(
                             onClick = { currentVid = next.episode.v },
                             modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
@@ -418,7 +426,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                             }
                         },
                         introEnd = introEnd,
-                        currentSecond = second,
+                        currentSecond = { second },
                         onSetIntro = { sec ->
                             introEnd = sec
                             container.settings.setIntroSeconds(series.id, sec)
@@ -549,7 +557,7 @@ private fun PlayerTools(
     sleepAfterEpisode: Boolean,
     onSleep: (Int?) -> Unit,
     introEnd: Int,
-    currentSecond: Int,
+    currentSecond: () -> Int,
     onSetIntro: (Int) -> Unit,
 ) {
     var speedMenu by remember { mutableStateOf(false) }
@@ -598,9 +606,9 @@ private fun PlayerTools(
             }
             DropdownMenu(expanded = introMenu, onDismissRequest = { introMenu = false }) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.intro_set_here, clock(currentSecond))) },
-                    onClick = { onSetIntro(currentSecond); introMenu = false },
-                    enabled = currentSecond in 10..600,
+                    text = { Text(stringResource(R.string.intro_set_here, clock(currentSecond()))) },
+                    onClick = { onSetIntro(currentSecond()); introMenu = false },
+                    enabled = currentSecond() in 10..600,
                 )
                 if (introEnd > 0) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.intro_clear, clock(introEnd))) },

@@ -418,3 +418,9 @@ def test_split_catalog(tmp_path):
     shard = cbor2.loads(gz.open(tmp_path / "episodes" / f"{episode_shard('s8b038f5795')}.cbor.gz").read())
     assert shard["base"] == "T1" and set(shard["series"]) == {"s8b038f5795", "s8b11111111"}
     assert shard["series"]["s8b11111111"][0]["episodes"][1]["v"] == "z"
+
+
+def test_cbor_ready():
+    from mosalsalat.build import cbor_ready
+    assert cbor_ready({"rating": 7, "titleEn": None, "seasons": [{"playlistId": None, "n": 1}]}) == \
+        {"rating": 7.0, "seasons": [{"n": 1}]}

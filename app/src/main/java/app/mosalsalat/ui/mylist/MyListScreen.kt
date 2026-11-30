@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.mylist
 
+import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,6 +52,7 @@ fun MyListScreen(nav: Nav) {
     val container = LocalContainer.current
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val user by container.userData.data.collectAsStateWithLifecycle()
+    LoadEpisodes(user.lastWatched.keys + user.myList.keys)   // history and list need their episodes
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val index = state.index
 

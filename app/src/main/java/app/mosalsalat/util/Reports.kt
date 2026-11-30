@@ -94,7 +94,7 @@ fun problemReport(series: app.mosalsalat.core.Series, reason: String): Pair<Stri
         appendLine("**Series:** ${series.title} (`${series.id}`)")
         appendLine("**Channel:** https://www.youtube.com/channel/${series.channelId}")
         series.seasons.forEach { s ->
-            s.playlistId?.let { appendLine("**Season ${s.n}:** https://www.youtube.com/playlist?list=$it (${s.episodes.size} episodes)") }
+            s.playlistId?.let { appendLine("**Season ${s.n}:** https://www.youtube.com/playlist?list=$it (${s.size} episodes)") }
         }
         appendLine()
         appendLine("Details: ")

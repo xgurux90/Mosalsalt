@@ -70,7 +70,8 @@ import app.mosalsalat.util.YouTubeLinks
 
 /** Hold-OK menu for a title. */
 @Composable
-fun TvQuickMenu(series: Series, nav: TvNav, onDismiss: () -> Unit) {
+fun TvQuickMenu(listed: Series, nav: TvNav, onDismiss: () -> Unit) {
+    val series = app.mosalsalat.ui.components.rememberWithEpisodes(listed)
     val container = LocalContainer.current
     val context = LocalContext.current
     val user by container.userData.data.collectAsStateWithLifecycle()

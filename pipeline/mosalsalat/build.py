@@ -814,7 +814,22 @@ def episode_shard(series_id: str) -> str:
 
 def _write_cbor_gz(path: Path, data: dict) -> None:
     with gzip.open(path, "wb", compresslevel=9) as fh:
-        fh.write(cbor2.dumps(data))
+        fh.write(cbor2.dumps(cbor_ready(data)))
+
+
+_FLOAT_FIELDS = {"rating"}
+
+
+def cbor_ready(value):
+    """Drops empty (None) values, so the app's defaults apply, and writes fields the
+    app reads as decimals as floats even when whole (7 -> 7.0): CBOR keeps the
+    difference between whole and decimal numbers, JSON doesn't."""
+    if isinstance(value, dict):
+        return {k: (float(v) if k in _FLOAT_FIELDS and isinstance(v, int) else cbor_ready(v))
+                for k, v in value.items() if v is not None}
+    if isinstance(value, list):
+        return [cbor_ready(v) for v in value]
+    return value
 
 
 def _read_json_gz(path: Path) -> dict | None:

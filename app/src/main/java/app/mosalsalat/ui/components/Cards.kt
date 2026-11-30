@@ -162,7 +162,7 @@ fun PosterImage(
 @Composable
 private fun GeneratedPoster(series: Series) {
     val accent = kindAccent(series.kind)
-    val v = series.allEpisodes.firstOrNull()?.episode?.v
+    val v = series.firstVideoId
     val urls = remember(series.id) {
         listOfNotNull(v?.let { YouTubeLinks.thumbnail(it, "hqdefault") }, series.thumb)
     }
@@ -256,6 +256,8 @@ fun SeriesQuickMenu(series: Series, expanded: Boolean, onDismiss: () -> Unit) {
     val user by container.userData.data.collectAsStateWithLifecycle()
     val inList = series.id in user.myList
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        // (Composed only while open: loads this series' episodes for the actions below.)
+        val full = rememberWithEpisodes(series)
         DropdownMenuItem(
             text = { Text(stringResource(if (inList) R.string.remove_from_mylist else R.string.add_mylist)) },
             leadingIcon = { Icon(if (inList) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, null) },
@@ -264,13 +266,13 @@ fun SeriesQuickMenu(series: Series, expanded: Boolean, onDismiss: () -> Unit) {
         DropdownMenuItem(
             text = { Text(stringResource(R.string.mark_series_watched)) },
             leadingIcon = { Icon(Icons.Filled.CheckCircle, null) },
-            onClick = { container.userData.markSeriesWatched(series); onDismiss() },
+            onClick = { container.userData.markSeriesWatched(full); onDismiss() },
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.open_youtube)) },
             leadingIcon = { Icon(Icons.Filled.Tv, null) },
             onClick = {
-                user.resumePoint(series)?.let { r ->
+                user.resumePoint(full)?.let { r ->
                     YouTubeLinks.open(context, r.ref.episode.v, r.ref.season.playlistId, r.ref.indexInSeason, r.startSeconds)
                 }
                 onDismiss()
@@ -283,7 +285,7 @@ fun SeriesQuickMenu(series: Series, expanded: Boolean, onDismiss: () -> Unit) {
             onClick = {
                 val first = series.seasons.firstOrNull()
                 val link = first?.playlistId?.let { "https://www.youtube.com/playlist?list=$it" }
-                    ?: series.allEpisodes.firstOrNull()?.let { YouTubeLinks.watchUrl(it.episode.v) }
+                    ?: series.firstVideoId?.let { YouTubeLinks.watchUrl(it) }
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, listOfNotNull("مسلسل ${series.title}", link).joinToString("\n"))
                 context.startActivity(Intent.createChooser(send, shareTitle).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
