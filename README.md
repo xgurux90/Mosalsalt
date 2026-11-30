@@ -90,3 +90,18 @@ cd pipeline && pip install -r requirements.txt && python -m pytest -q tests
 * Videos play in YouTube's official embedded player, as YouTube's terms require: ads are not blocked and nothing is downloaded.
 * Some channels disable embedding. Those episodes show an **Open in YouTube** button.
 * This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+## Author
+
+Made by **[xgurux90](https://github.com/xgurux90)**.
+
+## License
+
+Copyright © 2026 xgurux90
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU Affero General Public License as published by the Free Software Foundation, either version 3
+of the License, or (at your option) any later version. See [LICENSE](LICENSE).
+
+Bundled fonts (IBM Plex Sans Arabic, Aref Ruqaa) are under the SIL Open Font License 1.1
+(see `app/licenses/` and `licenses/`).

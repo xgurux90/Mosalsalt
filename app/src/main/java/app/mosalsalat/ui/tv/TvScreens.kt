@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.settings.AUTHOR
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.platform.LocalContext
@@ -359,6 +360,8 @@ fun TvSettingsScreen(nav: TvNav) {
                 TvButton(stringResource(R.string.dedication_entry), Icons.Filled.Favorite, onClick = { nav.go(TvDest.Dedication) })
             }
             Section(stringResource(R.string.settings_about))
+            Text(stringResource(R.string.made_by, AUTHOR), modifier = Modifier.padding(horizontal = TvPadH),
+                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), modifier = Modifier.padding(horizontal = TvPadH),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
