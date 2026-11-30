@@ -160,7 +160,10 @@ class TvNav(start: List<TvDest>) {
 
         val Saver = listSaver<TvNav, String>(
             save = { nav -> nav.stack.map(::encode) },
-            restore = { saved -> TvNav(saved.mapNotNull(::decode)) },
+            restore = { saved ->
+                android.util.Log.i("TvFocus", "nav restored: ${saved.joinToString(" > ")}")
+                TvNav(saved.mapNotNull(::decode))
+            },
         )
     }
 }

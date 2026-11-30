@@ -185,7 +185,11 @@ class TvFlowTest {
             Thread.sleep(4_000)   // the activity is rebuilt in the other language
             rule.waitForIdle()
             val onSettings = shown(Flow.str(R.string.tv_switch_profile, other))
-            Log.i("PERF", "Flow TV: language changed to $other -> still on Settings: $onSettings")
+            val texts = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("text") { n ->
+                n.config.getOrNull(SemanticsProperties.Text) != null
+            }).fetchSemanticsNodes().take(8).map { n -> n.config.getOrNull(SemanticsProperties.Text)!!.joinToString { t -> t.text } }
+            Log.i("PERF", "Flow TV: language changed to $other -> still on Settings: $onSettings; " +
+                "locales=${androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().toLanguageTags()} on screen=$texts")
             // put the language back for the other tests
             click(Flow.str(if (other == "ar") R.string.lang_en else R.string.lang_ar, other))
             Thread.sleep(3_000)
