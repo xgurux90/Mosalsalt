@@ -89,7 +89,9 @@ jobs:
           [ -f "$L" ] || exit 0
           N=$(grep -n "nav back" "$L" | head -1 | cut -d: -f1)
           [ -n "$N" ] || exit 0
-          tail -n +"$N" "$L" | head -n 400 | grep -vE "chromium|cr_|EGL|ralloc|HostConnection|eglCodec|goldfish|OpenGL|libEGL|RenderThread" | head -n 120
+          PID=$(sed -n "${N}p" "$L" | awk '{print $3}')
+          # the app's own lines only, from Back on
+          tail -n +"$N" "$L" | awk -v p="$PID" '$3==p' | grep -vE "chromium|cr_|EGL|ralloc|HostConnection|eglCodec|goldfish|OpenGL" | head -n 150
 
       - name: Performance numbers
         if: always()
