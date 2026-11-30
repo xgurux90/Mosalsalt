@@ -16,7 +16,11 @@ them with YouTube's official player. Everything runs on free services.
 | **Search** | Arabic-aware: ignores diacritics and أ/إ/آ/ا, ة/ه, ى/ي differences, tolerates typos, and understands English letters and Arabizi (`bab al hara`, `day3a day3a`). Searches titles, actors, directors and channels, and can be combined with the filters above. |
 | **Watching** | Continue watching across all series, resume from the exact second, autoplay the next episode with a 10-second countdown, per-episode progress bars and watched marks, *My List*, and watch history. |
 | **On the TV** | **Watch on TV** opens the episode in the YouTube app at the same position, with the season playlist. Tap the Cast icon there and pick your Android TV; YouTube keeps playing the rest of the season on the TV. This is free and needs no setup. |
-| **Notifications** | Checks for new episodes of the series in *My List* about every 8 hours. |
+| **Notifications** | Checks for new episodes of the series in *My List* about every 8 hours. **Remind me** on a series that is airing also checks shortly after its usual airing time. |
+| **Popular now** | "Most watched this week" (Top 10 from YouTube view counts), "Loved it" / "Not for me" to tune suggestions, and when new episodes usually air. |
+| **Android TV app** | A full TV interface for the remote, with profiles (kids profile with a parent PIN), video quality and subtitle settings, and a "Continue watching" row on the TV home screen. |
+| **Phone and TV sync** | Pair the phone with the TV once (6-digit code in the TV's Settings); My List, progress, ratings and reminders then sync by themselves over the home Wi-Fi. Nothing leaves the home network. |
+| **Older devices** | Runs on Android 5.0 and newer. |
 | **UI** | Arabic by default (right-to-left), with English available in Settings. Dark theme. |
 
 ## One-time setup (about 10 minutes, all free)
