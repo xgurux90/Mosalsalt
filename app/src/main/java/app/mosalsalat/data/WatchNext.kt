@@ -1,5 +1,6 @@
 package app.mosalsalat.data
 
+import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -35,6 +36,8 @@ object WatchNext {
      * A finished episode is replaced by the next one; after the last one it is removed.
      * Call off the main thread.
      */
+    // Lint wrongly marks tvprovider 1.0's builder methods as library-internal (they are its public API).
+    @SuppressLint("RestrictedApi")
     fun update(context: Context, series: Series, ref: EpisodeRef, positionSec: Int, durationSec: Int) {
         if (!supported(context)) return
         runCatching {

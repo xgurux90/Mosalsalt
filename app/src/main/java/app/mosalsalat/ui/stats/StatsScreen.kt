@@ -66,7 +66,7 @@ private fun compute(index: CatalogIndex, user: UserData): Stats {
     user.watched.forEach { v ->
         val (sid, d) = episodeOwner[v] ?: return@forEach
         seconds += if (d > 0) d else (user.progress[v]?.dur ?: 0)
-        perSeries.merge(sid, 1, Int::plus)
+        perSeries[sid] = (perSeries[sid] ?: 0) + 1
     }
     user.progress.forEach { (v, p) -> if (v !in user.watched) seconds += p.pos }
     val monthStart = Calendar.getInstance().apply {
@@ -78,7 +78,7 @@ private fun compute(index: CatalogIndex, user: UserData): Stats {
 
     fun <T> top(f: (app.mosalsalat.core.Series) -> List<T>): List<Pair<T, Int>> {
         val m = HashMap<T, Int>()
-        perSeries.forEach { (sid, n) -> index.byId[sid]?.let { s -> f(s).forEach { m.merge(it, n, Int::plus) } } }
+        perSeries.forEach { (sid, n) -> index.byId[sid]?.let { s -> f(s).forEach { m[it] = (m[it] ?: 0) + n } } }
         return m.entries.sortedByDescending { it.value }.take(5).map { it.key to it.value }
     }
     return Stats(
