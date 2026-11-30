@@ -64,6 +64,7 @@ jobs:
         working-directory: pipeline
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          CATALOG_MINUTES: "30"   # free Actions minutes are limited for private repositories
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
           python -m mosalsalat.build --channels channels.yaml --state ../out/state.json.gz --out ../out
