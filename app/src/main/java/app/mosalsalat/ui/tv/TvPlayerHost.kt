@@ -27,7 +27,11 @@ class TvPlayerHost(context: Context) {
     var player by mutableStateOf<YouTubePlayer?>(null)
         private set
 
-    /** The screen currently using the player; it receives the player's events. */
+    /** Whether YouTube is steered to H.264 (false on WebViews too old for it). */
+    var codecScript = false
+        private set
+
+        /** The screen currently using the player; it receives the player's events. */
     var listener: AbstractYouTubePlayerListener? = null
 
     val view: YouTubePlayerView = YouTubePlayerView(context).apply {
@@ -38,6 +42,8 @@ class TvPlayerHost(context: Context) {
         isFocusable = false
         descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         addYouTubePlayerListener(tracker)
+        // Before YouTube's player loads: ask it for H.264, which TVs decode in hardware.
+        codecScript = TvCodecs.install(this)
         initialize(
             object : AbstractYouTubePlayerListener() {
                 override fun onReady(youTubePlayer: YouTubePlayer) {

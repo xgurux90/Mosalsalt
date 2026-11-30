@@ -103,6 +103,7 @@ dependencies {
     implementation(libs.androidx.palette)
     implementation(libs.androidx.glance)
     implementation(libs.zxing.core)
+    implementation(libs.androidx.webkit)
 
     testImplementation(libs.junit)
 }

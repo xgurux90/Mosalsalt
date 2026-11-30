@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.filled.Favorite
 import app.mosalsalat.ui.components.EmptyIllustration
 import app.mosalsalat.ui.components.EmptyArt
@@ -276,7 +277,11 @@ fun TvSettingsScreen(nav: TvNav) {
 
     // Phone linking page, served while this screen is open.
     val scope = rememberCoroutineScope()
-    val server = remember { PairingServer(container, scope) }
+    val context = LocalContext.current
+    val server = remember { PairingServer(context.applicationContext, container, scope) }
+    val received by server.received.collectAsStateWithLifecycle()
+    var tokenSet by remember { mutableStateOf(settings.githubToken.isNotBlank()) }
+    LaunchedEffect(received) { if (received == "token") tokenSet = true }
     var link by remember { mutableStateOf<String?>(null) }
     DisposableEffect(server) {
         link = if (kids) null else server.start()
@@ -329,8 +334,8 @@ fun TvSettingsScreen(nav: TvNav) {
                         onClick = { container.catalog.refreshAsync() })
                 }
                 Text(
-                    stringResource(if (settings.githubToken.isBlank()) R.string.tv_token_missing else R.string.tv_token_set),
-                    color = if (settings.githubToken.isBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                    stringResource(if (!tokenSet) R.string.tv_token_missing else R.string.tv_token_set),
+                    color = if (!tokenSet) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.padding(horizontal = TvPadH),
                 )
             }
@@ -364,6 +369,15 @@ fun TvSettingsScreen(nav: TvNav) {
                     }
                     Text(link!!, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+                    received?.let { what ->
+                        Text(
+                            stringResource(if (what == "token") R.string.tv_link_got_token else R.string.tv_link_got_backup),
+                            color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                    Text(stringResource(R.string.tv_link_same_wifi), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
                 } else {
                     Text(stringResource(R.string.tv_link_no_network), color = MaterialTheme.colorScheme.error)
                 }
