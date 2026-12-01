@@ -326,4 +326,13 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="mark_watched_up_to">Mark watched up to here</string>
     <string name="theme_auto">Auto (follow phone)</string>
     <string name="offline_banner">Offline: showing the saved catalog</string>
+    <string name="up_next_series_in">Next: %1$s in %2$d s</string>
+    <string name="shuffle_play">Shuffle</string>
+    <string name="today_episodes">Today\'s episodes (%1$d)</string>
+    <string name="settings_data_saver">Data saver</string>
+    <string name="data_saver_auto">On mobile data</string>
+    <string name="data_saver_always">Always</string>
+    <string name="data_saver_off">Off</string>
+    <string name="data_saver_help">Video up to 480p and smaller pictures. Video changes from the next episode.</string>
+    <string name="tv_previews">Muted previews on Home</string>
 </resources>

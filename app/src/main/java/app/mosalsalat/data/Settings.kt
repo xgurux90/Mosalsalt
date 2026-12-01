@@ -75,6 +75,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("tv_youtube_app", false)
         set(v) = prefs.edit { putBoolean("tv_youtube_app", v) }
 
+    /** TV: a focused card's first episode plays muted behind Home after 2 seconds. */
+    var tvPreviews: Boolean
+        get() = prefs.getBoolean("tv_previews", true)
+        set(v) = prefs.edit { putBoolean("tv_previews", v) }
+
     /** The dedication page is shown once by itself, then from Settings. */
     var dedicationShown: Boolean
         get() = prefs.getBoolean("dedication_shown", false)
@@ -121,6 +126,16 @@ class Settings(context: Context) {
     fun setTextScale(v: Float) {
         prefs.edit { putFloat("text_scale", v) }
         _textScale.value = v
+    }
+
+    private val _dataSaver = MutableStateFlow(prefs.getString("data_saver", DataSaver.AUTO) ?: DataSaver.AUTO)
+
+    /** [DataSaver.AUTO] (on mobile data), [DataSaver.ALWAYS] or [DataSaver.OFF]. */
+    val dataSaver: StateFlow<String> = _dataSaver.asStateFlow()
+
+    fun setDataSaver(v: String) {
+        prefs.edit { putString("data_saver", v) }
+        _dataSaver.value = v
     }
 
     var askedNotificationPermission: Boolean

@@ -52,6 +52,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -125,7 +126,7 @@ fun TvArt(urls: List<String>, modifier: Modifier, contentScale: ContentScale = C
 
 /** Full-screen artwork that follows the focused title, slowly zooming. */
 @Composable
-fun TvBackdrop(series: Series?, strong: Boolean) {
+fun TvBackdrop(series: Series?, strong: Boolean, previewing: Boolean = false) {
     val zoom = rememberInfiniteTransition(label = "kenburns")
     // Read only inside graphicsLayer: the zoom redraws on the GPU without recomposing.
     val scale = zoom.animateFloat(
@@ -135,8 +136,9 @@ fun TvBackdrop(series: Series?, strong: Boolean) {
     val bg = MaterialTheme.colorScheme.background
     val tint = rememberImageColor(series?.let { it.poster ?: it.thumb }, bg)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Box(Modifier.fillMaxSize().background(bg)) {
-        Crossfade(series, animationSpec = tween(600), label = "backdrop") { s ->
+    // While a muted preview plays (underneath), only the shading is drawn over it.
+    Box(Modifier.fillMaxSize().then(if (previewing) Modifier else Modifier.background(bg))) {
+        if (!previewing) Crossfade(series, animationSpec = tween(600), label = "backdrop") { s ->
             if (s != null) {
                 if (s.backdrop != null) {
                     TvArt(
@@ -200,7 +202,7 @@ private fun HomeBackdrop(focus: HomeFocus, featured: List<Series>, accent: Mutab
     }
     val color = rememberImageColor(shown?.let { it.poster ?: it.thumb }, MaterialTheme.colorScheme.primary, vivid = true)
     SideEffect { accent.value = color }
-    TvBackdrop(shown, strong = focus.bannerFocused || focus.card == null)
+    TvBackdrop(shown, strong = focus.bannerFocused || focus.card == null, previewing = LocalTvChrome.current.preview != null)
 }
 
 /** Home (kind = null) or one section. */
@@ -243,6 +245,8 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
     val bannerFocus = remember { FocusRequester() }
 
     LaunchedEffect(kind) { memory.restoreFocus(bannerFocus) }
+    // A card that keeps focus for 2 s: its first episode plays muted behind the page.
+    TvPreview(if (focus.bannerFocused) null else focus.card)
     // Back: start of row → top of page → side menu.
     BackHandler(enabled = !chrome.railHasFocus) {
         val row = memory.focusedRow
@@ -480,5 +484,39 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
                 add(TvRow("genre-$g", genreTitles.getValue(g), poster(index.browse(Filter(genres = setOf(g), kind = kind)))))
             }
         }.filter { it.items.size >= 3 }
+    }
+}
+
+/**
+ * Muted preview: when [series] stays focused for 2 seconds, the shared TV player plays its
+ * first episode (from a minute in, past the opening titles) without sound behind Home.
+ * Off when the TV uses the YouTube app, or in Settings.
+ */
+@Composable
+private fun TvPreview(series: Series?) {
+    val container = LocalContainer.current
+    val chrome = LocalTvChrome.current
+    val host = LocalTvPlayerHost.current
+    LaunchedEffect(series?.id) {
+        val player = host?.player
+        if (chrome.preview != null) {
+            chrome.preview = null
+            player?.pause()
+        }
+        if (series == null || player == null || !container.settings.tvPreviews || container.settings.tvUseYouTubeApp) return@LaunchedEffect
+        delay(2_000)
+        val ep = series.allEpisodes.firstOrNull()?.episode ?: return@LaunchedEffect
+        if (!ep.embeddable) return@LaunchedEffect
+        player.mute()
+        player.loadVideo(ep.v, if (ep.d > 180) 60f else 0f)
+        chrome.preview = ep.v
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (chrome.preview != null) {
+                chrome.preview = null
+                host?.player?.pause()
+            }
+        }
     }
 }

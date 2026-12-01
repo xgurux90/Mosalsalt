@@ -146,6 +146,12 @@ class TvNav(start: List<TvDest>) {
         go(TvDest.Play(seriesId, videoId))
     }
 
+    /** The player moves on to another series (a play queue): replaces the player screen. */
+    fun replaceTop(dest: TvDest) {
+        if (stack.isNotEmpty()) stack[stack.lastIndex] = dest else stack.add(dest)
+        log("replace")
+    }
+
     fun back(): Boolean = (if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false).also { log("back") }
     private fun log(what: String) = android.util.Log.i("TvFocus", "nav $what: ${stack.joinToString(" > ")}")
 
@@ -348,7 +354,7 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
                             (host.view.parent as? android.view.ViewGroup)?.removeView(host.view)
                             host.view
                         },
-                        modifier = if (playing) Modifier.fillMaxSize() else Modifier.size(1.dp),
+                        modifier = if (playing || chrome.preview != null) Modifier.fillMaxSize() else Modifier.size(1.dp),
                     )
                 }
                 if (topLevel) {

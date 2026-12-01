@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -279,6 +280,17 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                                 if (r.isContinue) stringResource(R.string.continue_episode, r.ref.episode.n)
                                 else stringResource(R.string.play_episode, r.ref.episode.n),
                             )
+                        }
+                    }
+                    // Programmes and cartoons: random episodes one after another.
+                    if ((series.isShow || series.kind == Series.KIND_CARTOON) && series.hasEpisodes && series.episodeCount > 2) {
+                        OutlinedButton(
+                            onClick = { app.mosalsalat.data.PlayQueue.shuffle(series, user)?.let { (sid, vid) -> nav.play(sid, vid) } },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Filled.Shuffle, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.shuffle_play))
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

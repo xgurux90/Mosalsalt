@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -70,6 +71,18 @@ fun MyListScreen(nav: Nav) {
                 if (list.isEmpty()) {
                     EmptyState(stringResource(R.string.mylist_empty), art = EmptyArt.LIST)
                 } else {
+                    // Today's new episodes from My List, one after another (across series).
+                    val today = remember(index, user.myList, user.watched) { app.mosalsalat.data.PlayQueue.todayCount(index, user) }
+                    if (today > 0) {
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = { app.mosalsalat.data.PlayQueue.today(index, user)?.let { (sid, vid) -> nav.play(sid, vid) } },
+                            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp),
+                        ) {
+                            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.PlaylistPlay, null)
+                            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.today_episodes, today))
+                        }
+                    }
                     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
                     app.mosalsalat.ui.ScrollToTopOnReselect(app.mosalsalat.ui.Routes.MY_LIST) { gridState.animateScrollToItem(0) }
                     LazyVerticalGrid(

@@ -151,6 +151,14 @@ class Nav(private val controller: NavHostController, private val currentTab: () 
     fun remote() = go(Routes.REMOTE)
     fun back() { controller.popBackStack() }
 
+    /** The player moves on to another series (a play queue): replaces the player page. */
+    fun replacePlay(seriesId: String, videoId: String) {
+        val current = controller.currentBackStackEntry?.destination?.id
+        controller.navigate(Routes.player(seriesId, videoId)) {
+            if (current != null) popUpTo(current) { inclusive = true }
+        }
+    }
+
     /** Links from outside the app (notifications, the TV, widgets): opened even during start-up. */
     fun openLink(route: String) = controller.navigate(route)
 
@@ -221,8 +229,15 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val playerConfig by container.settings.playerConfig.collectAsStateWithLifecycle()
+    // Data saver (480p): taken into account when the player is (re)started, never in the middle of an episode.
+    val saverMode by container.settings.dataSaver.collectAsStateWithLifecycle()
+    val metered by container.connectivity.metered.collectAsStateWithLifecycle()
+    var saveData by remember { mutableStateOf(container.dataSaverActive()) }
+    LaunchedEffect(saverMode, metered, route) {
+        if (!route.startsWith("player")) saveData = app.mosalsalat.data.DataSaver.active(saverMode, metered)
+    }
     var playerHost by remember { mutableStateOf<PhonePlayerHost?>(null) }
-    LaunchedEffect(playerConfig) {
+    LaunchedEffect(playerConfig, saveData) {
         if (playerHost == null) {
             // Starting the player's web view takes a moment of the main thread: not while the
             // home screen is being scrolled, but when a series or player opens, or the app is idle.
@@ -232,7 +247,7 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
             }
             awaitMainThreadIdle()
         }
-        playerHost = PhonePlayerHost(context, container.settings)
+        playerHost = PhonePlayerHost(context, container.settings, saveData)
     }
     DisposableEffect(lifecycleOwner, playerHost) {
         val host = playerHost

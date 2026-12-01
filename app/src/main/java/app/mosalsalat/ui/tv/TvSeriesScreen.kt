@@ -11,6 +11,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
@@ -170,6 +171,16 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                 onFocus = { if (it) memory.onFocused("buttons", "list", 1) },
                                 modifier = memory.modifierFor("buttons", "list", 1),
                             )
+                            // Programmes and cartoons: random episodes one after another.
+                            if ((series.isShow || series.kind == Series.KIND_CARTOON) && series.hasEpisodes && series.episodeCount > 2) {
+                                TvButton(
+                                    text = stringResource(R.string.shuffle_play),
+                                    icon = Icons.Filled.Shuffle,
+                                    onClick = {
+                                        app.mosalsalat.data.PlayQueue.shuffle(series, user)?.let { (sid, vid) -> nav.go(TvDest.Play(sid, vid)) }
+                                    },
+                                )
+                            }
                             val rating = user.ratings[series.id] ?: 0
                             TvButton(
                                 text = stringResource(R.string.rate_love),

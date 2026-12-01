@@ -153,6 +153,20 @@ fun SettingsScreen(nav: Nav) {
                 }
             }
 
+            Section(stringResource(R.string.settings_data_saver))
+            val saver by settings.dataSaver.collectAsStateWithLifecycle()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((value, label) in listOf(
+                    app.mosalsalat.data.DataSaver.AUTO to R.string.data_saver_auto,
+                    app.mosalsalat.data.DataSaver.ALWAYS to R.string.data_saver_always,
+                    app.mosalsalat.data.DataSaver.OFF to R.string.data_saver_off,
+                )) {
+                    FilterChip(selected = saver == value, onClick = { settings.setDataSaver(value) }, label = { Text(stringResource(label)) })
+                }
+            }
+            Text(stringResource(R.string.data_saver_help), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+
             Section(stringResource(R.string.settings_text_size))
             val textScale by settings.textScale.collectAsStateWithLifecycle()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

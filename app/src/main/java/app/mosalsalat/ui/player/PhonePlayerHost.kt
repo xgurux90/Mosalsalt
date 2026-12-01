@@ -23,7 +23,7 @@ import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTube
  * (a few seconds on older phones); with one player kept ready, opening an episode
  * only loads the video. The player screen borrows it and hands it back when closed.
  */
-class PhonePlayerHost(context: Context, settings: Settings) {
+class PhonePlayerHost(context: Context, settings: Settings, saveData: Boolean = false) {
     val tracker = YouTubePlayerTracker()
 
     /** Set once YouTube's player has loaded. */
@@ -50,6 +50,8 @@ class PhonePlayerHost(context: Context, settings: Settings) {
             }
         })
         addYouTubePlayerListener(tracker)
+        // Data saver: YouTube may only pick video up to 480p (the TV's quality script, reused).
+        if (saveData) app.mosalsalat.ui.tv.TvCodecs.install(this, app.mosalsalat.data.DataSaver.VIDEO_HEIGHT)
         initialize(
             object : AbstractYouTubePlayerListener() {
                 override fun onReady(youTubePlayer: YouTubePlayer) {

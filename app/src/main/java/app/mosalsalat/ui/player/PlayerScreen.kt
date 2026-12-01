@@ -98,6 +98,7 @@ import app.mosalsalat.MainActivity
 import app.mosalsalat.R
 import app.mosalsalat.core.EpisodeRef
 import app.mosalsalat.core.Series
+import app.mosalsalat.data.PlayQueue
 import app.mosalsalat.data.startSecondsFor
 import app.mosalsalat.ui.Nav
 import app.mosalsalat.ui.components.episodeLabel
@@ -138,7 +139,12 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     val ref: EpisodeRef = series.find(currentVid) ?: series.allEpisodes.first()
     val all = series.allEpisodes
     val pos = series.indexOf(ref.episode.v)
-    val next = all.getOrNull(pos + 1)
+    // A play queue (shuffle, today's episodes) decides what comes next while this episode is in it.
+    val inQueue = PlayQueue.contains(series.id, ref.episode.v)
+    val queued = if (inQueue) PlayQueue.nextAfter(series.id, ref.episode.v) else null
+    val next = if (inQueue) queued?.takeIf { it.first == series.id }?.let { series.find(it.second) } else all.getOrNull(pos + 1)
+    val nextElsewhere = queued?.takeIf { it.first != series.id }
+    val nextElsewhereTitle = nextElsewhere?.let { container.catalog.state.value.index?.byId?.get(it.first)?.title }
     val prev = all.getOrNull(pos - 1)
 
     val player = host.player
@@ -167,11 +173,12 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     // Always-current values for the long-lived player listener.
     val currentRef by rememberUpdatedState(ref)
     val currentNext by rememberUpdatedState(next)
+    val currentNextElsewhere by rememberUpdatedState(nextElsewhere)
     val onEnded by rememberUpdatedState {
         container.userData.markFinished(series.id, currentRef.episode.v)
         if (sleepAfterEpisode) {
             sleepAfterEpisode = false
-        } else if (container.settings.autoplayNext && currentNext != null) {
+        } else if (container.settings.autoplayNext && (currentNext != null || currentNextElsewhere != null)) {
             countdown = AUTOPLAY_SECONDS
         }
     }
@@ -300,7 +307,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
             countdown = c - 1
         } else {
             countdown = null
-            next?.let { currentVid = it.episode.v }
+            next?.let { currentVid = it.episode.v } ?: nextElsewhere?.let { nav.replacePlay(it.first, it.second) }
         }
     }
 
@@ -579,10 +586,17 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
         }
 
         if (!inPip) countdown?.let { c ->
+            nextElsewhere?.takeIf { next == null }?.let { (sid, vid) ->
+                UpNext(
+                    text = stringResource(R.string.up_next_series_in, nextElsewhereTitle ?: "", c),
+                    onPlayNow = { countdown = null; nav.replacePlay(sid, vid) },
+                    onCancel = { countdown = null },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                )
+            }
             next?.let { n ->
                 UpNext(
-                    episodeNumber = n.episode.n,
-                    seconds = c,
+                    text = stringResource(R.string.up_next_in, n.episode.n, c),
                     onPlayNow = { countdown = null; currentVid = n.episode.v },
                     onCancel = { countdown = null },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
@@ -704,11 +718,11 @@ private fun BlockedOverlay(message: String, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun UpNext(episodeNumber: Int, seconds: Int, onPlayNow: () -> Unit, onCancel: () -> Unit, modifier: Modifier) {
+private fun UpNext(text: String, onPlayNow: () -> Unit, onCancel: () -> Unit, modifier: Modifier) {
     Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 6.dp) {
         Column(Modifier.padding(12.dp)) {
-            Text(stringResource(R.string.up_next_in, episodeNumber, seconds), style = MaterialTheme.typography.titleSmall)
+            Text(text, style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
                 Button(onClick = onPlayNow) { Text(stringResource(R.string.play_now)) }
