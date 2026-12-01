@@ -75,7 +75,7 @@ jobs:
 
       - name: Commit the profile
         run: |
-          F=$(find baselineprofile/build/outputs profile-out -name "*-baseline-prof*.txt" 2>/dev/null | sort | tail -1)
+          F=$(find profile-out baselineprofile/build/outputs -name "*-prof*.txt" 2>/dev/null | sort | tail -1)
           [ -n "$F" ] || { echo "::error::No profile was recorded"; exit 1; }
           wc -l "$F"
           {
