@@ -323,4 +323,5 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="lock_screen">Lock screen</string>
     <string name="hold_to_unlock">Hold to unlock</string>
     <string name="episodes_list">Episodes</string>
+    <string name="mark_watched_up_to">Mark watched up to here</string>
 </resources>

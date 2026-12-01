@@ -226,6 +226,14 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
         }
     }
 
+    /** Marks [videoId] and every episode before it (all seasons) as watched; returns how many. */
+    fun markWatchedUpTo(series: Series, videoId: String): Int {
+        val all = series.allEpisodes.map { it.episode.v }
+        val upTo = all.indexOf(videoId).takeIf { it >= 0 } ?: return 0
+        setSeasonWatched(series.id, all.subList(0, upTo + 1), true)
+        return upTo + 1
+    }
+
     fun removeFromHistory(seriesId: String) = update { it.copy(lastWatched = it.lastWatched - seriesId) }
 
     fun clearHistory() = update { it.copy(lastWatched = emptyMap(), progress = emptyMap(), watched = emptySet()) }

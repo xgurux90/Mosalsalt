@@ -269,6 +269,13 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                             onFocus = { if (it) { memory.onFocused(rowKey, ep.v, i); focusedSummary = ep.summary } },
                                             width = 240.dp,
                                             badge = if (watched) Icons.Filled.CheckCircle else null,
+                                            // Hold OK: this episode and all before it are marked watched.
+                                            onLongClick = {
+                                                val n = container.userData.markWatchedUpTo(series, ep.v)
+                                                android.widget.Toast.makeText(context,
+                                                    context.resources.getQuantityString(R.plurals.marked_watched, n, n),
+                                                    android.widget.Toast.LENGTH_SHORT).show()
+                                            },
                                             modifier = memory.modifierFor(rowKey, ep.v, i),
                                         )
                                     }

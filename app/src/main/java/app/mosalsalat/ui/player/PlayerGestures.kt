@@ -59,9 +59,9 @@ import kotlin.math.abs
  * Touch input that is also passed on to the views underneath (here: YouTube's player,
  * whose own controls keep working). Events are only watched, never consumed.
  */
-private class SharedPointerInputNode(handler: suspend PointerInputScope.() -> Unit) :
+private class SharedPointerInputNode(var handler: suspend PointerInputScope.() -> Unit) :
     DelegatingNode(), PointerInputModifierNode {
-    val input = delegate(SuspendingPointerInputModifierNode(handler))
+    val input = delegate(SuspendingPointerInputModifierNode { handler.invoke(this) })
     override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) =
         input.onPointerEvent(pointerEvent, pass, bounds)
     override fun onCancelPointerInput() = input.onCancelPointerInput()
@@ -72,7 +72,7 @@ private data class SharedPointerInputElement(val key: Any?, val handler: suspend
     ModifierNodeElement<SharedPointerInputNode>() {
     override fun create() = SharedPointerInputNode(handler)
     override fun update(node: SharedPointerInputNode) {
-        node.input.pointerInputHandler = handler
+        node.handler = handler
         node.input.resetPointerInputHandler()
     }
     override fun equals(other: Any?) = other is SharedPointerInputElement && other.key == key

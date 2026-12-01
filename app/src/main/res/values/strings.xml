@@ -325,4 +325,5 @@
     <string name="lock_screen">قفل الشاشة</string>
     <string name="hold_to_unlock">اضغط مطوّلاً لفتح القفل</string>
     <string name="episodes_list">الحلقات</string>
+    <string name="mark_watched_up_to">تحديد ما قبلها كمُشاهَد</string>
 </resources>

@@ -24,6 +24,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -162,6 +163,7 @@ fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
 private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: UserData, sharedKey: String?) {
     val container = LocalContainer.current
     val context = LocalContext.current
+    val markedText = { n: Int -> context.resources.getQuantityString(R.plurals.marked_watched, n, n) }
     val haptic = LocalHapticFeedback.current
     val background = MaterialTheme.colorScheme.background
     val tint = rememberImageColor(series.poster ?: series.backdrop ?: series.thumb, background)
@@ -442,6 +444,11 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 container.userData.setWatched(series.id, ep.v, ep.v !in user.watched)
                             },
+                            onMarkUpTo = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val n = container.userData.markWatchedUpTo(series, ep.v)
+                                android.widget.Toast.makeText(context, markedText(n), android.widget.Toast.LENGTH_SHORT).show()
+                            },
                             onTv = { watchOnTv(i, ep) },
                         )
                     }
@@ -515,6 +522,8 @@ private fun EpisodeRow(
     onPlay: () -> Unit,
     onToggleWatched: () -> Unit,
     onTv: () -> Unit,
+    /** Long press: this episode and all before it are marked watched. */
+    onMarkUpTo: () -> Unit,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     Row(
@@ -528,7 +537,7 @@ private fun EpisodeRow(
                     .border(1.5.dp, primary, RoundedCornerShape(14.dp))
                 else Modifier,
             )
-            .clickable(onClick = onPlay)
+            .combinedClickable(onClick = onPlay, onLongClick = onMarkUpTo, onLongClickLabel = stringResource(R.string.mark_watched_up_to))
             .padding(6.dp)
             .alpha(if (watched && !isCurrent) 0.6f else 1f),
         verticalAlignment = Alignment.CenterVertically,
