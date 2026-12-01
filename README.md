@@ -1,31 +1,56 @@
 # Mosalsalat · مسلسلات
 
-A personal Android app, for phones and Android TV, that collects full **Syrian, Egyptian and
-Jordanian TV series**, TV programmes and classic Arabic-dubbed cartoons from official YouTube
-channels. It organizes them into series → seasons → episodes and plays them with YouTube's
-official player. Everything runs on free services.
+A free Android app, for phones and Android TV / Google TV, that collects full **Syrian,
+Egyptian, Jordanian, Lebanese, Gulf, Iraqi and Moroccan TV series**, TV programmes and classic
+Arabic-dubbed cartoons from official YouTube channels. It organizes them into series → seasons →
+episodes and plays them with YouTube's official player. No account, no ads of its own, no
+tracking. Everything runs on free services.
+
+## Screenshots
+
+| Phone | | | |
+|---|---|---|---|
+| <img src="fastlane/metadata/android/ar/images/phoneScreenshots/1.png" width="190" alt="Home"> | <img src="fastlane/metadata/android/ar/images/phoneScreenshots/2.png" width="190" alt="Series page"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="190" alt="Browse"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="190" alt="Search"> |
+
+| Android TV | |
+|---|---|
+| <img src="fastlane/metadata/android/ar/images/tvScreenshots/1.png" width="400" alt="TV home"> | <img src="fastlane/metadata/android/ar/images/tvScreenshots/2.png" width="400" alt="TV series page"> |
+| <img src="fastlane/metadata/android/en-US/images/tvScreenshots/1.png" width="400" alt="TV home in English"> | <img src="fastlane/metadata/android/en-US/images/tvScreenshots/3.png" width="400" alt="TV search"> |
+
+The pictures are made on emulators by the **Screenshots** workflow, in Arabic and English
+(all of them are in [`fastlane/metadata/android/`](fastlane/metadata/android/)).
 
 ## Features
 
 | | |
 |---|---|
-| **Catalog** | Built from a curated list of official channels ([`pipeline/channels.yaml`](pipeline/channels.yaml)). Each playlist (or a channel's uploads) becomes a series. Episode numbers are read from titles such as "الحلقة 12", "الحلقة الثانية عشر", "ح 12" and "Episode 12", so episodes appear in the right order even when the playlist is out of order. Promos and clips are skipped. |
-| **Three sections** | Home has tabs for **مسلسلات** (drama series), **برامج** (TV programmes: talk shows, religious programmes, cooking, فوازير, games and pranks, kids' programmes, sports, documentaries) and **كرتون** (classic Arabic-dubbed cartoons). Programme episodes are dated and listed newest first. |
-| **Auto-discovery** | The daily job searches YouTube for more series: known titles from TMDB and Wikidata that aren't in the app yet, plus search phrases such as "مسلسل سوري كامل" or "مسلسل بدوي أردني". Only real series are kept: numbered, full-length episodes, no clips or promos. |
-| **New episodes, fast** | A full catalog update runs once a day, and quick updates run four more times a day. A quick update checks the channels' free RSS feeds and fetches only channels with new uploads. |
-| **Details** | Posters, story, cast, directors, year and rating come from TMDB, and for series TMDB doesn't know, from [elCinema](https://elcinema.com), Wikidata and Arabic Wikipedia. Cast is also read from "بطولة: …" lines in video descriptions. |
-| **Categories** | Country (Syria / Egypt / Jordan first), genre (social, comedy, Levantine period/شامي, Bedouin, historical, crime …), **Ramadan season**, decade, channel, actor/director, airing vs. complete. Sort by recently updated, newest, oldest, rating, A–Z or most episodes. |
-| **Search** | Arabic-aware: ignores diacritics and أ/إ/آ/ا, ة/ه, ى/ي differences, tolerates typos, and understands English letters and Arabizi (`bab al hara`, `day3a day3a`). Searches titles, actors, directors and channels. |
-| **Popular now** | **Most watched this week** (a Top 10 from YouTube view counts), "Because you watched" and "Because you loved" rows. **Loved it** / **Not for me** buttons tune the suggestions. |
-| **Watching** | Continue watching, resume from the exact second, autoplay the next episode with a countdown, skip intro, playback speed, sleep timer, picture-in-picture, subtitles (Arabic/English), *My List*, history and viewing stats. One player is kept ready, so episodes start quickly. |
-| **Airing series** | Shows when new episodes usually air (e.g. "Mon, Thu · about 9:00 PM", in your time zone). **Remind me** sends a notification when a new episode is out. |
-| **Notifications** | New episodes of series in *My List* (checked about every 8 hours) and of reminded series (checked shortly after their usual airing time). |
-| **Android TV app** | A full interface for the remote: profiles with their own lists (a kids profile can be locked with a parent PIN), video quality setting (480p/720p/1080p), H.264 playback for older TVs, "Play in the YouTube app" for TVs with an outdated web player, and a **Continue watching** row on the TV home screen. |
-| **Phone and TV sync** | Pair the phone with the TV once with a 6-digit code. After that, My List, progress, ratings and reminders sync by themselves over the home Wi-Fi. Nothing leaves the home network. |
-| **Watch on TV** | From the phone, **Watch on TV** opens the episode in the YouTube app at the same position; Cast it to any TV from there. |
-| **Extras** | Home-screen widget, backup and restore, light/dark/black themes, and a dedication page. |
-| **Languages** | Arabic by default (right-to-left), with English available in Settings. |
-| **Devices** | Android 5.0 and newer, phones, tablets and Android TV / Google TV. |
+| **Catalog** | Built from a curated list of official channels ([`pipeline/channels.yaml`](pipeline/channels.yaml)). Each playlist (or a channel's uploads) becomes a series. Episode numbers are read from titles such as "الحلقة 12", "الحلقة الثانية عشر", "ح 12" and "Episode 12", so episodes appear in the right order even when the playlist is out of order. Promos and clips are skipped. Programmes keep their newest 300 episodes; series stay complete. |
+| **Three sections** | **مسلسلات** (drama series), **برامج** (TV programmes: talk shows, religious programmes, cooking, فوازير, games, kids' programmes, sports, documentaries) and **كرتون** (classic Arabic-dubbed cartoons). |
+| **Auto-discovery** | The daily job searches YouTube for more series: known titles from TMDB, Wikidata and elCinema that aren't in the app yet, plus search phrases per country. Only real series are kept: numbered, full-length episodes. |
+| **New episodes, fast** | A full catalog update once a day, and quick updates four more times a day from the channels' free RSS feeds. The app downloads only what changed. |
+| **Details** | Posters, story, cast (with photos), directors, year, rating and episode titles/summaries from TMDB, [elCinema](https://elcinema.com), Wikidata and Arabic Wikipedia. |
+| **Finding something** | Home rows by country and genre (chosen at first start), **Top 10 this week**, new this week, Ramadan series, "Because you watched / loved". Browse by country, genre, Ramadan season, decade, channel, actor, airing vs. complete. |
+| **Search** | Arabic-aware: ignores diacritics and أ/إ/آ/ا, ة/ه, ى/ي differences, tolerates typos, understands English letters and Arabizi (`bab al hara`). Voice search. |
+| **Watching** | Continue watching from the exact second, next episode with a countdown, skip intro, speed, sleep timer, subtitles (Arabic/English), picture-in-picture, *My List*, history and stats. **Shuffle** for programmes and cartoons; **Today's episodes** plays the new episodes from My List one after another. **Mark watched up to here** with a long press. Cards show where you are ("3 days ago • 2 episodes left"). |
+| **Phone player** | Double-tap the sides to skip ±10 s, swipe for brightness (left) and volume (right), **lock** the screen for children, an Episodes sheet in landscape, headphone / Bluetooth / picture-in-picture buttons; pauses for calls and when headphones are unplugged. |
+| **Android TV app** | A full interface for the remote: hold ◀ / ▶ to move faster, ▼ for the episodes, hold Back for Home, muted previews behind Home, profiles (a kids profile with a parent PIN and a daily time limit), video quality (480p–1080p), H.264 for older TVs, "Play in the YouTube app" for old web players. On the TV home screen: **Continue watching** and a **Mosalsalat row** (new episodes, Top 10); the TV's own search finds series in the app. |
+| **Phone and TV together** | Pair once with a 6-digit code; then My List, progress, ratings and reminders sync over the home Wi-Fi. **Play on TV** continues an episode on the TV, and the phone works as its remote. Nothing leaves the home network. |
+| **Airing series** | When new episodes usually air (in your time zone); **Remind me** notifies when one is out. New episodes of series in *My List* are notified too. |
+| **Data and connection** | **Data saver** on mobile data (480p video, smaller pictures), an offline notice, and the catalog bundled in the APK so the app works before the first download. |
+| **Extras** | Home-screen widget, app icon shortcuts (Continue watching, Search, My List), backup and restore, themes (gold, black, cream, Material You, **Auto** light/dark), bigger text, in-app updates from GitHub Releases, crash reports you can send (nothing is sent by itself), a dedication page. |
+| **Languages** | Arabic by default (right-to-left), English in Settings. |
+| **Devices** | Android 5.0 and newer: phones, tablets and Android TV / Google TV. |
+
+## Install
+
+* **GitHub Releases**: every build of `main` is published as the latest release (tag `v1.0.N`);
+  download `Mosalsalat-1.0.N.apk` on the phone or TV and allow *Install unknown apps*. After that
+  the app offers new versions by itself (Settings → Check for updates).
+* **F-Droid**: the store texts, screenshots and a build recipe are ready; see
+  [`fdroid/README.md`](fdroid/README.md). An F-Droid build is signed by F-Droid, so it can't
+  update a GitHub install (uninstall first when switching).
+
+On a TV, the easiest way is a file manager or "Downloader" app, or send the APK from the phone.
 
 ## One-time setup (about 10 minutes, all free)
 
@@ -56,12 +81,8 @@ Each run writes `REPORT.md` on the `catalog` branch, with the number of titles, 
 series per channel, discovery results and anything that went wrong.
 
 ### 5. Install the app
-Every successful build is published under **Releases**. Builds of `main` are the latest
-release; builds of other branches are marked *pre-release*. On the phone or TV, download
-`Mosalsalat-x.y.z.apk` and allow *Install unknown apps* when asked. New versions install over
-the old one, and your progress is kept.
-
-On a TV, the easiest way is a file manager or "Downloader" app, or send the APK from the phone.
+See [Install](#install) above. Builds of other branches are published as *pre-releases*
+tagged `test-1.0.N`; new versions install over the old one, and your progress is kept.
 
 ### 6. (Optional) Use a private signing key
 By default, CI signs the APK with the shared key in [`app/keystore/`](app/keystore/), which is
@@ -79,10 +100,10 @@ Both devices must be on the same Wi-Fi. After pairing, the phone syncs whenever 
 opened or closed (while the TV app is open or still in memory). The TV merges into its main profile.
 
 ## Where the app gets the catalog
-The app downloads `catalog.json.gz` (about 7 MB) from the `catalog` branch of this public
-repository; no token is needed. It refreshes in the background about every 8 hours.
-Each APK also contains a copy of the catalog from the time it was built, so the app works
-even before the first download.
+The app downloads the catalog from the `catalog` branch of this public repository (no token):
+a small series list (`catalog-index.cbor.gz`), each series' episodes on demand (`episodes/`),
+and between full runs only the changes (`catalog-delta.cbor.gz`). It refreshes in the background
+about every 8 hours. Each APK also contains a copy from the time it was built.
 
 ## Adding, removing and hiding series
 Everything is in [`pipeline/channels.yaml`](pipeline/channels.yaml):
@@ -101,19 +122,31 @@ and then the one with the most episodes.
 ## Project layout
 
 ```
-pipeline/   Python catalog builder (YouTube Data API, RSS feeds, TMDB, Wikidata) and its tests
+pipeline/   Python catalog builder (YouTube Data API, RSS feeds, TMDB, Wikidata, elCinema) and its tests
 core/       Pure-Kotlin models, Arabic search, categories, suggestions (unit-tested on the JVM)
 app/        Android app (Kotlin, Jetpack Compose, Material 3) for phones and Android TV
-  data/       catalog download, user data, profiles, phone-TV sync, TV home-screen row
+  data/       catalog download, user data, profiles, phone-TV sync, TV home screen, updates
   ui/         phone screens; ui/tv/ the TV interface
-.github/    CI: catalog job (daily + quick runs), APK build, Lint report and release
+fastlane/   store texts, icon and screenshots (F-Droid)
+fdroid/     F-Droid build recipe and how to submit it
+crash-reports/  crash reports to decode (see below)
 ```
+
+### Automatic checks (GitHub Actions)
+
+| Workflow | What it does |
+|---|---|
+| **Catalog** | Builds the catalog (daily full run, quick runs) and publishes it to the `catalog` branch. |
+| **Android APK** | Unit tests, release build, Lint report, GitHub release with the APK and its code map. |
+| **UI tests** | Runs the app on a phone and an Android TV emulator: screens, Back and focus, page flow, features, and performance numbers. |
+| **Screenshots** | Store screenshots (phone and TV, Arabic and English), icon and feature graphic. |
+| **Read a crash report** | Put a crash report from the app in `crash-reports/` and push: the run decodes it into real class and line names. |
 
 Run the tests locally:
 
 ```bash
 cd pipeline && pip install -r requirements.txt && python -m pytest -q tests
-./gradlew :core:test          # requires the Android SDK for the full project
+./gradlew :core:test :app:testReleaseUnitTest   # requires the Android SDK
 ```
 
 ## Notes

@@ -64,8 +64,10 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.mosalsalat.ScreenshotTest -Pandroid.testInstrumentationRunnerArguments.screenshots=true || true
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.mosalsalat.ScreenshotTest -Pandroid.testInstrumentationRunnerArguments.screenshots=true -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || true
             mkdir -p shots/phone && adb pull /data/local/tmp/shots/. shots/phone/ || true
+            adb exec-out run-as app.mosalsalat cat cache/graphics/icon.png > shots/phone/icon.png || true
+            adb exec-out run-as app.mosalsalat cat cache/graphics/featureGraphic.png > shots/phone/featureGraphic.png || true
 
       - name: TV
         uses: reactivecircus/android-emulator-runner@v2
@@ -84,14 +86,16 @@ jobs:
         run: |
           ls -lR shots | head -60
           M=fastlane/metadata/android
+          # a fresh set: pictures from an earlier run that weren't taken again are dropped
+          rm -rf $M/*/images/phoneScreenshots $M/*/images/tvScreenshots
           for lang in ar en; do
             dir=$([ "$lang" = en ] && echo en-US || echo ar)
             mkdir -p "$M/$dir/images/phoneScreenshots" "$M/$dir/images/tvScreenshots"
             for f in shots/phone/${lang}_phone_*.png; do [ -f "$f" ] && cp "$f" "$M/$dir/images/phoneScreenshots/$(basename "$f" | sed 's/.*_//')"; done
             for f in shots/tv/${lang}_tv_*.png; do [ -f "$f" ] && cp "$f" "$M/$dir/images/tvScreenshots/$(basename "$f" | sed 's/.*_//')"; done
           done
-          [ -f shots/phone/icon.png ] && cp shots/phone/icon.png "$M/en-US/images/icon.png"
-          [ -f shots/phone/featureGraphic.png ] && cp shots/phone/featureGraphic.png "$M/en-US/images/featureGraphic.png"
+          [ -s shots/phone/icon.png ] && cp shots/phone/icon.png "$M/en-US/images/icon.png"
+          [ -s shots/phone/featureGraphic.png ] && cp shots/phone/featureGraphic.png "$M/en-US/images/featureGraphic.png"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add fastlane

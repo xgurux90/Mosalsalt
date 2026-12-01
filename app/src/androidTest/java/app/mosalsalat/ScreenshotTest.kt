@@ -33,7 +33,7 @@ import java.util.Locale
  * Store screenshots (F-Droid / README), in Arabic and English, on a phone and a TV.
  * Runs only when asked (instrumentation argument screenshots=true; see screenshots.yml).
  * Pictures go to /data/local/tmp/shots/ on the emulator: <lang>_<phone|tv>_<n>.png,
- * plus icon.png and featureGraphic.png.
+ * plus icon.png and featureGraphic.png in the app's cache (graphics/).
  */
 @RunWith(AndroidJUnit4::class)
 class ScreenshotTest {
@@ -138,15 +138,14 @@ class ScreenshotTest {
                     device.pressBack()   // close the keyboard
                     Thread.sleep(800)
                 }
-                shot("${lang}_${kind}_4")
+                shot(if (tv) "${lang}_${kind}_3" else "${lang}_${kind}_4")
             }
-            val vid = series.allEpisodes.getOrNull(2)?.episode?.v ?: series.firstVideoId!!
-            ActivityScenario.launch<MainActivity>(
-                intent().putExtra(MainActivity.EXTRA_PLAY_SERIES, series.id).putExtra(MainActivity.EXTRA_PLAY_VIDEO, vid),
-            ).use {
-                Thread.sleep(15_000)
-                if (tv) { device.pressDPadUp(); Thread.sleep(1_000) }
-                shot("${lang}_${kind}_5")
+            // (No player picture: YouTube won't play on an emulator.)
+            if (!tv) {
+                ActivityScenario.launch<MainActivity>(intent().setAction(MainActivity.ACTION_MY_LIST)).use {
+                    Thread.sleep(3_500)
+                    shot("${lang}_${kind}_5")
+                }
             }
         }
         setLanguage("")
@@ -155,7 +154,8 @@ class ScreenshotTest {
 
     /** The 512 px icon and the 1024x500 feature graphic F-Droid shows. */
     private fun storeGraphics() {
-        val dir = ctx.getExternalFilesDir("graphics")!!.apply { mkdirs() }
+        // Fetched by the workflow with "run-as" (the app stays installed after the run).
+        val dir = File(ctx.cacheDir, "graphics").apply { mkdirs() }
         val icon = AppCompatResources.getDrawable(ctx, R.mipmap.ic_launcher)!!.toBitmap(512, 512)
         File(dir, "icon.png").outputStream().use { icon.compress(Bitmap.CompressFormat.PNG, 100, it) }
         val feature = Bitmap.createBitmap(1024, 500, Bitmap.Config.ARGB_8888)
@@ -173,7 +173,5 @@ class ScreenshotTest {
             drawText("Syrian · Egyptian · Gulf series, programmes and cartoons", 426f, 380f, grey.apply { textSize = 26f })
         }
         File(dir, "featureGraphic.png").outputStream().use { feature.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        shell("cp ${dir.absolutePath}/icon.png $out/icon.png")
-        shell("cp ${dir.absolutePath}/featureGraphic.png $out/featureGraphic.png")
     }
 }
