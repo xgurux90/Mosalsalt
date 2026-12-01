@@ -15,6 +15,9 @@ import android.app.Application
 import androidx.compose.runtime.staticCompositionLocalOf
 import app.mosalsalat.data.CatalogRefreshWorker
 import app.mosalsalat.data.CatalogRepository
+import app.mosalsalat.data.Connectivity
+import app.mosalsalat.data.DataSaver
+import app.mosalsalat.data.DataSaverInterceptor
 import app.mosalsalat.data.Notifications
 import app.mosalsalat.data.ProfileStore
 import app.mosalsalat.data.Settings
@@ -34,6 +37,7 @@ class MosalsalatApp : Application(), ImageLoaderFactory {
         CrashLog.install(this)
         container = AppContainer(this)
         app.mosalsalat.ui.Labels.favouriteCountries = container.settings.homeCountries
+        app.mosalsalat.ui.Labels.favouriteGenres = container.settings.favouriteGenres
         Notifications.createChannel(this)
         CatalogRefreshWorker.schedule(this)
         container.catalog.start()
@@ -52,6 +56,7 @@ class MosalsalatApp : Application(), ImageLoaderFactory {
             .okHttpClient { container.http }   // same connections and certificates as the catalog
             .respectCacheHeaders(false)   // YouTube thumbnails say "cache briefly"; artwork rarely changes
             .allowRgb565(tv)
+            .components { add(DataSaverInterceptor { container.dataSaverActive() }) }
             .build()
     }
 }
@@ -80,6 +85,13 @@ class AppContainer(app: Application) {
     /** Phone <-> TV sync over the home network (the TV answers, the phone asks). */
     val syncServer by lazy { SyncServer(app, userData, scope) }
     val syncClient by lazy { SyncClient(app, userData, http) }
+
+    /** Online or not, mobile data or not. */
+    val connectivity by lazy { Connectivity(app) }
+
+    /** Data saver: on by itself on mobile data unless set to always / off. */
+    fun dataSaverActive(): Boolean =
+        DataSaver.active(settings.dataSaver.value, connectivity.metered.value)
 
     /** Daily viewing limit for kids profiles. */
     val kidsTime by lazy { KidsTime(app) }

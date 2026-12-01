@@ -10,6 +10,7 @@ import app.mosalsalat.data.Settings
 import androidx.compose.material.icons.filled.ClosedCaption
 import app.mosalsalat.data.KidsMeter
 import app.mosalsalat.data.WatchNext
+import app.mosalsalat.data.PlayQueue
 import android.text.format.DateFormat
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
@@ -67,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -146,7 +148,12 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     val ref = series.find(currentVid) ?: series.allEpisodes.first()
     val all = series.allEpisodes
     val pos = series.indexOf(ref.episode.v)
-    val next = all.getOrNull(pos + 1)
+    // A play queue (shuffle, today's episodes) decides what comes next while this episode is in it.
+    val inQueue = PlayQueue.contains(series.id, ref.episode.v)
+    val queued = if (inQueue) PlayQueue.nextAfter(series.id, ref.episode.v) else null
+    val next = if (inQueue) queued?.takeIf { it.first == series.id }?.let { series.find(it.second) } else all.getOrNull(pos + 1)
+    val nextElsewhere = queued?.takeIf { it.first != series.id }
+    val nextElsewhereSeries = nextElsewhere?.let { container.catalog.state.value.index?.byId?.get(it.first) }
     val prev = all.getOrNull(pos - 1)
 
     val host = LocalTvPlayerHost.current ?: return
@@ -172,15 +179,23 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     val rootFocus = remember { FocusRequester() }
     val controlsFocus = remember { FocusRequester() }
     val stillFocus = remember { FocusRequester() }
+    val episodeFocus = remember { FocusRequester() }
+    // ▼ while watching: the controls open on the episode strip, at the episode playing.
+    var focusEpisodes by remember { mutableStateOf(false) }
+    // Holding ◀ / ▶: the jump grows the longer the button is held (10 s, 30 s, 1 min);
+    // the target time shows, and the player jumps once the button is let go.
+    var seekTarget by remember { mutableStateOf<Int?>(null) }
+    var seekAt by remember { mutableLongStateOf(0L) }
 
     val currentRef by rememberUpdatedState(ref)
     val currentNext by rememberUpdatedState(next)
+    val currentNextElsewhere by rememberUpdatedState(nextElsewhere)
     val currentSpeed by rememberUpdatedState(speed)
     val onEnded by rememberUpdatedState {
         container.userData.markFinished(series.id, currentRef.episode.v)
         when {
             sleep == 0 -> { sleep = null; overlay = true }
-            container.settings.autoplayNext && currentNext != null -> {
+            container.settings.autoplayNext && (currentNext != null || currentNextElsewhere != null) -> {
                 if (autoplayStreak >= STILL_WATCHING_AFTER) stillWatching = true else countdown = AUTOPLAY_SECONDS
             }
             else -> overlay = true
@@ -259,6 +274,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         countdown = null
         second = 0
         duration = ref.episode.d
+        p.unMute()   // after a muted preview on Home
         if (ref.episode.embeddable) {
             p.loadOrCueVideo(lifecycleOwner.lifecycle, ref.episode.v,
                 container.userData.data.value.startSecondsFor(ref.episode.v).toFloat())
@@ -275,7 +291,8 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
             countdown = c - 1
         } else {
             countdown = null
-            next?.let { autoplayStreak++; currentVid = it.episode.v }
+            autoplayStreak++
+            next?.let { currentVid = it.episode.v } ?: nextElsewhere?.let { nav.replaceTop(TvDest.Play(it.first, it.second)) }
         }
     }
 
@@ -300,6 +317,11 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         runCatching {
             when {
                 stillWatching -> stillFocus.requestFocus()
+                overlay && focusEpisodes -> {
+                    focusEpisodes = false
+                    delay(80)   // the strip appears with the controls
+                    if (!episodeFocus.requestFocus()) controlsFocus.requestFocus()
+                }
                 overlay -> controlsFocus.requestFocus()
                 else -> rootFocus.requestFocus()
             }
@@ -313,7 +335,10 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     // The position changes every second; these only redraw the screen when their answer changes.
     val showSkipIntro by remember(series.id, blocked) { derivedStateOf { !blocked && introEnd > 5 && second in 2 until introEnd - 2 } }
     val showNextCard by remember(series.id, blocked, next) {
-        derivedStateOf { !blocked && next != null && (countdown != null || (duration > 60 && duration - second in 1..40)) }
+        derivedStateOf {
+            !blocked && (next != null && (countdown != null || (duration > 60 && duration - second in 1..40)) ||
+                nextElsewhere != null && countdown != null)
+        }
     }
     val started by remember { derivedStateOf { second > 0 } }
 
@@ -332,7 +357,27 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         second = target
         player?.seekTo(target.toFloat())
     }
-    fun playNext() { next?.let { countdown = null; currentVid = it.episode.v } }
+    fun playNext() {
+        countdown = null
+        next?.let { currentVid = it.episode.v } ?: nextElsewhere?.let { nav.replaceTop(TvDest.Play(it.first, it.second)) }
+    }
+    fun seekHeld(forward: Boolean, repeat: Int) {
+        val step = when {
+            repeat < 6 -> SEEK_STEP
+            repeat < 20 -> SEEK_STEP * 3
+            else -> SEEK_STEP * 6
+        }
+        val base = seekTarget ?: second
+        seekTarget = (base + if (forward) step else -step).coerceIn(0, if (duration > 0) duration - 1 else Int.MAX_VALUE)
+        seekAt = System.currentTimeMillis()
+    }
+    LaunchedEffect(seekAt) {
+        val target = seekTarget ?: return@LaunchedEffect
+        delay(650)
+        second = target
+        player?.seekTo(target.toFloat())
+        seekTarget = null
+    }
 
     // The phone remote: act on its buttons, and tell it what is playing.
     val episodeText = episodeLabel(series, ref.season.n, ref.episode.n)
@@ -388,9 +433,13 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                         }
                         true
                     }
-                    Key.DirectionLeft -> { seek(-SEEK_STEP); true }
-                    Key.DirectionRight -> { seek(SEEK_STEP); true }
-                    Key.DirectionUp, Key.DirectionDown, Key.Menu -> { overlay = true; true }
+                    Key.DirectionLeft, Key.DirectionRight -> {
+                        // The remote's ▶ always means ahead in time, in Arabic too.
+                        seekHeld(forward = e.key == Key.DirectionRight, repeat = e.nativeKeyEvent.repeatCount)
+                        true
+                    }
+                    Key.DirectionDown -> { focusEpisodes = true; overlay = true; true }
+                    Key.DirectionUp, Key.Menu -> { overlay = true; true }
                     else -> false
                 }
             }
@@ -421,7 +470,12 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         // Next episode card.
         AnimatedVisibility(showNextCard && !overlay && !stillWatching, enter = slideInHorizontally { it / 2 } + fadeIn(),
             exit = fadeOut(), modifier = Modifier.align(Alignment.BottomEnd).padding(end = TvPadH, bottom = 40.dp)) {
-            next?.let { n -> NextCard(n.episode.v, n.episode.n, countdown) }
+            next?.let { n -> NextCard(n.episode.v, stringResource(R.string.episode_n, n.episode.n), countdown) }
+                ?: nextElsewhere?.let { (sid, vid) ->
+                    val n = nextElsewhereSeries?.find(vid)?.episode?.n
+                    NextCard(vid, listOfNotNull(nextElsewhereSeries?.title, n?.let { stringResource(R.string.episode_n, it) })
+                        .joinToString(" · ").ifEmpty { sid }, countdown)
+                }
         }
 
         AnimatedVisibility(overlay || blocked, enter = fadeIn(), exit = fadeOut()) {
@@ -543,6 +597,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                                     subtitle = null,
                                     progress = if (watched) 0f else user.progress[ep.v]?.fraction ?: 0f,
                                     onClick = { currentVid = ep.v },
+                                    modifier = if (ep.v == ref.episode.v) Modifier.focusRequester(episodeFocus) else Modifier,
                                     width = 190.dp,
                                     badge = when {
                                         ep.v == ref.episode.v -> Icons.Filled.PlayArrow
@@ -563,6 +618,19 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
             Icon(Icons.Filled.Pause, null, tint = Color.White,
                 modifier = Modifier.align(Alignment.Center).size(96.dp)
                     .background(Color(0x66000000), RoundedCornerShape(48.dp)).padding(16.dp))
+        }
+
+        // Where a held ◀ / ▶ will jump to.
+        seekTarget?.let { target ->
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 40.dp)) {
+                Text(
+                    (if (target >= second) "⏩ " else "⏪ ") + clock(target),
+                    color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                        .background(Color(0x99000000), RoundedCornerShape(50)).padding(horizontal = 24.dp, vertical = 10.dp),
+                )
+                if (duration > 0) TimeBar({ target }, duration)
+            }
         }
 
         // "Are you still watching?"
@@ -589,7 +657,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
 }
 
 @Composable
-private fun NextCard(videoId: String, number: Int, countdown: Int?) {
+private fun NextCard(videoId: String, label: String, countdown: Int?) {
     Row(
         Modifier.width(420.dp)
             .background(Color(0xE6141414), RoundedCornerShape(16.dp))
@@ -603,8 +671,8 @@ private fun NextCard(videoId: String, number: Int, countdown: Int?) {
         Column {
             Text(stringResource(R.string.next_episode), color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.episode_n, number), color = Color.White, style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold)
+            Text(label, color = Color.White, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold, maxLines = 2)
             Text(
                 if (countdown != null) stringResource(R.string.tv_starts_in, countdown) else stringResource(R.string.tv_press_ok),
                 color = Color(0xCCFFFFFF), style = MaterialTheme.typography.bodySmall,

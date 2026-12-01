@@ -37,4 +37,12 @@
         <item quantity="one">%1$d hour watched together</item>
         <item quantity="other">%1$d hours watched together</item>
     </plurals>
+    <plurals name="marked_watched">
+        <item quantity="one">Marked %d episode as watched</item>
+        <item quantity="other">Marked %d episodes as watched</item>
+    </plurals>
+    <plurals name="episodes_left">
+        <item quantity="one">%d episode left</item>
+        <item quantity="other">%d episodes left</item>
+    </plurals>
 </resources>

@@ -67,7 +67,7 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           set -o pipefail
-          ./gradlew --no-daemon --stacktrace :core:test :app:assembleRelease 2>&1 | tee build.log
+          ./gradlew --no-daemon --stacktrace :core:test :app:testReleaseUnitTest :app:assembleRelease 2>&1 | tee build.log
 
       # Android Lint: a report only (see "Warnings report"); it never blocks a release.
       - name: Lint

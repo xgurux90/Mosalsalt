@@ -225,12 +225,14 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
     val ongoing = remember(index, kind) {
         if (isSeries) index.browse(Filter(status = Series.STATUS_ONGOING, kind = kind)).take(ROW_SIZE) else emptyList()
     }
-    val genreRows = remember(index, kind) {
-        when (kind) {
+    val favouriteGenres = Labels.favouriteGenres
+    val genreRows = remember(index, kind, favouriteGenres) {
+        // Favourite genres (first-start choice) first.
+        (favouriteGenres + when (kind) {
             Series.KIND_SHOW -> listOf("talk", "religious", "fawazir", "cooking", "competition", "kidsshow", "sports", "documentary")
             Series.KIND_CARTOON -> listOf("action", "comedy", "fantasy", "kids", "family", "mystery", "romance")
             else -> listOf("bedouin", "shami", "comedy", "history", "crime", "saidi")
-        }.map { g ->
+        }).distinct().map { g ->
             g to index.browse(Filter(genres = setOf(g), kind = kind)).sortedByDescending { it.poster != null }.take(ROW_SIZE)
         }.filter { it.second.size >= if (isSeries) 4 else 2 }
     }
@@ -245,7 +247,9 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
     }
     val open: (Series, String) -> Unit = { s, key -> nav.openSeries(s.id, key) }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    app.mosalsalat.ui.ScrollToTopOnReselect(app.mosalsalat.ui.Routes.HOME) { listState.animateScrollToItem(0) }
+    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
         if (featured.isNotEmpty()) {
             item(key = "featured") {
                 FeaturedBanner(

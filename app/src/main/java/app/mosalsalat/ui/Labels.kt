@@ -26,6 +26,12 @@ object Labels {
     /** Countries that can be chosen for home rows. */
     val allCountries = listOf("SY", "EG", "JO", "LB", "KW", "SA", "AE", "IQ", "MA")
 
+    /** Genres chosen as favourites: their home rows come first. */
+    var favouriteGenres by mutableStateOf(emptyList<String>())
+
+    /** Genres offered at first start. */
+    val setupGenres = listOf("social", "comedy", "history", "bedouin", "shami", "saidi", "crime", "romance", "action", "family")
+
     private val genres = mapOf(
         "drama" to R.string.genre_drama, "comedy" to R.string.genre_comedy, "history" to R.string.genre_history,
         "bedouin" to R.string.genre_bedouin, "shami" to R.string.genre_shami, "romance" to R.string.genre_romance,

@@ -53,6 +53,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.saveable.listSaver
@@ -88,6 +93,11 @@ import app.mosalsalat.data.Profile
 import app.mosalsalat.data.isForKids
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 
 /** True on Android TV / Google TV devices. */
 fun isTelevision(context: Context): Boolean {
@@ -124,6 +134,29 @@ class TvNav(start: List<TvDest>) {
     fun forgetAll() = memories.clear()
     fun go(dest: TvDest) { stack.add(dest); log("go") }
     fun top(dest: TvDest) { stack.clear(); stack.add(dest); log("top") }
+    /**
+     * Plays an episode with its series page underneath, so Back from the player lands on
+     * the series, on that episode (from "Continue watching", the phone, the TV home row).
+     */
+    fun playInSeries(series: Series?, seriesId: String, videoId: String) {
+        val detail = TvDest.Detail(seriesId)
+        series?.find(videoId)?.let { ref ->
+            val seasonIdx = series.seasons.indexOf(ref.season).coerceAtLeast(0)
+            memoryFor(detail).apply {
+                season = seasonIdx
+                onFocused("episodes-$seasonIdx", videoId, ref.indexInSeason)
+            }
+        }
+        go(detail)
+        go(TvDest.Play(seriesId, videoId))
+    }
+
+    /** The player moves on to another series (a play queue): replaces the player screen. */
+    fun replaceTop(dest: TvDest) {
+        if (stack.isNotEmpty()) stack[stack.lastIndex] = dest else stack.add(dest)
+        log("replace")
+    }
+
     fun back(): Boolean = (if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false).also { log("back") }
     private fun log(what: String) = android.util.Log.i("TvFocus", "nav $what: ${stack.joinToString(" > ")}")
 
@@ -201,7 +234,7 @@ private fun tvTypography(base: Typography): Typography {
 
 /** The whole TV app: a side menu (top-level screens) and full-screen detail / player. */
 @Composable
-fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit = {}) {
+fun TvRoot(openPlay: Pair<String, String>? = null, openSeries: String? = null, openSearch: String? = null, onDeepLinkHandled: () -> Unit = {}) {
     val container = LocalContainer.current
     val profiles by container.profiles.profiles.collectAsStateWithLifecycle()
     val profile by container.profiles.current.collectAsStateWithLifecycle()
@@ -241,8 +274,7 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
             val series = container.catalog.state.value.index?.byId?.get(req.series)
             if (container.profiles.current.value.kids && series != null && !series.isForKids()) return@collect
             nav.top(TvDest.Section(null))
-            nav.go(TvDest.Detail(req.series))
-            nav.go(TvDest.Play(req.series, req.video))
+            nav.playInSeries(series, req.series, req.video)
         }
     }
 
@@ -253,8 +285,34 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
         val series = container.catalog.state.value.index?.byId?.get(sid)
         if (container.profiles.current.value.kids && series != null && !series.isForKids()) return@LaunchedEffect
         nav.top(TvDest.Section(null))
+        nav.playInSeries(series, sid, vid)
+    }
+
+    // From the Google TV home row or the TV's own search: open that series (or Search).
+    LaunchedEffect(openSeries, openSearch) {
+        if (openSeries == null && openSearch == null) return@LaunchedEffect
+        onDeepLinkHandled()
+        if (openSearch != null) {
+            if (openSearch.isNotBlank()) nav.memoryFor(TvDest.Search).text = openSearch
+            nav.top(TvDest.Search)
+            return@LaunchedEffect
+        }
+        val sid = openSeries ?: return@LaunchedEffect
+        val series = container.catalog.state.value.index?.byId?.get(sid)
+        if (container.profiles.current.value.kids && series != null && !series.isForKids()) return@LaunchedEffect
+        nav.top(TvDest.Section(null))
         nav.go(TvDest.Detail(sid))
-        nav.go(TvDest.Play(sid, vid))
+    }
+
+    // The Mosalsalat row on the Google TV home screen (new episodes from My List, Top 10).
+    LaunchedEffect(Unit) {
+        container.catalog.state.map { it.index }.filterNotNull().distinctUntilChanged().collect { idx ->
+            withContext(Dispatchers.IO) {
+                app.mosalsalat.data.HomeChannel.update(
+                    context.applicationContext, idx, container.userData.data.value, container.profiles.current.value.kids,
+                )
+            }
+        }
     }
 
     // After a crash: offer the report as a QR code for the phone.
@@ -301,7 +359,24 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
                 }
             }
 
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            // Holding Back, from any screen: straight to Home (letting go then does nothing more).
+            var backHeld by remember { mutableStateOf(false) }
+            Box(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).onPreviewKeyEvent { e ->
+                    if (e.key != Key.Back) return@onPreviewKeyEvent false
+                    when {
+                        e.type == KeyEventType.KeyDown && (e.nativeKeyEvent.isLongPress || e.nativeKeyEvent.repeatCount >= 1) -> {
+                            if (!backHeld) {
+                                backHeld = true
+                                if (!(nav.stack.size == 1 && current == TvDest.Section(null))) nav.top(TvDest.Section(null))
+                            }
+                            true
+                        }
+                        e.type == KeyEventType.KeyUp && backHeld -> { backHeld = false; true }
+                        else -> false
+                    }
+                },
+            ) {
                 // The video sits underneath everything; it only takes the screen while playing.
                 val playing = current is TvDest.Play
                 LaunchedEffect(playing) { if (!playing) host.player?.pause() }
@@ -311,7 +386,7 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
                             (host.view.parent as? android.view.ViewGroup)?.removeView(host.view)
                             host.view
                         },
-                        modifier = if (playing) Modifier.fillMaxSize() else Modifier.size(1.dp),
+                        modifier = if (playing || chrome.preview != null) Modifier.fillMaxSize() else Modifier.size(1.dp),
                     )
                 }
                 if (topLevel) {
@@ -322,7 +397,15 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
                 } else {
                     Screen(nav, current)
                 }
+                if (current !is TvDest.Play) {
+                    app.mosalsalat.ui.components.OfflineBanner(Modifier.align(Alignment.BottomCenter))
+                }
                 chrome.quickMenu?.let { s -> TvQuickMenu(s, nav, onDismiss = { chrome.quickMenu = null }) }
+                // First start: favourite countries and genres (people who already watch skip it).
+                var setup by remember {
+                    mutableStateOf(!container.settings.setupDone && container.userData.data.value.lastWatched.isEmpty())
+                }
+                if (setup && !splash && current == TvDest.Section(null)) TvFirstSetup(onDone = { setup = false })
                 if (splash) TvSplash(onDone = { splash = false })
             }
         }

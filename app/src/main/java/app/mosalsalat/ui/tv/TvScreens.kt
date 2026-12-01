@@ -40,6 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -284,6 +285,14 @@ fun TvMyListScreen(nav: TvNav) {
 
     Column(Modifier.fillMaxSize()) {
         ScreenTitle(stringResource(R.string.nav_mylist))
+        // Today's new episodes from My List, one after another (across series).
+        val today = remember(index, user.myList, user.watched) { app.mosalsalat.data.PlayQueue.todayCount(index, user) }
+        if (today > 0) {
+            Row(Modifier.padding(start = TvPadH, bottom = 12.dp)) {
+                TvButton(stringResource(R.string.today_episodes, today), Icons.AutoMirrored.Filled.PlaylistPlay, primary = true,
+                    onClick = { app.mosalsalat.data.PlayQueue.today(index, user)?.let { (sid, vid) -> nav.playInSeries(index.byId[sid], sid, vid) } })
+            }
+        }
         if (mine.isEmpty() && history.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(TvPadH), horizontalAlignment = Alignment.CenterHorizontally) {
                 EmptyIllustration(EmptyArt.LIST, size = 170.dp)
@@ -304,7 +313,7 @@ fun TvMyListScreen(nav: TvNav) {
                             title = item.series.title,
                             subtitle = stringResource(R.string.episode_n, item.ref.episode.n),
                             progress = item.fraction,
-                            onClick = { nav.go(TvDest.Play(item.series.id, item.ref.episode.v)) },
+                            onClick = { nav.playInSeries(item.series, item.series.id, item.ref.episode.v) },
                             onFocus = { if (it) memory.onFocused("continue", item.series.id, i) },
                             onLongClick = { chrome.quickMenu = item.series },
                             width = 240.dp,
@@ -403,6 +412,11 @@ fun TvSettingsScreen(nav: TvNav) {
             }
             Text(stringResource(R.string.tv_use_youtube_app_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = TvPadH))
+            var previews by remember { mutableStateOf(settings.tvPreviews) }
+            Row(Modifier.padding(horizontal = TvPadH)) {
+                TvButton(stringResource(R.string.tv_previews), if (previews) Icons.Filled.Check else Icons.Filled.Close,
+                    primary = previews, onClick = { previews = !previews; settings.tvPreviews = previews })
+            }
             val webView = remember { WebViewInfo.current(context) }
             val oldWebView = webView == null || webView.second in 1 until WebViewInfo.MIN_MAJOR
             Text(

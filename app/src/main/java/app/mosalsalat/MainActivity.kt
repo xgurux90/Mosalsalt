@@ -40,6 +40,11 @@ class MainActivity : AppCompatActivity() {
     private var openSeriesId by mutableStateOf<String?>(null)
     private var openMyList by mutableStateOf(false)
     private var openPlay by mutableStateOf<Pair<String, String>?>(null)
+    /** App icon shortcuts: Search, or the episode to continue. */
+    private var openSearch by mutableStateOf(false)
+    /** Words typed or said in the TV's own search (opened in the app's search). */
+    private var searchQuery by mutableStateOf<String?>(null)
+    private var openContinue by mutableStateOf(false)
     private var inPip by mutableStateOf(false)
     private var pipAllowed = false
 
@@ -118,7 +123,12 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val chosen by container.settings.theme.collectAsStateWithLifecycle()
             // The TV always uses a dark look; the light theme is for phones.
-            val theme = if (television && chosen == Settings.THEME_CREAM) Settings.THEME_GOLD else chosen
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val theme = when {
+                television && (chosen == Settings.THEME_CREAM || chosen == Settings.THEME_AUTO) -> Settings.THEME_GOLD
+                chosen == Settings.THEME_AUTO -> if (systemDark) Settings.THEME_GOLD else Settings.THEME_CREAM
+                else -> chosen
+            }
             LaunchedEffect(theme) {
                 val light = theme == Settings.THEME_CREAM
                 enableEdgeToEdge(
@@ -138,12 +148,19 @@ class MainActivity : AppCompatActivity() {
                     LocalDensity provides Density(density.density, density.fontScale * textScale),
                 ) {
                     if (television) {
-                        TvRoot(openPlay) { openPlay = null }
+                        TvRoot(openPlay, openSeriesId, if (openSearch) searchQuery.orEmpty() else null) {
+                            openPlay = null
+                            openSeriesId = null
+                            openSearch = false
+                            searchQuery = null
+                        }
                     } else {
-                        AppRoot(openSeriesId, openMyList, openPlay) {
+                        AppRoot(openSeriesId, openMyList, openPlay, openSearch, openContinue) {
                             openSeriesId = null
                             openMyList = false
                             openPlay = null
+                            openSearch = false
+                            openContinue = false
                         }
                     }
                 }
@@ -163,6 +180,17 @@ class MainActivity : AppCompatActivity() {
         val playSeries = intent.getStringExtra(EXTRA_PLAY_SERIES)
         val playVideo = intent.getStringExtra(EXTRA_PLAY_VIDEO)
         openPlay = if (playSeries != null && playVideo != null) playSeries to playVideo else null
+        when (intent.action) {
+            Intent.ACTION_SEARCH -> {
+                searchQuery = intent.getStringExtra(android.app.SearchManager.QUERY).orEmpty()
+                openSearch = true
+            }
+            Intent.ACTION_VIEW -> intent.data?.takeIf { it.scheme == "mosalsalat" && it.host == "series" }
+                ?.lastPathSegment?.let { openSeriesId = it }
+            ACTION_SEARCH -> openSearch = true
+            ACTION_MY_LIST -> openMyList = true
+            ACTION_CONTINUE -> openContinue = true
+        }
     }
 
     private var lastSyncAttempt = 0L
@@ -195,6 +223,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        const val ACTION_SEARCH = "app.mosalsalat.action.SEARCH"
+        const val ACTION_MY_LIST = "app.mosalsalat.action.MY_LIST"
+        const val ACTION_CONTINUE = "app.mosalsalat.action.CONTINUE"
         const val EXTRA_SERIES_ID = "series_id"
         const val EXTRA_OPEN_MY_LIST = "open_my_list"
         const val EXTRA_PLAY_SERIES = "play_series"

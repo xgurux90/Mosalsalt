@@ -73,4 +73,20 @@
         <item quantity="many">%1$d ساعة شاهدناها معاً</item>
         <item quantity="other">%1$d ساعة شاهدناها معاً</item>
     </plurals>
+    <plurals name="marked_watched">
+        <item quantity="zero">لم تُحدَّد أي حلقة</item>
+        <item quantity="one">تمت مشاهدة حلقة واحدة</item>
+        <item quantity="two">تمت مشاهدة حلقتين</item>
+        <item quantity="few">تمت مشاهدة %d حلقات</item>
+        <item quantity="many">تمت مشاهدة %d حلقة</item>
+        <item quantity="other">تمت مشاهدة %d حلقة</item>
+    </plurals>
+    <plurals name="episodes_left">
+        <item quantity="zero">لا حلقات متبقية</item>
+        <item quantity="one">بقيت حلقة</item>
+        <item quantity="two">بقيت حلقتان</item>
+        <item quantity="few">بقيت %d حلقات</item>
+        <item quantity="many">بقيت %d حلقة</item>
+        <item quantity="other">بقيت %d حلقة</item>
+    </plurals>
 </resources>

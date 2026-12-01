@@ -11,6 +11,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
@@ -108,6 +109,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
         Discover.similarTo(series, index.catalog.series, 20).filter { !kids || it.isForKids() }
     }
     val people = remember(series, kids) { if (kids) emptyList() else (series.cast + series.directors).distinct().take(16) }
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val playFocus = remember { FocusRequester() }
     LaunchedEffect(series.id) { memory.restoreFocus(playFocus) }
     val inList = series.id in user.myList
@@ -170,6 +172,16 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                 onFocus = { if (it) memory.onFocused("buttons", "list", 1) },
                                 modifier = memory.modifierFor("buttons", "list", 1),
                             )
+                            // Programmes and cartoons: random episodes one after another.
+                            if ((series.isShow || series.kind == Series.KIND_CARTOON) && series.hasEpisodes && series.episodeCount > 2) {
+                                TvButton(
+                                    text = stringResource(R.string.shuffle_play),
+                                    icon = Icons.Filled.Shuffle,
+                                    onClick = {
+                                        app.mosalsalat.data.PlayQueue.shuffle(series, user)?.let { (sid, vid) -> nav.go(TvDest.Play(sid, vid)) }
+                                    },
+                                )
+                            }
                             val rating = user.ratings[series.id] ?: 0
                             TvButton(
                                 text = stringResource(R.string.rate_love),
@@ -269,6 +281,13 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                             onFocus = { if (it) { memory.onFocused(rowKey, ep.v, i); focusedSummary = ep.summary } },
                                             width = 240.dp,
                                             badge = if (watched) Icons.Filled.CheckCircle else null,
+                                            // Hold OK: this episode and all before it are marked watched.
+                                            onLongClick = {
+                                                val n = container.userData.markWatchedUpTo(series, ep.v)
+                                                android.widget.Toast.makeText(context,
+                                                    resources.getQuantityString(R.plurals.marked_watched, n, n),
+                                                    android.widget.Toast.LENGTH_SHORT).show()
+                                            },
                                             modifier = memory.modifierFor(rowKey, ep.v, i),
                                         )
                                     }

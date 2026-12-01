@@ -75,6 +75,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("tv_youtube_app", false)
         set(v) = prefs.edit { putBoolean("tv_youtube_app", v) }
 
+    /** TV: a focused card's first episode plays muted behind Home after 2 seconds. */
+    var tvPreviews: Boolean
+        get() = prefs.getBoolean("tv_previews", true)
+        set(v) = prefs.edit { putBoolean("tv_previews", v) }
+
     /** The dedication page is shown once by itself, then from Settings. */
     var dedicationShown: Boolean
         get() = prefs.getBoolean("dedication_shown", false)
@@ -113,6 +118,19 @@ class Settings(context: Context) {
             app.mosalsalat.ui.Labels.favouriteCountries = v
         }
 
+    /** Genres whose home rows come first (chosen at first start or in Settings). */
+    var favouriteGenres: List<String>
+        get() = (prefs.getString("fav_genres", "") ?: "").split(',').filter { it.isNotBlank() }
+        set(v) {
+            prefs.edit { putString("fav_genres", v.joinToString(",")) }
+            app.mosalsalat.ui.Labels.favouriteGenres = v
+        }
+
+    /** The first-start choice of countries and genres was shown (or skipped). */
+    var setupDone: Boolean
+        get() = prefs.getBoolean("setup_done", false)
+        set(v) = prefs.edit { putBoolean("setup_done", v) }
+
     private val _textScale = MutableStateFlow(prefs.getFloat("text_scale", 1f))
 
     /** Text size on top of the system font size: 1 = normal (TEXT_SCALES). Per device. */
@@ -121,6 +139,16 @@ class Settings(context: Context) {
     fun setTextScale(v: Float) {
         prefs.edit { putFloat("text_scale", v) }
         _textScale.value = v
+    }
+
+    private val _dataSaver = MutableStateFlow(prefs.getString("data_saver", DataSaver.AUTO) ?: DataSaver.AUTO)
+
+    /** [DataSaver.AUTO] (on mobile data), [DataSaver.ALWAYS] or [DataSaver.OFF]. */
+    val dataSaver: StateFlow<String> = _dataSaver.asStateFlow()
+
+    fun setDataSaver(v: String) {
+        prefs.edit { putString("data_saver", v) }
+        _dataSaver.value = v
     }
 
     var askedNotificationPermission: Boolean
@@ -132,6 +160,8 @@ class Settings(context: Context) {
         const val THEME_BLACK = "black"
         const val THEME_DYNAMIC = "dynamic"
         const val THEME_CREAM = "cream"
+        /** Follows the phone: Cream in light mode, Gold in dark mode. */
+        const val THEME_AUTO = "auto"
         const val SUBS_OFF = "off"
         val TEXT_SCALES = listOf(1f, 1.15f, 1.3f)
     }

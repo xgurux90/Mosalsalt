@@ -63,6 +63,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.mosalsalat.R
+import app.mosalsalat.data.continueWatching
 import app.mosalsalat.core.Filter
 import app.mosalsalat.ui.browse.BrowseScreen
 import app.mosalsalat.ui.components.LocalNavScope
@@ -116,6 +117,18 @@ object Routes {
     }
 }
 
+/** The bottom-bar tab whose first page is on screen was tapped again (route of that tab). */
+object TabReselect {
+    val events = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
+}
+
+/** Scrolls a tab's first page back to the top when its tab is tapped again. */
+@Composable
+fun ScrollToTopOnReselect(route: String, scrollToTop: suspend () -> Unit) {
+    val scroll by androidx.compose.runtime.rememberUpdatedState(scrollToTop)
+    LaunchedEffect(route) { TabReselect.events.collect { if (it == route) scroll() } }
+}
+
 /** Callbacks screens use to move around. */
 class Nav(private val controller: NavHostController, private val currentTab: () -> String = { Routes.HOME }) {
     /**
@@ -139,6 +152,14 @@ class Nav(private val controller: NavHostController, private val currentTab: () 
     fun remote() = go(Routes.REMOTE)
     fun back() { controller.popBackStack() }
 
+    /** The player moves on to another series (a play queue): replaces the player page. */
+    fun replacePlay(seriesId: String, videoId: String) {
+        val current = controller.currentBackStackEntry?.destination?.id
+        controller.navigate(Routes.player(seriesId, videoId)) {
+            if (current != null) popUpTo(current) { inclusive = true }
+        }
+    }
+
     /** Links from outside the app (notifications, the TV, widgets): opened even during start-up. */
     fun openLink(route: String) = controller.navigate(route)
 
@@ -153,6 +174,7 @@ class Nav(private val controller: NavHostController, private val currentTab: () 
             val root = runCatching { controller.getBackStackEntry(pattern) }.getOrNull()
             if (root != null) {
                 if (controller.currentBackStackEntry?.id != root.id) controller.popBackStack(root.destination.id, inclusive = false)
+                else TabReselect.events.tryEmit(route)   // already there: back to the top of the page
                 return
             }
         }
@@ -192,7 +214,14 @@ private fun NavGraphBuilder.screen(
 }
 
 @Composable
-fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, String>?, onDeepLinkHandled: () -> Unit) {
+fun AppRoot(
+    openSeriesId: String?,
+    openMyList: Boolean,
+    openPlay: Pair<String, String>?,
+    openSearch: Boolean = false,
+    openContinue: Boolean = false,
+    onDeepLinkHandled: () -> Unit,
+) {
     val controller = rememberNavController()
     val backStack by controller.currentBackStackEntryAsState()
     val route = backStack?.destination?.route.orEmpty()
@@ -208,8 +237,15 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val playerConfig by container.settings.playerConfig.collectAsStateWithLifecycle()
+    // Data saver (480p): taken into account when the player is (re)started, never in the middle of an episode.
+    val saverMode by container.settings.dataSaver.collectAsStateWithLifecycle()
+    val metered by container.connectivity.metered.collectAsStateWithLifecycle()
+    var saveData by remember { mutableStateOf(container.dataSaverActive()) }
+    LaunchedEffect(saverMode, metered, route) {
+        if (!route.startsWith("player")) saveData = app.mosalsalat.data.DataSaver.active(saverMode, metered)
+    }
     var playerHost by remember { mutableStateOf<PhonePlayerHost?>(null) }
-    LaunchedEffect(playerConfig) {
+    LaunchedEffect(playerConfig, saveData) {
         if (playerHost == null) {
             // Starting the player's web view takes a moment of the main thread: not while the
             // home screen is being scrolled, but when a series or player opens, or the app is idle.
@@ -219,7 +255,7 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
             }
             awaitMainThreadIdle()
         }
-        playerHost = PhonePlayerHost(context, container.settings)
+        playerHost = PhonePlayerHost(context, container.settings, saveData)
     }
     DisposableEffect(lifecycleOwner, playerHost) {
         val host = playerHost
@@ -230,6 +266,15 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
                 it.view.release()
             }
         }
+    }
+
+    // First start: favourite countries and genres, once the dedication has been seen
+    // (people who already watch skip it).
+    var setup by remember {
+        mutableStateOf(!container.settings.setupDone && container.userData.data.value.lastWatched.isEmpty())
+    }
+    if (setup && route == Routes.HOME && container.settings.dedicationShown) {
+        app.mosalsalat.ui.components.FirstSetupDialog(onDone = { setup = false })
     }
 
     // After a crash: offer to send the report.
@@ -248,10 +293,22 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
         }
     }
 
-    LaunchedEffect(openSeriesId, openMyList, openPlay) {
-        if (openSeriesId == null && !openMyList && openPlay == null) return@LaunchedEffect
+    LaunchedEffect(openSeriesId, openMyList, openPlay, openSearch, openContinue) {
+        if (openSeriesId == null && !openMyList && openPlay == null && !openSearch && !openContinue) return@LaunchedEffect
         controller.currentBackStackEntryFlow.first()
         when {
+            openSearch -> { nav.tab(Routes.SEARCH); onDeepLinkHandled() }
+            openContinue -> {
+                // The catalog may still be loading at start: wait for it (briefly).
+                // (and for the recently watched series' episodes, which arrive just after).
+                val item = withTimeoutOrNull(10_000) {
+                    container.catalog.state.first { st ->
+                        st.index?.let { container.userData.data.value.continueWatching(it).isNotEmpty() } == true
+                    }.index?.let { container.userData.data.value.continueWatching(it).firstOrNull() }
+                }
+                if (item != null) nav.openLink(Routes.player(item.series.id, item.ref.episode.v)) else nav.tab(Routes.MY_LIST)
+                onDeepLinkHandled()
+            }
             openPlay != null -> { nav.openLink(Routes.player(openPlay.first, openPlay.second)); onDeepLinkHandled() }
             openSeriesId != null -> { nav.openLink(Routes.series(openSeriesId, null)); onDeepLinkHandled() }
             openMyList -> { nav.tab(Routes.MY_LIST); onDeepLinkHandled() }
@@ -261,7 +318,8 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
     CompositionLocalProvider(LocalPhonePlayerHost provides playerHost) {
     Scaffold(
         bottomBar = {
-            if (showBar) {
+            if (showBar) androidx.compose.foundation.layout.Column {
+                app.mosalsalat.ui.components.OfflineBanner()
                 NavigationBar {
                     tabs.forEach { tab ->
                         NavigationBarItem(

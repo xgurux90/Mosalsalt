@@ -102,6 +102,8 @@ class TvChrome {
     val railFocus = FocusRequester()
     var railHasFocus by mutableStateOf(false)
     var quickMenu by mutableStateOf<Series?>(null)
+    /** Video id of the muted preview playing behind Home, or null. */
+    var preview by mutableStateOf<String?>(null)
 }
 
 val LocalTvChrome = staticCompositionLocalOf { TvChrome() }

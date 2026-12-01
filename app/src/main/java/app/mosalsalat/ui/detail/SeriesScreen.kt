@@ -24,6 +24,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -162,6 +164,8 @@ fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
 private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: UserData, sharedKey: String?) {
     val container = LocalContainer.current
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    val markedText = { n: Int -> resources.getQuantityString(R.plurals.marked_watched, n, n) }
     val haptic = LocalHapticFeedback.current
     val background = MaterialTheme.colorScheme.background
     val tint = rememberImageColor(series.poster ?: series.backdrop ?: series.thumb, background)
@@ -277,6 +281,17 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                                 if (r.isContinue) stringResource(R.string.continue_episode, r.ref.episode.n)
                                 else stringResource(R.string.play_episode, r.ref.episode.n),
                             )
+                        }
+                    }
+                    // Programmes and cartoons: random episodes one after another.
+                    if ((series.isShow || series.kind == Series.KIND_CARTOON) && series.hasEpisodes && series.episodeCount > 2) {
+                        OutlinedButton(
+                            onClick = { app.mosalsalat.data.PlayQueue.shuffle(series, user)?.let { (sid, vid) -> nav.play(sid, vid) } },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Filled.Shuffle, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.shuffle_play))
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -442,6 +457,11 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 container.userData.setWatched(series.id, ep.v, ep.v !in user.watched)
                             },
+                            onMarkUpTo = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val n = container.userData.markWatchedUpTo(series, ep.v)
+                                android.widget.Toast.makeText(context, markedText(n), android.widget.Toast.LENGTH_SHORT).show()
+                            },
                             onTv = { watchOnTv(i, ep) },
                         )
                     }
@@ -515,6 +535,8 @@ private fun EpisodeRow(
     onPlay: () -> Unit,
     onToggleWatched: () -> Unit,
     onTv: () -> Unit,
+    /** Long press: this episode and all before it are marked watched. */
+    onMarkUpTo: () -> Unit,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     Row(
@@ -528,7 +550,7 @@ private fun EpisodeRow(
                     .border(1.5.dp, primary, RoundedCornerShape(14.dp))
                 else Modifier,
             )
-            .clickable(onClick = onPlay)
+            .combinedClickable(onClick = onPlay, onLongClick = onMarkUpTo, onLongClickLabel = stringResource(R.string.mark_watched_up_to))
             .padding(6.dp)
             .alpha(if (watched && !isCurrent) 0.6f else 1f),
         verticalAlignment = Alignment.CenterVertically,

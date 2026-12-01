@@ -44,6 +44,7 @@ fun BrowseScreen(nav: Nav, initial: Filter) {
     val state by container.catalog.state.collectAsStateWithLifecycle()
     var filter by remember(initial) { mutableStateOf(initial) }
     val gridState = rememberLazyGridState()
+    app.mosalsalat.ui.ScrollToTopOnReselect(app.mosalsalat.ui.Routes.BROWSE) { gridState.animateScrollToItem(0) }
     LaunchedEffect(filter) { gridState.scrollToItem(0) }
 
     Scaffold(

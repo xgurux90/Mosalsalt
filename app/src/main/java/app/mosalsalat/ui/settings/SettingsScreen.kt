@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -137,7 +138,9 @@ fun SettingsScreen(nav: Nav) {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(stringResource(R.string.settings_theme))
             val theme by settings.theme.collectAsStateWithLifecycle()
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = theme == Settings.THEME_AUTO, onClick = { settings.setTheme(Settings.THEME_AUTO) },
+                    label = { Text(stringResource(R.string.theme_auto)) })
                 FilterChip(selected = theme == Settings.THEME_GOLD, onClick = { settings.setTheme(Settings.THEME_GOLD) },
                     label = { Text(stringResource(R.string.theme_gold)) })
                 FilterChip(selected = theme == Settings.THEME_BLACK, onClick = { settings.setTheme(Settings.THEME_BLACK) },
@@ -149,6 +152,20 @@ fun SettingsScreen(nav: Nav) {
                         label = { Text(stringResource(R.string.theme_dynamic)) })
                 }
             }
+
+            Section(stringResource(R.string.settings_data_saver))
+            val saver by settings.dataSaver.collectAsStateWithLifecycle()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((value, label) in listOf(
+                    app.mosalsalat.data.DataSaver.AUTO to R.string.data_saver_auto,
+                    app.mosalsalat.data.DataSaver.ALWAYS to R.string.data_saver_always,
+                    app.mosalsalat.data.DataSaver.OFF to R.string.data_saver_off,
+                )) {
+                    FilterChip(selected = saver == value, onClick = { settings.setDataSaver(value) }, label = { Text(stringResource(label)) })
+                }
+            }
+            Text(stringResource(R.string.data_saver_help), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             Section(stringResource(R.string.settings_text_size))
             val textScale by settings.textScale.collectAsStateWithLifecycle()

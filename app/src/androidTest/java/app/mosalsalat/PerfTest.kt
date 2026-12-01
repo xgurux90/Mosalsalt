@@ -37,7 +37,8 @@ class PerfTest {
 
     @Test fun startupAndScrolling() {
         ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
-            .putBoolean("dedication_shown", true).putBoolean("locale_init", true)
+            .putBoolean("dedication_shown", true)
+            .putBoolean("setup_done", true).putBoolean("locale_init", true)
             .putBoolean("webview_checked", true).commit()
         ctx.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putLong("checked", System.currentTimeMillis()).commit()
 

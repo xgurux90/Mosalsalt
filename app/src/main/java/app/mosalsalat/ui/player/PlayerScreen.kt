@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Speed
@@ -70,6 +71,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -96,6 +98,7 @@ import app.mosalsalat.MainActivity
 import app.mosalsalat.R
 import app.mosalsalat.core.EpisodeRef
 import app.mosalsalat.core.Series
+import app.mosalsalat.data.PlayQueue
 import app.mosalsalat.data.startSecondsFor
 import app.mosalsalat.ui.Nav
 import app.mosalsalat.ui.components.episodeLabel
@@ -136,7 +139,12 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     val ref: EpisodeRef = series.find(currentVid) ?: series.allEpisodes.first()
     val all = series.allEpisodes
     val pos = series.indexOf(ref.episode.v)
-    val next = all.getOrNull(pos + 1)
+    // A play queue (shuffle, today's episodes) decides what comes next while this episode is in it.
+    val inQueue = PlayQueue.contains(series.id, ref.episode.v)
+    val queued = if (inQueue) PlayQueue.nextAfter(series.id, ref.episode.v) else null
+    val next = if (inQueue) queued?.takeIf { it.first == series.id }?.let { series.find(it.second) } else all.getOrNull(pos + 1)
+    val nextElsewhere = queued?.takeIf { it.first != series.id }
+    val nextElsewhereTitle = nextElsewhere?.let { container.catalog.state.value.index?.byId?.get(it.first)?.title }
     val prev = all.getOrNull(pos - 1)
 
     val player = host.player
@@ -155,15 +163,22 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     var duration by remember { mutableIntStateOf(0) }
     var introEnd by remember(series.id) { mutableIntStateOf(container.settings.introSeconds(series.id)) }
     val currentSpeed by rememberUpdatedState(speed)
+    var playing by remember { mutableStateOf(false) }
+    // Lock: touches do nothing (a child watching); hold the lock to open it again.
+    var locked by rememberSaveable { mutableStateOf(false) }
+    var episodesSheet by remember { mutableStateOf(false) }
+    // The app's own buttons over the video, for a few seconds after a tap.
+    var overlayAt by remember { mutableLongStateOf(0L) }
 
     // Always-current values for the long-lived player listener.
     val currentRef by rememberUpdatedState(ref)
     val currentNext by rememberUpdatedState(next)
+    val currentNextElsewhere by rememberUpdatedState(nextElsewhere)
     val onEnded by rememberUpdatedState {
         container.userData.markFinished(series.id, currentRef.episode.v)
         if (sleepAfterEpisode) {
             sleepAfterEpisode = false
-        } else if (container.settings.autoplayNext && currentNext != null) {
+        } else if (container.settings.autoplayNext && (currentNext != null || currentNextElsewhere != null)) {
             countdown = AUTOPLAY_SECONDS
         }
     }
@@ -210,13 +225,14 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
             override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
                 when (state) {
                     PlayerConstants.PlayerState.PLAYING -> {
+                        playing = true
                         error = null
                         countdown = null
                         youTubePlayer.setPlaybackRate(rateFor(currentSpeed))
                         if (kidsMeter != null && container.kidsTime.isUsedUp()) { youTubePlayer.pause(); setTimeUp(true) }
                     }
-                    PlayerConstants.PlayerState.PAUSED -> saveProgress(tracker.currentSecond)
-                    PlayerConstants.PlayerState.ENDED -> onEnded()
+                    PlayerConstants.PlayerState.PAUSED -> { playing = false; saveProgress(tracker.currentSecond) }
+                    PlayerConstants.PlayerState.ENDED -> { playing = false; onEnded() }
                     else -> Unit
                 }
             }
@@ -291,7 +307,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
             countdown = c - 1
         } else {
             countdown = null
-            next?.let { currentVid = it.episode.v }
+            next?.let { currentVid = it.episode.v } ?: nextElsewhere?.let { nav.replacePlay(it.first, it.second) }
         }
     }
 
@@ -318,7 +334,41 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
         if (fullscreenView != null) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
-    BackHandler(enabled = fullscreenView != null) { exitFullscreen?.invoke() }
+    BackHandler(enabled = fullscreenView != null && !locked) { exitFullscreen?.invoke() }
+    BackHandler(enabled = locked) { overlayAt = System.currentTimeMillis() }   // locked: Back does nothing
+
+    PlayerMediaSession(
+        title = series.title,
+        subtitle = episodeLabel(series, ref.season.n, ref.episode.n),
+        playing = playing,
+        positionSec = { second },
+        durationSec = duration.takeIf { it > 0 } ?: ref.episode.d,
+        hasNext = next != null,
+        hasPrevious = prev != null,
+        actions = object : MediaActions {
+            override fun play() { player?.play() }
+            override fun pause() { player?.pause() }
+            override fun next() { next?.let { currentVid = it.episode.v } }
+            override fun previous() { prev?.let { currentVid = it.episode.v } }
+            override fun seekTo(seconds: Int) { player?.seekTo(seconds.toFloat()) }
+        },
+    )
+    val seekBy: (Int) -> Unit = { delta -> player?.seekTo((second + delta).coerceAtLeast(0).toFloat()) }
+    // Over the video (and over YouTube's full-screen view): gestures, the lock and, in
+    // landscape, Episodes and Lock buttons after a tap.
+    val videoOverlays: @Composable () -> Unit = {
+        if (!inPip) {
+            PlayerGestureLayer(onSeek = seekBy, onTap = { overlayAt = System.currentTimeMillis() }, enabled = !locked)
+            if (landscape || fullscreenView != null) {
+                LandscapeButtons(
+                    shownAt = overlayAt,
+                    locked = locked,
+                    onEpisodes = { episodesSheet = true },
+                    onLock = { locked = true },
+                )
+            }
+        }
+    }
 
     val tvScope = rememberCoroutineScope()
     val sentToTv = stringResource(R.string.play_on_tv_sent)
@@ -386,6 +436,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                         })
                     },
                 )
+                if (fullscreenView == null) videoOverlays()
                 if (timeUp) {
                     KidsTimeUp(onExtended = { timeUp = false; player?.play() })
                 }
@@ -428,7 +479,8 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                             container.settings.playbackSpeed = it
                             player?.setPlaybackRate(rateFor(it))
                         },
-                        onSeek = { delta -> player?.seekTo((second + delta).coerceAtLeast(0).toFloat()) },
+                        onSeek = seekBy,
+                        onLock = { locked = true },
                         sleepAtMs = sleepAtMs,
                         sleepAfterEpisode = sleepAfterEpisode,
                         onSleep = { minutes ->
@@ -529,20 +581,38 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
+                Box(Modifier.fillMaxSize()) { videoOverlays() }
             }
         }
 
         if (!inPip) countdown?.let { c ->
+            nextElsewhere?.takeIf { next == null }?.let { (sid, vid) ->
+                UpNext(
+                    text = stringResource(R.string.up_next_series_in, nextElsewhereTitle ?: "", c),
+                    onPlayNow = { countdown = null; nav.replacePlay(sid, vid) },
+                    onCancel = { countdown = null },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                )
+            }
             next?.let { n ->
                 UpNext(
-                    episodeNumber = n.episode.n,
-                    seconds = c,
+                    text = stringResource(R.string.up_next_in, n.episode.n, c),
                     onPlayNow = { countdown = null; currentVid = n.episode.v },
                     onCancel = { countdown = null },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
                 )
             }
         }
+        if (locked && !inPip) LockedOverlay(shownAt = overlayAt, onTouch = { overlayAt = System.currentTimeMillis() }, onUnlock = { locked = false })
+    }
+    if (episodesSheet) {
+        EpisodesSheet(
+            series = series,
+            current = ref,
+            watched = user.watched,
+            onPick = { v -> currentVid = v; episodesSheet = false },
+            onDismiss = { episodesSheet = false },
+        )
     }
 }
 
@@ -566,6 +636,7 @@ private fun PlayerTools(
     speed: Float,
     onSpeed: (Float) -> Unit,
     onSeek: (Int) -> Unit,
+    onLock: () -> Unit,
     sleepAtMs: Long?,
     sleepAfterEpisode: Boolean,
     onSleep: (Int?) -> Unit,
@@ -583,6 +654,7 @@ private fun PlayerTools(
     ) {
         IconButton(onClick = { onSeek(-10) }) { Icon(Icons.Filled.Replay10, stringResource(R.string.back_10)) }
         IconButton(onClick = { onSeek(10) }) { Icon(Icons.Filled.Forward10, stringResource(R.string.forward_10)) }
+        IconButton(onClick = onLock) { Icon(Icons.Filled.Lock, stringResource(R.string.lock_screen)) }
         Box {
             TextButton(onClick = { speedMenu = true }) {
                 Icon(Icons.Filled.Speed, null, Modifier.size(18.dp))
@@ -646,11 +718,11 @@ private fun BlockedOverlay(message: String, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun UpNext(episodeNumber: Int, seconds: Int, onPlayNow: () -> Unit, onCancel: () -> Unit, modifier: Modifier) {
+private fun UpNext(text: String, onPlayNow: () -> Unit, onCancel: () -> Unit, modifier: Modifier) {
     Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 6.dp) {
         Column(Modifier.padding(12.dp)) {
-            Text(stringResource(R.string.up_next_in, episodeNumber, seconds), style = MaterialTheme.typography.titleSmall)
+            Text(text, style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
                 Button(onClick = onPlayNow) { Text(stringResource(R.string.play_now)) }
