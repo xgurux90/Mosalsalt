@@ -9,7 +9,17 @@ plugins {
 
 fun env(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }
 
-val runNumber = (env("GITHUB_RUN_NUMBER") ?: "1").toInt()
+/** The last number of the release tag this commit carries (v1.0.78 -> 78), for builds outside GitHub Actions (F-Droid). */
+fun tagNumber(): Int? = runCatching {
+    providers.exec {
+        commandLine("git", "describe", "--tags", "--exact-match", "--match", "v*")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim().substringAfterLast('.').toIntOrNull()
+}.getOrNull()
+
+// Version: the GitHub Actions run number (releases are tagged v1.0.<run>); elsewhere
+// -PappVersionCode=N, or the release tag being built.
+val runNumber = (env("GITHUB_RUN_NUMBER") ?: findProperty("appVersionCode")?.toString())?.toIntOrNull() ?: tagNumber() ?: 1
 val repoSlug = env("GITHUB_REPOSITORY") ?: "xgurux90/Mosalsalt"
 
 android {
@@ -26,6 +36,8 @@ android {
         buildConfigField("String", "CATALOG_URL",
             "\"https://raw.githubusercontent.com/$repoSlug/catalog/catalog.json\"")
         buildConfigField("String", "REPO_URL", "\"https://github.com/$repoSlug\"")
+        // In-app updates from GitHub Releases; builds for F-Droid turn them off (-PselfUpdate=false).
+        buildConfigField("boolean", "SELF_UPDATE", (findProperty("selfUpdate")?.toString() ?: "true").toBoolean().toString())
     }
 
     signingConfigs {
@@ -40,7 +52,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
-            signingConfig = signingConfigs.getByName("shared")
+            // F-Droid signs with its own key: -Punsigned=true leaves the APK unsigned.
+            signingConfig = if (findProperty("unsigned")?.toString() == "true") null else signingConfigs.getByName("shared")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {

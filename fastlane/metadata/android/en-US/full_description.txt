@@ -1,0 +1,30 @@
+<p>Mosalsalat gathers Syrian, Egyptian, Jordanian, Lebanese, Gulf, Iraqi and Moroccan TV series, programmes and dubbed cartoons that their owners publish for free on YouTube, and lays them out like a streaming app: seasons and episodes in order, posters, cast, and where you stopped. It works on phones and on Android TV / Google TV.</p>
+
+<p><b>Watching</b></p>
+<ul>
+<li>Continue where you stopped, on the phone or the TV; the two keep each other up to date over the home network.</li>
+<li>Next episode by itself, skip intro, speed, sleep timer, subtitles (Arabic / English), picture-in-picture.</li>
+<li>Phone: double-tap to skip 10 s, swipe for brightness and volume, lock the screen for children, headphone and Bluetooth buttons.</li>
+<li>TV: a remote-friendly player, hold ◀ / ▶ to move faster, episodes on ▼.</li>
+<li>Shuffle for programmes and cartoons; "Today's episodes" plays the new episodes from My List one after another.</li>
+</ul>
+
+<p><b>Finding something</b></p>
+<ul>
+<li>Home rows by country and genre (chosen at first start), Top 10 of the week, new this week, Ramadan series, ratings.</li>
+<li>Search that understands Arabic spelling variants, actor pages, filters by country, year, genre and status.</li>
+<li>Alerts for new episodes of the series in My List and reminders for airing times.</li>
+<li>TV: a row on the Google TV home screen and results in the TV's own search.</li>
+</ul>
+
+<p><b>For families</b></p>
+<ul>
+<li>Profiles, a kids profile with only cartoons and children's programmes, a parent PIN and a daily time limit.</li>
+</ul>
+
+<p><b>Private</b></p>
+<ul>
+<li>No account, no ads, no tracking. Watch history stays on your devices. Data saver on mobile data.</li>
+</ul>
+
+<p>The catalogue is built daily from public sources (YouTube, TMDB, Wikidata, Wikipedia, elCinema) and downloaded as a small file. Videos play through YouTube's embedded player, so YouTube's terms and adverts apply to the videos themselves.</p>
