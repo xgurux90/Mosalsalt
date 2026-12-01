@@ -20,14 +20,14 @@ RepoType: git
 Repo: https://github.com/xgurux90/Mosalsalt.git
 
 Builds:
-  - versionName: 1.0.78
-    versionCode: 78
-    commit: v1.0.78
+  - versionName: 1.0.82
+    versionCode: 82
+    commit: v1.0.82
     subdir: app
     gradle:
       - yes
     gradleprops:
-      - appVersionCode=78
+      - appVersionCode=82
       - selfUpdate=false
       - unsigned=true
     prebuild:
@@ -40,5 +40,5 @@ Builds:
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$
 UpdateCheckData: '.|v1\.0\.(\d+)|.|v(.*)'
-CurrentVersion: 1.0.78
-CurrentVersionCode: 78
+CurrentVersion: 1.0.82
+CurrentVersionCode: 82
