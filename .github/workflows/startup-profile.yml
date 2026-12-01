@@ -69,6 +69,7 @@ jobs:
           script: |
             adb root && sleep 5 && adb wait-for-device
             ./gradlew --no-daemon :baselineprofile:connectedProfilingAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || true
+            adb logcat -d | grep -iE "benchmark|baseline|TestRunner|AndroidRuntime|Instrumentation|macro" | tail -120 || true
             mkdir -p profile-out && for f in $(adb shell "find /sdcard /data/local/tmp -name '*baseline-prof*.txt' 2>/dev/null" | tr -d '\r'); do echo "found $f"; adb pull "$f" profile-out/ || true; done
             find baselineprofile/build/outputs profile-out -name "*baseline-prof*.txt" | head
 
