@@ -132,6 +132,8 @@ class Settings(context: Context) {
         const val THEME_BLACK = "black"
         const val THEME_DYNAMIC = "dynamic"
         const val THEME_CREAM = "cream"
+        /** Follows the phone: Cream in light mode, Gold in dark mode. */
+        const val THEME_AUTO = "auto"
         const val SUBS_OFF = "off"
         val TEXT_SCALES = listOf(1f, 1.15f, 1.3f)
     }

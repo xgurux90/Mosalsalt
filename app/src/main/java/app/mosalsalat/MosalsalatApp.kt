@@ -81,6 +81,9 @@ class AppContainer(app: Application) {
     val syncServer by lazy { SyncServer(app, userData, scope) }
     val syncClient by lazy { SyncClient(app, userData, http) }
 
+    /** Online or not, mobile data or not. */
+    val connectivity by lazy { app.mosalsalat.data.Connectivity(app) }
+
     /** Daily viewing limit for kids profiles. */
     val kidsTime by lazy { KidsTime(app) }
 

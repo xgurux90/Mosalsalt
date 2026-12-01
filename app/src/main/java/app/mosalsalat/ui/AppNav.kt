@@ -116,6 +116,18 @@ object Routes {
     }
 }
 
+/** The bottom-bar tab whose first page is on screen was tapped again (route of that tab). */
+object TabReselect {
+    val events = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
+}
+
+/** Scrolls a tab's first page back to the top when its tab is tapped again. */
+@Composable
+fun ScrollToTopOnReselect(route: String, scrollToTop: suspend () -> Unit) {
+    val scroll by androidx.compose.runtime.rememberUpdatedState(scrollToTop)
+    LaunchedEffect(route) { TabReselect.events.collect { if (it == route) scroll() } }
+}
+
 /** Callbacks screens use to move around. */
 class Nav(private val controller: NavHostController, private val currentTab: () -> String = { Routes.HOME }) {
     /**
@@ -153,6 +165,7 @@ class Nav(private val controller: NavHostController, private val currentTab: () 
             val root = runCatching { controller.getBackStackEntry(pattern) }.getOrNull()
             if (root != null) {
                 if (controller.currentBackStackEntry?.id != root.id) controller.popBackStack(root.destination.id, inclusive = false)
+                else TabReselect.events.tryEmit(route)   // already there: back to the top of the page
                 return
             }
         }
@@ -261,7 +274,8 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
     CompositionLocalProvider(LocalPhonePlayerHost provides playerHost) {
     Scaffold(
         bottomBar = {
-            if (showBar) {
+            if (showBar) androidx.compose.foundation.layout.Column {
+                app.mosalsalat.ui.components.OfflineBanner()
                 NavigationBar {
                     tabs.forEach { tab ->
                         NavigationBarItem(

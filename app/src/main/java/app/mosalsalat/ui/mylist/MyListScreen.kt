@@ -70,7 +70,10 @@ fun MyListScreen(nav: Nav) {
                 if (list.isEmpty()) {
                     EmptyState(stringResource(R.string.mylist_empty), art = EmptyArt.LIST)
                 } else {
+                    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+                    app.mosalsalat.ui.ScrollToTopOnReselect(app.mosalsalat.ui.Routes.MY_LIST) { gridState.animateScrollToItem(0) }
                     LazyVerticalGrid(
+                        state = gridState,
                         columns = GridCells.Adaptive(108.dp),
                         contentPadding = PaddingValues(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

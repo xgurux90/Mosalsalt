@@ -290,7 +290,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
                                                 title = item.series.title,
                                                 subtitle = stringResource(R.string.episode_n, item.ref.episode.n),
                                                 progress = item.fraction,
-                                                onClick = { nav.go(TvDest.Play(item.series.id, item.ref.episode.v)) },
+                                                onClick = { nav.playInSeries(item.series, item.series.id, item.ref.episode.v) },
                                                 onFocus = {
                                                     if (it) {
                                                         focus.card = item.series

@@ -304,7 +304,7 @@ fun TvMyListScreen(nav: TvNav) {
                             title = item.series.title,
                             subtitle = stringResource(R.string.episode_n, item.ref.episode.n),
                             progress = item.fraction,
-                            onClick = { nav.go(TvDest.Play(item.series.id, item.ref.episode.v)) },
+                            onClick = { nav.playInSeries(item.series, item.series.id, item.ref.episode.v) },
                             onFocus = { if (it) memory.onFocused("continue", item.series.id, i) },
                             onLongClick = { chrome.quickMenu = item.series },
                             width = 240.dp,

@@ -245,7 +245,9 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
     }
     val open: (Series, String) -> Unit = { s, key -> nav.openSeries(s.id, key) }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    app.mosalsalat.ui.ScrollToTopOnReselect(app.mosalsalat.ui.Routes.HOME) { listState.animateScrollToItem(0) }
+    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
         if (featured.isNotEmpty()) {
             item(key = "featured") {
                 FeaturedBanner(

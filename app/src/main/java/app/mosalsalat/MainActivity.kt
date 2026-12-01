@@ -118,7 +118,12 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val chosen by container.settings.theme.collectAsStateWithLifecycle()
             // The TV always uses a dark look; the light theme is for phones.
-            val theme = if (television && chosen == Settings.THEME_CREAM) Settings.THEME_GOLD else chosen
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val theme = when {
+                television && (chosen == Settings.THEME_CREAM || chosen == Settings.THEME_AUTO) -> Settings.THEME_GOLD
+                chosen == Settings.THEME_AUTO -> if (systemDark) Settings.THEME_GOLD else Settings.THEME_CREAM
+                else -> chosen
+            }
             LaunchedEffect(theme) {
                 val light = theme == Settings.THEME_CREAM
                 enableEdgeToEdge(

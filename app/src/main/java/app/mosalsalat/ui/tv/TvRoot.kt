@@ -53,6 +53,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.saveable.listSaver
@@ -124,6 +129,23 @@ class TvNav(start: List<TvDest>) {
     fun forgetAll() = memories.clear()
     fun go(dest: TvDest) { stack.add(dest); log("go") }
     fun top(dest: TvDest) { stack.clear(); stack.add(dest); log("top") }
+    /**
+     * Plays an episode with its series page underneath, so Back from the player lands on
+     * the series, on that episode (from "Continue watching", the phone, the TV home row).
+     */
+    fun playInSeries(series: Series?, seriesId: String, videoId: String) {
+        val detail = TvDest.Detail(seriesId)
+        series?.find(videoId)?.let { ref ->
+            val seasonIdx = series.seasons.indexOf(ref.season).coerceAtLeast(0)
+            memoryFor(detail).apply {
+                season = seasonIdx
+                onFocused("episodes-$seasonIdx", videoId, ref.indexInSeason)
+            }
+        }
+        go(detail)
+        go(TvDest.Play(seriesId, videoId))
+    }
+
     fun back(): Boolean = (if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false).also { log("back") }
     private fun log(what: String) = android.util.Log.i("TvFocus", "nav $what: ${stack.joinToString(" > ")}")
 
@@ -241,8 +263,7 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
             val series = container.catalog.state.value.index?.byId?.get(req.series)
             if (container.profiles.current.value.kids && series != null && !series.isForKids()) return@collect
             nav.top(TvDest.Section(null))
-            nav.go(TvDest.Detail(req.series))
-            nav.go(TvDest.Play(req.series, req.video))
+            nav.playInSeries(series, req.series, req.video)
         }
     }
 
@@ -253,8 +274,7 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
         val series = container.catalog.state.value.index?.byId?.get(sid)
         if (container.profiles.current.value.kids && series != null && !series.isForKids()) return@LaunchedEffect
         nav.top(TvDest.Section(null))
-        nav.go(TvDest.Detail(sid))
-        nav.go(TvDest.Play(sid, vid))
+        nav.playInSeries(series, sid, vid)
     }
 
     // After a crash: offer the report as a QR code for the phone.
@@ -301,7 +321,24 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
                 }
             }
 
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            // Holding Back, from any screen: straight to Home (letting go then does nothing more).
+            var backHeld by remember { mutableStateOf(false) }
+            Box(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).onPreviewKeyEvent { e ->
+                    if (e.key != Key.Back) return@onPreviewKeyEvent false
+                    when {
+                        e.type == KeyEventType.KeyDown && (e.nativeKeyEvent.isLongPress || e.nativeKeyEvent.repeatCount >= 1) -> {
+                            if (!backHeld) {
+                                backHeld = true
+                                if (!(nav.stack.size == 1 && current == TvDest.Section(null))) nav.top(TvDest.Section(null))
+                            }
+                            true
+                        }
+                        e.type == KeyEventType.KeyUp && backHeld -> { backHeld = false; true }
+                        else -> false
+                    }
+                },
+            ) {
                 // The video sits underneath everything; it only takes the screen while playing.
                 val playing = current is TvDest.Play
                 LaunchedEffect(playing) { if (!playing) host.player?.pause() }
@@ -321,6 +358,9 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
                     }
                 } else {
                     Screen(nav, current)
+                }
+                if (current !is TvDest.Play) {
+                    app.mosalsalat.ui.components.OfflineBanner(Modifier.align(Alignment.BottomCenter))
                 }
                 chrome.quickMenu?.let { s -> TvQuickMenu(s, nav, onDismiss = { chrome.quickMenu = null }) }
                 if (splash) TvSplash(onDone = { splash = false })
