@@ -59,6 +59,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
@@ -82,6 +88,7 @@ import app.mosalsalat.ui.genreLabel
 import app.mosalsalat.ui.seriesMeta
 import app.mosalsalat.util.YouTubeLinks
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)   // BringIntoViewRequester on older Compose
 @Composable
 fun TvSeriesScreen(nav: TvNav, seriesId: String) {
     val container = LocalContainer.current
@@ -110,6 +117,8 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
     }
     val people = remember(series, kids) { if (kids) emptyList() else (series.cast + series.directors).distinct().take(16) }
     val resources = androidx.compose.ui.platform.LocalResources.current
+    val headerRequester = remember { BringIntoViewRequester() }
+    val headerScope = rememberCoroutineScope()
     val playFocus = remember { FocusRequester() }
     LaunchedEffect(series.id) { memory.restoreFocus(playFocus) }
     val inList = series.id in user.myList
@@ -123,7 +132,13 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
         TvPivot(fraction = 0.1f) {
             LazyColumn(state = memory.column, contentPadding = PaddingValues(top = TvPadV + 24.dp, bottom = 60.dp)) {
                 item(key = "header") {
-                    Column(Modifier.padding(horizontal = TvPadH).widthIn(max = 860.dp)) {
+                    // Focus on the buttons shows the whole header (title, story) rather than
+                    // scrolling the title off the top.
+                    Column(
+                        Modifier.padding(horizontal = TvPadH).widthIn(max = 860.dp)
+                            .bringIntoViewRequester(headerRequester)
+                            .onFocusChanged { if (it.hasFocus) headerScope.launch { delay(120); headerRequester.bringIntoView() } },
+                    ) {
                         Text(series.title, style = titleLettering(if (series.title.length > 18) 44f else 56f), maxLines = 2)
                         series.titleEn?.let {
                             Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

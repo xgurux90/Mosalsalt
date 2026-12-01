@@ -83,6 +83,8 @@ fun Modifier.tvFocus(
     glow: Boolean = true,
     onFocus: (Boolean) -> Unit = {},
     onLongClick: (() -> Unit)? = null,
+    /** Fixed focus colour (the side menu); by default the colour of the series on screen. */
+    accentColor: Color? = null,
     onClick: () -> Unit,
 ): Modifier {
     var focused by remember { mutableStateOf(false) }
@@ -92,7 +94,7 @@ fun Modifier.tvFocus(
     val s = animateFloatAsState(if (focused) scale else 1f, label = "tv-focus")
     val elevation = animateFloatAsState(if (focused && glow) 1f else 0f, label = "tv-glow")
     val accentState = LocalTvAccent.current
-    val accent = if (focused) accentState.value else Color.Transparent
+    val accent = if (focused) accentColor ?: accentState.value else Color.Transparent
     val interaction = remember { MutableInteractionSource() }
     return this
         .graphicsLayer {

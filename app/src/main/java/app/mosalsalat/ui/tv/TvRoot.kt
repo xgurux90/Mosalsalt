@@ -15,7 +15,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -68,6 +67,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
@@ -390,9 +393,11 @@ fun TvRoot(openPlay: Pair<String, String>? = null, openSeries: String? = null, o
                     )
                 }
                 if (topLevel) {
-                    Row(Modifier.fillMaxSize()) {
+                    // The menu lies over the screen: opening it doesn't push (and redraw) the
+                    // page, and the page is clipped so its zooming backdrop can't spill under it.
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().padding(start = RAIL_WIDTH).clipToBounds()) { Screen(nav, current) }
                         Rail(current, profile, profiles.size > 1, chrome, onSelect = { nav.top(it) })
-                        Box(Modifier.weight(1f).fillMaxHeight()) { Screen(nav, current) }
                     }
                 } else {
                     Screen(nav, current)
@@ -446,12 +451,16 @@ private fun Rail(current: TvDest, profile: Profile, showProfile: Boolean, chrome
     LaunchedEffect(expanded) { chrome.railHasFocus = expanded }
     val kids = LocalKids.current
     val items = railItems.filter { !kids || it.forKids }
+    val width by animateDpAsState(if (expanded) RAIL_WIDTH_OPEN else RAIL_WIDTH, label = "rail")
+    val railColor = MaterialTheme.colorScheme.surfaceContainer
+    // Solid colours only: nothing behind the menu (art, a muted preview) shows through it.
+    val selectedColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f).compositeOver(railColor)
     Column(
         Modifier
             .fillMaxHeight()
-            .animateContentSize()
-            .width(if (expanded) 240.dp else 88.dp)
-            .background(if (expanded) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.8f))
+            .width(width)
+            .shadow(if (expanded) 24.dp else 0.dp)
+            .background(railColor)
             .padding(vertical = 24.dp, horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
@@ -478,11 +487,12 @@ private fun Rail(current: TvDest, profile: Profile, showProfile: Boolean, chrome
                         focused = it.isFocused
                         if (it.isFocused) { if (i !in focusedItems) focusedItems.add(i) } else focusedItems.remove(i)
                     }
-                    .tvFocus(RoundedCornerShape(14.dp), scale = 1.03f, glow = false, onClick = { onSelect(dest) })
+                    .tvFocus(RoundedCornerShape(14.dp), scale = 1.03f, glow = false,
+                        accentColor = MaterialTheme.colorScheme.onPrimary, onClick = { onSelect(dest) })
                     .background(
                         when {
                             focused -> MaterialTheme.colorScheme.primary
-                            selected -> MaterialTheme.colorScheme.primaryContainer
+                            selected -> selectedColor
                             else -> Color.Transparent
                         },
                         RoundedCornerShape(14.dp),
@@ -509,6 +519,9 @@ private fun Rail(current: TvDest, profile: Profile, showProfile: Boolean, chrome
         Spacer(Modifier.height(24.dp))
     }
 }
+
+private val RAIL_WIDTH = 88.dp
+private val RAIL_WIDTH_OPEN = 240.dp
 
 /** Start-up animation: the TV in the icon switches on. */
 @Composable
