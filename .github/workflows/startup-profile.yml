@@ -70,12 +70,12 @@ jobs:
             adb root && sleep 5 && adb wait-for-device
             ./gradlew --no-daemon :baselineprofile:connectedProfilingAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || true
             adb logcat -d | grep -iE "benchmark|baseline|TestRunner|AndroidRuntime|Instrumentation|macro" | tail -120 || true
-            mkdir -p profile-out && for f in $(adb shell "find /sdcard /data/local/tmp -name '*baseline-prof*.txt' 2>/dev/null" | tr -d '\r'); do echo "found $f"; adb pull "$f" profile-out/ || true; done
+            mkdir -p profile-out && adb pull /storage/emulated/0/Android/media/app.mosalsalat.baselineprofile/additional_test_output/. profile-out/ || true
             find baselineprofile/build/outputs profile-out -name "*baseline-prof*.txt" | head
 
       - name: Commit the profile
         run: |
-          F=$(find baselineprofile/build/outputs profile-out -name "*-baseline-prof.txt" ! -name "*startup*" 2>/dev/null | head -1)
+          F=$(find baselineprofile/build/outputs profile-out -name "*-baseline-prof*.txt" 2>/dev/null | sort | tail -1)
           [ -n "$F" ] || { echo "::error::No profile was recorded"; exit 1; }
           wc -l "$F"
           {
