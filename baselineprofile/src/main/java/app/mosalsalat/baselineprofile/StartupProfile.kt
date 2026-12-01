@@ -9,6 +9,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+private fun androidx.benchmark.macro.MacrobenchmarkScope.fling(direction: Direction) {
+    runCatching { device.findObject(By.scrollable(true))?.fling(direction) }
+    device.waitForIdle()
+    Thread.sleep(500)
+}
+
 /** The viewer's first minute: start, Home, scrolling, the other tabs. */
 @RunWith(AndroidJUnit4::class)
 class StartupProfile {
@@ -22,16 +28,15 @@ class StartupProfile {
         Thread.sleep(2_000)
         repeat(2) {
             val skip = device.findObject(By.text("Skip")) ?: device.findObject(By.text("تخطٍّ"))
-            if (skip != null) skip.click() else if (device.findObject(By.scrollable(true)) == null) device.pressBack()
+            runCatching { if (skip != null) skip.click() else if (device.findObject(By.scrollable(true)) == null) device.pressBack() }
             Thread.sleep(1_500)
         }
         device.wait(Until.hasObject(By.scrollable(true)), 20_000)
-        device.findObject(By.scrollable(true))?.let { list ->
-            repeat(3) { list.fling(Direction.DOWN); device.waitForIdle() }
-            list.fling(Direction.UP)
-        }
+        // The screen redraws as artwork arrives: look the list up again for every move.
+        repeat(3) { fling(Direction.DOWN) }
+        fling(Direction.UP)
         for (tab in listOf(listOf("Browse", "تصفّح"), listOf("Search", "بحث"), listOf("My List", "قائمتي"), listOf("Home", "الرئيسية"))) {
-            tab.firstNotNullOfOrNull { device.findObject(By.text(it)) }?.click()
+            runCatching { tab.firstNotNullOfOrNull { device.findObject(By.text(it)) }?.click() }
             device.waitForIdle()
             Thread.sleep(1_000)
         }

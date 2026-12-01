@@ -76,8 +76,11 @@ class VisualTest {
         rule.setContent {
             CompositionLocalProvider(LocalContainer provides app.container) {
                 MosalsalatTheme {
-                    Box(Modifier.testTag("frame").background(MaterialTheme.colorScheme.background).padding(16.dp)) {
-                        content.value?.invoke()
+                    // A surface sets the text colour, as the app's screens do.
+                    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background) {
+                        Box(Modifier.testTag("frame").background(MaterialTheme.colorScheme.background).padding(16.dp)) {
+                            content.value?.invoke()
+                        }
                     }
                 }
             }
