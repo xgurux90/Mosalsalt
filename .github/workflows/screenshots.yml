@@ -7,6 +7,9 @@ name: Screenshots
 on:
   workflow_dispatch:
   push:
+    # never on main: the run commits pictures, and main only changes through pull requests
+    branches-ignore:
+      - main
     paths:
       - ".github/workflows/screenshots.yml"
       - "app/src/androidTest/java/app/mosalsalat/ScreenshotTest.kt"
