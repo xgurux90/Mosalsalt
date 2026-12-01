@@ -1,0 +1,92 @@
+name: Startup profile
+
+# Records the app's startup profile on an emulator (baselineprofile module) and commits it
+# to app/src/main/baseline-prof.txt. Android compiles that code ahead of time when the app
+# is installed, so it starts faster. Run it by hand after big changes.
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - ".github/workflows/startup-profile.yml"
+      - "baselineprofile/**"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: startup-profile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bundle the latest catalog snapshot
+        run: |
+          mkdir -p app/src/main/assets
+          if git fetch --depth=1 origin catalog 2>/dev/null; then
+            if git show FETCH_HEAD:catalog-index.cbor.gz > app/src/main/assets/catalog-index.cbor.gz 2>/dev/null; then
+              mkdir -p app/src/main/assets/episodes
+              for f in $(git ls-tree --name-only FETCH_HEAD episodes/); do git show "FETCH_HEAD:$f" > "app/src/main/assets/$f"; done
+            else
+              rm -f app/src/main/assets/catalog-index.cbor.gz
+              git show FETCH_HEAD:catalog.json.gz > app/src/main/assets/catalog.json.gz 2>/dev/null || rm -f app/src/main/assets/catalog.json.gz
+            fi
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build the app and the tests
+        run: ./gradlew --no-daemon :app:assembleProfiling :baselineprofile:assembleProfiling
+
+      - name: Record on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          # (root: Android 11 lets the recorder read profiles only as root)
+          script: |
+            adb root && sleep 5 && adb wait-for-device
+            ./gradlew --no-daemon :baselineprofile:connectedProfilingAndroidTest || true
+            find baselineprofile/build/outputs -name "*baseline-prof*.txt" | head
+
+      - name: Commit the profile
+        run: |
+          F=$(find baselineprofile/build/outputs -name "*-baseline-prof.txt" ! -name "*startup*" | head -1)
+          [ -n "$F" ] || { echo "::error::No profile was recorded"; exit 1; }
+          wc -l "$F"
+          {
+            echo "# Start-up profile, recorded on an emulator by the Startup profile workflow"
+            echo "# (baselineprofile module): Android compiles this code ahead of time when the"
+            echo "# app is installed (profileinstaller does it for APKs from outside the Play Store)."
+            echo "HSPLapp/mosalsalat/**;->**(**)**"
+            grep -v '^#' "$F"
+          } > app/src/main/baseline-prof.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/baseline-prof.txt
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Startup profile recorded on an emulator"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
