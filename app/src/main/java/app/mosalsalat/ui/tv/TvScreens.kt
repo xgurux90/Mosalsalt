@@ -487,7 +487,7 @@ fun TvSettingsScreen(nav: TvNav) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             var updateStatus by remember { mutableStateOf<String?>(null) }
             val upToDate = stringResource(R.string.update_none)
-            Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp),
+            if (app.mosalsalat.data.Updater.enabled) Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 TvButton(stringResource(R.string.update_check), Icons.Filled.SystemUpdate, onClick = {
                     scope.launch { updateStatus = if (container.updater.check(force = true) == null) upToDate else null }

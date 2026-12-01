@@ -60,6 +60,7 @@ class Updater(context: Context, private val http: OkHttpClient) {
 
     /** Returns the newer release, or null when this is the latest (or GitHub can't be reached). */
     suspend fun check(force: Boolean = false): AppUpdate? = withContext(Dispatchers.IO) {
+        if (!enabled) return@withContext null
         val now = System.currentTimeMillis()
         if (!force && now - prefs.getLong("checked", 0) < CHECK_EVERY_MS) return@withContext _available.value
         runCatching {
@@ -129,6 +130,8 @@ class Updater(context: Context, private val http: OkHttpClient) {
     }
 
     companion object {
+        /** False in F-Droid builds: F-Droid delivers the updates there. */
+        val enabled: Boolean get() = BuildConfig.SELF_UPDATE
         private const val TAG = "Updater"
         private const val CHECK_EVERY_MS = 12L * 60 * 60 * 1000
 

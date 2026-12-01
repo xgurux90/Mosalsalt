@@ -1,0 +1,44 @@
+# Draft build recipe for F-Droid (fdroiddata: metadata/app.mosalsalat.yml).
+# See fdroid/README.md for how to submit it.
+Categories:
+  - Multimedia
+  - TV
+License: AGPL-3.0-only
+AuthorName: xgurux90
+SourceCode: https://github.com/xgurux90/Mosalsalt
+IssueTracker: https://github.com/xgurux90/Mosalsalt/issues
+Changelog: https://github.com/xgurux90/Mosalsalt/releases
+
+AutoName: Mosalsalat
+
+# Videos are played from YouTube (non-free network service).
+AntiFeatures:
+  NonFreeNet:
+    en-US: Plays videos from YouTube; artwork and details come from TMDB.
+
+RepoType: git
+Repo: https://github.com/xgurux90/Mosalsalt.git
+
+Builds:
+  - versionName: 1.0.78
+    versionCode: 78
+    commit: v1.0.78
+    subdir: app
+    gradle:
+      - yes
+    gradleprops:
+      - appVersionCode=78
+      - selfUpdate=false
+      - unsigned=true
+    prebuild:
+      # F-Droid delivers updates: drop the in-app updater's install permission.
+      - sed -i -e '/REQUEST_INSTALL_PACKAGES/d' src/main/AndroidManifest.xml
+    scandelete:
+      - app/keystore
+
+# Releases are tagged v1.0.N and N is the version code (test builds use test-1.0.N tags).
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9.]+$
+UpdateCheckData: '.|v1\.0\.(\d+)|.|v(.*)'
+CurrentVersion: 1.0.78
+CurrentVersionCode: 78

@@ -1,0 +1,97 @@
+name: Screenshots
+
+# Takes store screenshots (phone and TV, Arabic and English) on emulators, plus the icon
+# and feature graphic, and commits them to fastlane/metadata/android/ (used by F-Droid
+# and the README). Run it from the Actions tab, or by changing this file or the test.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/screenshots.yml"
+      - "app/src/androidTest/java/app/mosalsalat/ScreenshotTest.kt"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bundle the latest catalog snapshot
+        run: |
+          mkdir -p app/src/main/assets
+          if git fetch --depth=1 origin catalog 2>/dev/null; then
+            git show FETCH_HEAD:catalog-index.cbor.gz > app/src/main/assets/catalog-index.cbor.gz
+            mkdir -p app/src/main/assets/episodes
+            for f in $(git ls-tree --name-only FETCH_HEAD episodes/); do git show "FETCH_HEAD:$f" > "app/src/main/assets/$f"; done
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build the app and the tests
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.mosalsalat.ScreenshotTest -Pandroid.testInstrumentationRunnerArguments.screenshots=true || true
+            mkdir -p shots/phone && adb pull /data/local/tmp/shots/. shots/phone/ || true
+
+      - name: TV
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.mosalsalat.ScreenshotTest -Pandroid.testInstrumentationRunnerArguments.screenshots=true || true
+            mkdir -p shots/tv && adb pull /data/local/tmp/shots/. shots/tv/ || true
+
+      - name: Put them in the store layout and commit
+        run: |
+          ls -lR shots | head -60
+          M=fastlane/metadata/android
+          for lang in ar en; do
+            dir=$([ "$lang" = en ] && echo en-US || echo ar)
+            mkdir -p "$M/$dir/images/phoneScreenshots" "$M/$dir/images/tvScreenshots"
+            for f in shots/phone/${lang}_phone_*.png; do [ -f "$f" ] && cp "$f" "$M/$dir/images/phoneScreenshots/$(basename "$f" | sed 's/.*_//')"; done
+            for f in shots/tv/${lang}_tv_*.png; do [ -f "$f" ] && cp "$f" "$M/$dir/images/tvScreenshots/$(basename "$f" | sed 's/.*_//')"; done
+          done
+          [ -f shots/phone/icon.png ] && cp shots/phone/icon.png "$M/en-US/images/icon.png"
+          [ -f shots/phone/featureGraphic.png ] && cp shots/phone/featureGraphic.png "$M/en-US/images/featureGraphic.png"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add fastlane
+          if git diff --cached --quiet; then echo "No new screenshots"; exit 0; fi
+          git commit -m "Store screenshots (phone and TV, Arabic and English)"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

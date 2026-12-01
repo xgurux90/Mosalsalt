@@ -1,0 +1,4 @@
+• Phone player: double-tap to skip, swipe for brightness/volume, lock, episodes sheet, headphone and Bluetooth buttons
+• TV: faster seeking, episodes on ▼, hold Back for Home, muted previews, Google TV home row and search
+• Shuffle, Today's episodes, mark watched up to here, data saver, offline notice, Auto theme
+• First-start choice of countries and genres; cards show where you are

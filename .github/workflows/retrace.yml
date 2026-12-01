@@ -38,7 +38,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=${{ steps.report.outputs.version }}
-          if gh release download "v$V" -R "$GITHUB_REPOSITORY" -p "mapping-$V.txt" -O mapping.txt 2>/dev/null; then
+          # releases are tagged v1.0.N; test builds from other branches test-1.0.N
+          TAG=v$V
+          git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null || TAG=test-$V
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "mapping-$V.txt" -O mapping.txt 2>/dev/null; then
             echo "found=true" >> "$GITHUB_OUTPUT"
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
@@ -49,7 +53,7 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.map.outputs.found != 'true'
         with:
-          ref: v${{ steps.report.outputs.version }}
+          ref: ${{ steps.map.outputs.tag }}
           path: old
 
       - uses: actions/setup-java@v4

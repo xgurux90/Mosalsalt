@@ -303,9 +303,11 @@ fun SettingsScreen(nav: Nav) {
                 color = MaterialTheme.colorScheme.primary)
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)
             val upToDate = stringResource(R.string.update_none)
-            OutlinedButton(onClick = {
-                scope.launch { if (container.updater.check(force = true) == null) toast(upToDate) }
-            }) { Text(stringResource(R.string.update_check)) }
+            if (app.mosalsalat.data.Updater.enabled) {
+                OutlinedButton(onClick = {
+                    scope.launch { if (container.updater.check(force = true) == null) toast(upToDate) }
+                }) { Text(stringResource(R.string.update_check)) }
+            }
             TmdbAttribution(Modifier.fillMaxWidth().padding(top = 4.dp))
             OutlinedButton(onClick = { nav.licenses() }) { Text(stringResource(R.string.licenses_title)) }
         }
