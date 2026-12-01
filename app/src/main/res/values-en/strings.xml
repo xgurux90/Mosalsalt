@@ -320,4 +320,7 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="title_unavailable">This title is no longer available.</string>
     <string name="episodes_load_failed">Couldn\'t load the episodes. Check your internet connection.</string>
     <string name="back_again_to_leave">Press Back again to leave</string>
+    <string name="lock_screen">Lock screen</string>
+    <string name="hold_to_unlock">Hold to unlock</string>
+    <string name="episodes_list">Episodes</string>
 </resources>

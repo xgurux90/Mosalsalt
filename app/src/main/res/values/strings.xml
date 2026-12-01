@@ -322,4 +322,7 @@
     <string name="title_unavailable">هذا العمل لم يعد متاحاً.</string>
     <string name="episodes_load_failed">تعذّر تحميل الحلقات. تحقّق من الاتصال بالإنترنت.</string>
     <string name="back_again_to_leave">اضغط رجوع مرة أخرى للخروج</string>
+    <string name="lock_screen">قفل الشاشة</string>
+    <string name="hold_to_unlock">اضغط مطوّلاً لفتح القفل</string>
+    <string name="episodes_list">الحلقات</string>
 </resources>
