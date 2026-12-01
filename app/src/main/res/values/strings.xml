@@ -345,4 +345,5 @@
     <string name="setup_skip">تخطٍّ</string>
     <string name="setup_done">تم</string>
     <string name="activity_finished">انتهيت منه</string>
+    <string name="home_channel_description">حلقات جديدة من قائمتي والأكثر مشاهدة هذا الأسبوع</string>
 </resources>

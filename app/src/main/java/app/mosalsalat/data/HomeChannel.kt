@@ -46,10 +46,12 @@ object HomeChannel {
         runCatching {
             val helper = PreviewChannelHelper(context)
             var channelId = prefs.getLong("channel", -1L)
-            if (channelId < 0 || helper.getPreviewChannel(channelId) == null) {
+            // (Checked with a plain query: tvprovider 1.0 fails reading back a channel without a description.)
+            if (channelId < 0 || !channelExists(context, channelId)) {
                 val logo = AppCompatResources.getDrawable(context, R.mipmap.ic_launcher)?.toBitmap(256, 256)
                 val builder = PreviewChannel.Builder()
                     .setDisplayName(context.getString(R.string.app_name))
+                    .setDescription(context.getString(R.string.home_channel_description))
                     .setAppLinkIntentUri(openIntent(context, null).toUri(Intent.URI_INTENT_SCHEME).toUri())
                 if (logo != null) builder.setLogo(logo)
                 channelId = helper.publishDefaultChannel(builder.build())
@@ -71,6 +73,11 @@ object HomeChannel {
             }
         }.onFailure { Log.w(TAG, "could not update the home screen channel", it) }
     }
+
+    private fun channelExists(context: Context, id: Long): Boolean = runCatching {
+        context.contentResolver.query(TvContractCompat.buildChannelUri(id), arrayOf(TvContractCompat.Channels._ID), null, null, null)
+            ?.use { it.count > 0 } ?: false
+    }.getOrDefault(false)
 
     @SuppressLint("RestrictedApi")
     private fun program(context: Context, channelId: Long, s: Series, weight: Int, newEpisodes: Int): PreviewProgram {
