@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Mosalsalat"
-include(":core", ":app")
+include(":core", ":app", ":baselineprofile")

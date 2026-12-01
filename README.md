@@ -33,9 +33,10 @@ The pictures are made on emulators by the **Screenshots** workflow, in Arabic an
 | **Search** | Arabic-aware: ignores diacritics and أ/إ/آ/ا, ة/ه, ى/ي differences, tolerates typos, understands English letters and Arabizi (`bab al hara`). Voice search. |
 | **Watching** | Continue watching from the exact second, next episode with a countdown, skip intro, speed, sleep timer, subtitles (Arabic/English), picture-in-picture, *My List*, history and stats. **Shuffle** for programmes and cartoons; **Today's episodes** plays the new episodes from My List one after another. **Mark watched up to here** with a long press. Cards show where you are ("3 days ago • 2 episodes left"). |
 | **Phone player** | Double-tap the sides to skip ±10 s, swipe for brightness (left) and volume (right), **lock** the screen for children, an Episodes sheet in landscape, headphone / Bluetooth / picture-in-picture buttons; pauses for calls and when headphones are unplugged. |
-| **Android TV app** | A full interface for the remote: hold ◀ / ▶ to move faster, ▼ for the episodes, hold Back for Home, muted previews behind Home, profiles (a kids profile with a parent PIN and a daily time limit), video quality (480p–1080p), H.264 for older TVs, "Play in the YouTube app" for old web players. On the TV home screen: **Continue watching** and a **Mosalsalat row** (new episodes, Top 10); the TV's own search finds series in the app. |
+| **Android TV app** | A full interface for the remote: hold ◀ / ▶ to move faster, ▼ for the episodes, hold Back for Home, muted previews behind Home, hold OK on the menu's profile picture to switch profile, a screensaver with the time, date (Hijri in Arabic) and weather, profiles (a kids profile with a parent PIN and a daily time limit), video quality (480p–1080p), H.264 for older TVs, "Play in the YouTube app" for old web players. On the TV home screen: **Continue watching** and a **Mosalsalat row** (new episodes, Top 10); the TV's own search finds series in the app. |
 | **Phone and TV together** | Pair once with a 6-digit code; then My List, progress, ratings and reminders sync over the home Wi-Fi. **Play on TV** continues an episode on the TV, and the phone works as its remote. Nothing leaves the home network. |
 | **Airing series** | When new episodes usually air (in your time zone); **Remind me** notifies when one is out. New episodes of series in *My List* are notified too. |
+| **Fewer dead episodes** | When an episode is removed or can't be played inside apps, the player switches by itself to another upload of the same episode (the catalog keeps up to two from other channels). |
 | **Data and connection** | **Data saver** on mobile data (480p video, smaller pictures), an offline notice, and the catalog bundled in the APK so the app works before the first download. |
 | **Extras** | Home-screen widget, app icon shortcuts (Continue watching, Search, My List), backup and restore, themes (gold, black, cream, Material You, **Auto** light/dark), bigger text, in-app updates from GitHub Releases, crash reports you can send (nothing is sent by itself), a dedication page. |
 | **Languages** | Arabic by default (right-to-left), English in Settings. |
@@ -140,6 +141,8 @@ crash-reports/  crash reports to decode (see below)
 | **Android APK** | Unit tests, release build, Lint report, GitHub release with the APK and its code map. |
 | **UI tests** | Runs the app on a phone and an Android TV emulator: screens, Back and focus, page flow, features, and performance numbers. |
 | **Screenshots** | Store screenshots (phone and TV, Arabic and English), icon and feature graphic. |
+| **Visual baselines** | Records the reference pictures the UI tests compare the building blocks against (TV menu, cards, buttons). Run it after an intended change in looks. |
+| **Startup profile** | Records which code runs when the app starts and opens its main screens; Android compiles it ahead of time on install (faster first start). |
 | **Read a crash report** | Put a crash report from the app in `crash-reports/` and push: the run decodes it into real class and line names. |
 
 Run the tests locally:

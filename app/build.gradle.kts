@@ -59,6 +59,13 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("shared")
         }
+        // For recording the startup profile (baselineprofile module): release code, not shrunk.
+        create("profiling") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("shared")
+            matchingFallbacks += listOf("release")
+        }
     }
 
     compileOptions {

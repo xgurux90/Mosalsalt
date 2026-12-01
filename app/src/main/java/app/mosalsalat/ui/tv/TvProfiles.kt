@@ -400,3 +400,50 @@ fun TvProfilesSettings() {
         }
     }
 }
+
+/**
+ * Quick profile switch: holding OK on the profile picture in the side menu shows the
+ * profiles here; choosing one switches straight away (leaving a kids profile with a
+ * parent PIN still goes through the PIN on the profiles screen).
+ */
+@Composable
+fun TvQuickProfiles(nav: TvNav, onDismiss: () -> Unit) {
+    val container = LocalContainer.current
+    val profiles by container.profiles.profiles.collectAsStateWithLifecycle()
+    val current by container.profiles.current.collectAsStateWithLifecycle()
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    androidx.activity.compose.BackHandler { onDismiss() }
+    Box(Modifier.fillMaxSize().background(Color(0xE6000000)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
+            Text(stringResource(R.string.tv_switch_profile), style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold, color = Color.White)
+            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                profiles.forEachIndexed { i, p ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.then(if (p.id == current.id || (i == 0 && profiles.none { it.id == current.id })) Modifier.focusRequester(first) else Modifier)
+                                .tvFocus(CircleShape, scale = 1.12f, onClick = {
+                                    when {
+                                        p.id == current.id -> onDismiss()
+                                        current.kids && !p.kids && container.settings.parentPin.isNotEmpty() -> {
+                                            onDismiss()
+                                            nav.go(TvDest.Profiles)
+                                        }
+                                        else -> {
+                                            container.profiles.select(p.id)
+                                            onDismiss()
+                                            nav.top(TvDest.Section(null))
+                                        }
+                                    }
+                                }),
+                        ) { ProfileAvatar(p, 110.dp) }
+                        Text(profileName(p), style = MaterialTheme.typography.titleMedium, color = Color.White,
+                            fontWeight = if (p.id == current.id) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.padding(top = 10.dp))
+                    }
+                }
+            }
+        }
+    }
+}

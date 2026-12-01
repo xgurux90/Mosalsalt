@@ -129,3 +129,13 @@ def test_quota_exhausted_keeps_known_channels():
     day2 = assemble(state, channel_cfg2, None, dt.date(2024, 6, 2), [])
     assert sorted(s["title"] for s in day2["series"]) == sorted(s["title"] for s in day1["series"])
     assert len(day2["series"]) == 2
+
+
+def test_alternates_from_other_uploads():
+    from mosalsalat.build import with_alternates
+    top = {"episodes": [{"v": "a1", "n": 1, "e": 1}, {"v": "a2", "n": 2, "e": 1}, {"v": "a3", "n": 3, "e": 1}]}
+    other = {"episodes": [{"v": "b1", "n": 1, "e": 1}, {"v": "b2", "n": 2, "e": 0}]}
+    third = {"episodes": [{"v": "c1", "n": 1, "e": 1}, {"v": "c3", "n": 3, "e": 1}]}
+    out = with_alternates(top, [other, third])
+    assert [e.get("alts") for e in out["episodes"]] == [["b1", "c1"], None, ["c3"]]
+    assert "alts" not in top["episodes"][0]   # the original is left alone

@@ -40,6 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Check
@@ -412,6 +413,21 @@ fun TvSettingsScreen(nav: TvNav) {
             }
             Text(stringResource(R.string.tv_use_youtube_app_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = TvPadH))
+            // Screensaver weather: Off, then each capital in turn.
+            var weatherCity by remember { mutableStateOf(settings.weatherCity) }
+            Row(Modifier.padding(horizontal = TvPadH)) {
+                val cities = listOf("off") + app.mosalsalat.data.Settings.WEATHER_CITIES.keys
+                TvButton(
+                    stringResource(R.string.tv_screensaver_weather) + ": " +
+                        (if (weatherCity == "off") stringResource(R.string.data_saver_off) else app.mosalsalat.ui.countryLabel(weatherCity)),
+                    Icons.Filled.WbSunny,
+                    primary = weatherCity != "off",
+                    onClick = {
+                        weatherCity = cities[(cities.indexOf(weatherCity) + 1).mod(cities.size)]
+                        settings.weatherCity = weatherCity
+                    },
+                )
+            }
             var previews by remember { mutableStateOf(settings.tvPreviews) }
             Row(Modifier.padding(horizontal = TvPadH)) {
                 TvButton(stringResource(R.string.tv_previews), if (previews) Icons.Filled.Check else Icons.Filled.Close,

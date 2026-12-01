@@ -344,4 +344,5 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="setup_done">Done</string>
     <string name="activity_finished">finished</string>
     <string name="home_channel_description">New episodes from My List and this week\'s most watched</string>
+    <string name="tv_screensaver_weather">Screensaver weather</string>
 </resources>

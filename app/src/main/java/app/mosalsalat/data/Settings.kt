@@ -80,6 +80,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("tv_previews", true)
         set(v) = prefs.edit { putBoolean("tv_previews", v) }
 
+    /** TV screensaver weather: a country code from [WEATHER_CITIES] (its capital), or "off". Default: the first home country. */
+    var weatherCity: String
+        get() = prefs.getString("weather_city", null) ?: homeCountries.firstOrNull()?.takeIf { it in WEATHER_CITIES } ?: "off"
+        set(v) = prefs.edit { putString("weather_city", v) }
+
     /** The dedication page is shown once by itself, then from Settings. */
     var dedicationShown: Boolean
         get() = prefs.getBoolean("dedication_shown", false)
@@ -164,5 +169,12 @@ class Settings(context: Context) {
         const val THEME_AUTO = "auto"
         const val SUBS_OFF = "off"
         val TEXT_SCALES = listOf(1f, 1.15f, 1.3f)
+
+        /** Capitals for the screensaver's weather: country code -> latitude, longitude. */
+        val WEATHER_CITIES = linkedMapOf(
+            "SY" to (33.51 to 36.29), "EG" to (30.04 to 31.24), "JO" to (31.95 to 35.93),
+            "LB" to (33.89 to 35.50), "KW" to (29.37 to 47.98), "SA" to (24.71 to 46.68),
+            "AE" to (25.20 to 55.27), "IQ" to (33.31 to 44.36), "MA" to (34.02 to -6.84),
+        )
     }
 }
