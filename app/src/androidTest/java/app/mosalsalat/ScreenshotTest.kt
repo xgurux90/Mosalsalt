@@ -170,7 +170,7 @@ class ScreenshotTest {
             val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF5EBDD.toInt(); textSize = 56f }
             drawText(str(R.string.app_name, "en"), 424f, 320f, white)
             val grey = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xB3F5EBDD.toInt(); textSize = 34f }
-            drawText("Syrian · Egyptian · Gulf series, programmes and cartoons", 426f, 380f, grey.apply { textSize = 26f })
+            drawText("Arabic series · programmes · cartoons", 426f, 380f, grey.apply { textSize = 30f })
         }
         File(dir, "featureGraphic.png").outputStream().use { feature.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
