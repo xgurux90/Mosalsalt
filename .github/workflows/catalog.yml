@@ -63,6 +63,12 @@ jobs:
           if git fetch --depth=1 origin catalog 2>/dev/null; then
             # the full catalog: quick runs publish only the changes since it
             git show FETCH_HEAD:catalog.json.gz > out/catalog.json.gz 2>/dev/null || rm -f out/catalog.json.gz
+            # and the fast series list + episode files of the last full run (a quick run doesn't
+            # rewrite them; without this they vanished from the branch until the next full run)
+            git show FETCH_HEAD:catalog-index.cbor.gz > out/catalog-index.cbor.gz 2>/dev/null || rm -f out/catalog-index.cbor.gz
+            mkdir -p out/episodes
+            for f in $(git ls-tree --name-only FETCH_HEAD episodes/ 2>/dev/null); do git show "FETCH_HEAD:$f" > "out/$f"; done
+            rmdir out/episodes 2>/dev/null || true
             # older runs kept the state in the branch
             if [ ! -s out/state.json.gz ]; then
               git show FETCH_HEAD:state.json.gz > out/state.json.gz 2>/dev/null || rm -f out/state.json.gz
