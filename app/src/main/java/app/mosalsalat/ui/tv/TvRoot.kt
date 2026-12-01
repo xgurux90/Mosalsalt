@@ -446,7 +446,7 @@ private fun ScreenContent(nav: TvNav, dest: TvDest) {
 
 /** Side menu: icons only, expanding with labels while it has focus. */
 @Composable
-private fun Rail(current: TvDest, profile: Profile, showProfile: Boolean, chrome: TvChrome, onSelect: (TvDest) -> Unit) {
+internal fun Rail(current: TvDest, profile: Profile, showProfile: Boolean, chrome: TvChrome, onSelect: (TvDest) -> Unit) {
     val focusedItems = remember { mutableStateListOf<Int>() }
     val expanded = focusedItems.isNotEmpty()
     LaunchedEffect(expanded) { chrome.railHasFocus = expanded }

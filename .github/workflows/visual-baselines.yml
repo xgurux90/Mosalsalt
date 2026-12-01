@@ -1,0 +1,100 @@
+name: Visual baselines
+
+# Records the reference pictures the visual test (app/src/androidTest/.../VisualTest.kt)
+# compares against, on the same phone and TV emulators as the UI tests, and commits them to
+# app/src/androidTest/assets/golden/. Run it by hand after an intended change in looks.
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - ".github/workflows/visual-baselines.yml"
+      - "app/src/androidTest/java/app/mosalsalat/VisualTest.kt"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: visual-baselines-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  baselines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bundle the latest catalog snapshot
+        run: |
+          mkdir -p app/src/main/assets
+          if git fetch --depth=1 origin catalog 2>/dev/null; then
+            if git show FETCH_HEAD:catalog-index.cbor.gz > app/src/main/assets/catalog-index.cbor.gz 2>/dev/null; then
+              mkdir -p app/src/main/assets/episodes
+              for f in $(git ls-tree --name-only FETCH_HEAD episodes/); do git show "FETCH_HEAD:$f" > "app/src/main/assets/$f"; done
+            else
+              rm -f app/src/main/assets/catalog-index.cbor.gz
+              git show FETCH_HEAD:catalog.json.gz > app/src/main/assets/catalog.json.gz 2>/dev/null || rm -f app/src/main/assets/catalog.json.gz
+            fi
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build the app and the tests
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.mosalsalat.VisualTest -Pandroid.testInstrumentationRunnerArguments.recordGolden=true -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || true
+            mkdir -p golden/phone
+            for f in $(adb shell run-as app.mosalsalat ls cache/golden/phone | tr -d '\r'); do adb exec-out run-as app.mosalsalat cat "cache/golden/phone/$f" > "golden/phone/$f"; done
+
+      - name: TV
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.mosalsalat.VisualTest -Pandroid.testInstrumentationRunnerArguments.recordGolden=true -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || true
+            mkdir -p golden/tv
+            for f in $(adb shell run-as app.mosalsalat ls cache/golden/tv | tr -d '\r'); do adb exec-out run-as app.mosalsalat cat "cache/golden/tv/$f" > "golden/tv/$f"; done
+
+      - name: Commit the reference pictures
+        run: |
+          ls -lR golden
+          G=app/src/androidTest/assets/golden
+          for k in phone tv; do
+            if ls golden/$k/*.png >/dev/null 2>&1; then rm -rf "$G/$k"; mkdir -p "$G/$k"; cp golden/$k/*.png "$G/$k/"; fi
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/androidTest/assets/golden
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Visual test reference pictures"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
