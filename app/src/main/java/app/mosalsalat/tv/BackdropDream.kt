@@ -108,10 +108,10 @@ class BackdropDream : DreamService() {
     /** "الثلاثاء 1 ديسمبر · 10 جمادى الآخرة 1448" (the Hijri date in Arabic, Android 7+); refreshed every minute. */
     private fun updateDate() {
         val now = Date()
-        val gregorian = java.text.SimpleDateFormat("EEEE d MMMM", locale).format(now)
+        val gregorian = java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale).format(now)
         val hijri = if (locale.language == "ar" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             runCatching {
-                android.icu.text.SimpleDateFormat("d MMMM y", android.icu.util.ULocale("ar@calendar=islamic-umalqura")).format(now)
+                android.icu.text.DateFormat.getInstanceForSkeleton("dMMMMy", android.icu.util.ULocale("ar@calendar=islamic-umalqura")).format(now)
             }.getOrNull()
         } else null
         date.text = listOfNotNull(gregorian, hijri).joinToString("  ·  ")
