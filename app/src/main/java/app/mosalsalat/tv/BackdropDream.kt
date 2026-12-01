@@ -3,6 +3,7 @@ package app.mosalsalat.tv
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.service.dreams.DreamService
@@ -14,7 +15,12 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.res.ResourcesCompat
+import app.mosalsalat.data.Settings
+import app.mosalsalat.data.Weather
+import java.util.Date
+import java.util.Locale
 import app.mosalsalat.MosalsalatApp
 import app.mosalsalat.R
 import app.mosalsalat.core.Discover
@@ -31,6 +37,8 @@ class BackdropDream : DreamService() {
     private lateinit var images: List<ImageView>
     private lateinit var title: TextView
     private lateinit var meta: TextView
+    private lateinit var date: TextView
+    private lateinit var weather: TextView
     private var items: List<Series> = emptyList()
     private var index = 0
     private var front = 0
@@ -60,10 +68,28 @@ class BackdropDream : DreamService() {
         text.addView(title)
         text.addView(meta)
         root.addView(text, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
-        root.addView(TextClock(this).apply {
-            setTextColor(Color.WHITE); textSize = 28f; typeface = font
+        // Top corner: the time, the date (with the Hijri date in Arabic) and the weather.
+        val corner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
             setPadding(dp(56), dp(32), dp(56), 0)
-        }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END))
+        }
+        corner.addView(TextClock(this).apply {
+            setTextColor(Color.WHITE); textSize = 44f; typeface = font
+            setShadowLayer(12f, 0f, 2f, 0x99000000.toInt())
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
+        date = TextView(this).apply {
+            setTextColor(0xE6FFFFFF.toInt()); textSize = 18f; typeface = font
+            setShadowLayer(10f, 0f, 2f, 0x99000000.toInt())
+        }
+        corner.addView(date, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
+        weather = TextView(this).apply {
+            setTextColor(0xFFF3C76A.toInt()); textSize = 22f; typeface = font
+            setShadowLayer(10f, 0f, 2f, 0x99000000.toInt())
+            setPadding(0, dp(6), 0, 0)
+        }
+        corner.addView(weather, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
+        root.addView(corner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END))
         setContentView(root)
     }
 
@@ -72,6 +98,43 @@ class BackdropDream : DreamService() {
         items = buildItems()
         index = 0
         showNext()
+        updateDate()
+        updateWeather()
+    }
+
+    private val locale: Locale
+        get() = AppCompatDelegate.getApplicationLocales()[0] ?: Locale.getDefault()
+
+    /** "الثلاثاء 1 ديسمبر · 10 جمادى الآخرة 1448" (the Hijri date in Arabic, Android 7+); refreshed every minute. */
+    private fun updateDate() {
+        val now = Date()
+        val gregorian = java.text.SimpleDateFormat("EEEE d MMMM", locale).format(now)
+        val hijri = if (locale.language == "ar" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            runCatching {
+                android.icu.text.SimpleDateFormat("d MMMM y", android.icu.util.ULocale("ar@calendar=islamic-umalqura")).format(now)
+            }.getOrNull()
+        } else null
+        date.text = listOfNotNull(gregorian, hijri).joinToString("  ·  ")
+        handler.postDelayed(::updateDate, 60_000)
+    }
+
+    /** The weather in the chosen capital (Settings), refreshed every 30 minutes. */
+    private fun updateWeather() {
+        val container = (application as MosalsalatApp).container
+        val city = container.settings.weatherCity
+        val coords = Settings.WEATHER_CITIES[city]
+        if (coords == null) {
+            weather.text = ""
+            return
+        }
+        val name = runCatching {
+            Locale.Builder().setRegion(city).build().getDisplayCountry(locale)
+        }.getOrDefault(city)
+        Thread {
+            val now = Weather.fetch(container.http, coords.first, coords.second)
+            handler.post { weather.text = now?.let { "${it.symbol}  ${it.celsius}°  $name" } ?: "" }
+        }.start()
+        handler.postDelayed(::updateWeather, 30 * 60_000L)
     }
 
     /** Series for the slideshow: My List and recently watched first, then featured titles. */

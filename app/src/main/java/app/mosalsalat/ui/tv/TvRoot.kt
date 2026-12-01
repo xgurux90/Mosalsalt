@@ -406,6 +406,7 @@ fun TvRoot(openPlay: Pair<String, String>? = null, openSeries: String? = null, o
                     app.mosalsalat.ui.components.OfflineBanner(Modifier.align(Alignment.BottomCenter))
                 }
                 chrome.quickMenu?.let { s -> TvQuickMenu(s, nav, onDismiss = { chrome.quickMenu = null }) }
+                if (chrome.quickProfiles) TvQuickProfiles(nav, onDismiss = { chrome.quickProfiles = false })
                 // First start: favourite countries and genres (people who already watch skip it).
                 var setup by remember {
                     mutableStateOf(!container.settings.setupDone && container.userData.data.value.lastWatched.isEmpty())
@@ -488,7 +489,10 @@ private fun Rail(current: TvDest, profile: Profile, showProfile: Boolean, chrome
                         if (it.isFocused) { if (i !in focusedItems) focusedItems.add(i) } else focusedItems.remove(i)
                     }
                     .tvFocus(RoundedCornerShape(14.dp), scale = 1.03f, glow = false,
-                        accentColor = MaterialTheme.colorScheme.onPrimary, onClick = { onSelect(dest) })
+                        accentColor = MaterialTheme.colorScheme.onPrimary,
+                        // Hold OK on the profile picture: switch profile right here.
+                        onLongClick = if (item == null) ({ chrome.quickProfiles = true }) else null,
+                        onClick = { onSelect(dest) })
                     .background(
                         when {
                             focused -> MaterialTheme.colorScheme.primary
