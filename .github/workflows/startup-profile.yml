@@ -68,12 +68,13 @@ jobs:
           # (root: Android 11 lets the recorder read profiles only as root)
           script: |
             adb root && sleep 5 && adb wait-for-device
-            ./gradlew --no-daemon :baselineprofile:connectedProfilingAndroidTest || true
-            find baselineprofile/build/outputs -name "*baseline-prof*.txt" | head
+            ./gradlew --no-daemon :baselineprofile:connectedProfilingAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || true
+            mkdir -p profile-out && for f in $(adb shell "find /sdcard /data/local/tmp -name '*baseline-prof*.txt' 2>/dev/null" | tr -d '\r'); do echo "found $f"; adb pull "$f" profile-out/ || true; done
+            find baselineprofile/build/outputs profile-out -name "*baseline-prof*.txt" | head
 
       - name: Commit the profile
         run: |
-          F=$(find baselineprofile/build/outputs -name "*-baseline-prof.txt" ! -name "*startup*" | head -1)
+          F=$(find baselineprofile/build/outputs profile-out -name "*-baseline-prof.txt" ! -name "*startup*" 2>/dev/null | head -1)
           [ -n "$F" ] || { echo "::error::No profile was recorded"; exit 1; }
           wc -l "$F"
           {
