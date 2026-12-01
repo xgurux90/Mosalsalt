@@ -223,6 +223,8 @@ data class Episode(
     @SerialName("t") val title: String? = null,
     /** Short episode summary (from elCinema), if known. */
     @SerialName("s") val summary: String? = null,
+    /** Other uploads of this episode (other channels), played if this one is removed or blocked. */
+    @SerialName("a") val alternates: List<String> = emptyList(),
 ) {
     val embeddable: Boolean get() = notEmbeddable == 0
 }

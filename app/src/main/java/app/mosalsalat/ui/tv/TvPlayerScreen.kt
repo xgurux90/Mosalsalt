@@ -156,6 +156,14 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     val nextElsewhereSeries = nextElsewhere?.let { container.catalog.state.value.index?.byId?.get(it.first) }
     val prev = all.getOrNull(pos - 1)
 
+    // Backup copies (other channels) of an episode that is removed, blocked or not embeddable:
+    // 0 = the episode itself, 1.. = its alternates in turn.
+    var altIndex by remember(currentVid) { mutableIntStateOf(if (!ref.episode.embeddable && ref.episode.alternates.isNotEmpty()) 1 else 0) }
+    val playingVid = if (altIndex == 0) ref.episode.v else ref.episode.alternates.getOrElse(altIndex - 1) { ref.episode.v }
+    val tryNextCopy by rememberUpdatedState {
+        if (altIndex < ref.episode.alternates.size) { altIndex++; true } else false
+    }
+
     val host = LocalTvPlayerHost.current ?: return
     val player = host.player
     var playing by remember { mutableStateOf(false) }
@@ -202,7 +210,8 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         }
     }
     val saveProgress by rememberUpdatedState { sec: Float ->
-        val vid = tracker.videoId ?: currentRef.episode.v
+        // A backup copy counts as the episode itself.
+        val vid = (tracker.videoId ?: currentRef.episode.v).let { if (it in currentRef.episode.alternates) currentRef.episode.v else it }
         val dur = tracker.videoDuration.toInt().takeIf { it > 0 } ?: currentRef.episode.d
         if (series.find(vid) != null && sec > 1f) container.userData.saveProgress(series.id, vid, sec.toInt(), dur)
     }
@@ -248,6 +257,8 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
             @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
 
             override fun onError(youTubePlayer: YouTubePlayer, e: PlayerConstants.PlayerError) {
+                // Removed or blocked: try the next backup copy before showing the error.
+                if (e in UNPLAYABLE && tryNextCopy()) return
                 error = e
                 overlay = true
             }
@@ -258,7 +269,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
             host.listener = null
             host.player?.pause()
             // Google TV home: "Continue watching" this series (or its next episode).
-            val vid = tracker.videoId ?: currentRef.episode.v
+            val vid = (tracker.videoId ?: currentRef.episode.v).let { if (it in currentRef.episode.alternates) currentRef.episode.v else it }
             series.find(vid)?.let { ref ->
                 val sec = tracker.currentSecond.toInt()
                 val dur = tracker.videoDuration.toInt().takeIf { it > 0 } ?: ref.episode.d
@@ -268,15 +279,15 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         }
     }
 
-    LaunchedEffect(player, currentVid) {
+    LaunchedEffect(player, currentVid, altIndex) {
         val p = player ?: return@LaunchedEffect
         error = null
         countdown = null
         second = 0
         duration = ref.episode.d
         p.unMute()   // after a muted preview on Home
-        if (ref.episode.embeddable) {
-            p.loadOrCueVideo(lifecycleOwner.lifecycle, ref.episode.v,
+        if (ref.episode.embeddable || altIndex > 0) {
+            p.loadOrCueVideo(lifecycleOwner.lifecycle, playingVid,
                 container.userData.data.value.startSecondsFor(ref.episode.v).toFloat())
         } else {
             p.pause()
@@ -328,7 +339,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         }
     }
 
-    val blocked = !ref.episode.embeddable ||
+    val blocked = (!ref.episode.embeddable && altIndex == 0) ||
         error == PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER ||
         error == PlayerConstants.PlayerError.VIDEO_NOT_FOUND ||
         error == PlayerConstants.PlayerError.REQUEST_MISSING_HTTP_REFERER
@@ -693,6 +704,13 @@ private fun Clock() {
     }
     Text(DateFormat.getTimeFormat(context).format(now), color = Color.White, style = MaterialTheme.typography.titleLarge)
 }
+
+/** Errors meaning this upload can't be played here (another copy may work). */
+private val UNPLAYABLE = setOf(
+    PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER,
+    PlayerConstants.PlayerError.VIDEO_NOT_FOUND,
+    PlayerConstants.PlayerError.REQUEST_MISSING_HTTP_REFERER,
+)
 
 private fun rateFor(speed: Float): PlayerConstants.PlaybackRate = when {
     speed <= 0.75f -> PlayerConstants.PlaybackRate.RATE_0_75

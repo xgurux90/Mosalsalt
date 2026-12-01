@@ -624,6 +624,8 @@ def pick_sources(candidates: list[dict], score) -> dict[tuple[str, int], dict]:
                 clusters.append([c])
         for i, cl in enumerate(clusters):
             top = cl[0]
+            if len(cl) > 1:
+                top = with_alternates(top, cl[1:])
             if i == 0:
                 best[(key, season)] = top
                 continue
@@ -631,6 +633,27 @@ def pick_sources(candidates: list[dict], score) -> dict[tuple[str, int], dict]:
             variant = dict(top, key=f"{key}#{normalize(label)}", title=f"{top['title']} ({label})")
             best[(variant["key"], season)] = variant
     return best
+
+
+MAX_ALTERNATES = 2
+
+
+def with_alternates(top: dict, others: list[dict]) -> dict:
+    """Other uploads of the same episodes (other channels), by episode number, so the app
+    can play one of them when the chosen video is removed or blocked. Embeddable ones only."""
+    alts: dict[int, list[str]] = collections.defaultdict(list)
+    for o in others:
+        for e in o.get("episodes", []):
+            n = e.get("n")
+            if isinstance(n, int) and n > 0 and e.get("e", 1) and e.get("v"):
+                alts[n].append(e["v"])
+    if not alts:
+        return top
+    episodes = []
+    for e in top.get("episodes", []):
+        found = [v for v in alts.get(e.get("n"), []) if v != e.get("v")][:MAX_ALTERNATES]
+        episodes.append({**e, "alts": found} if found else e)
+    return {**top, "episodes": episodes}
 
 
 _NUMBERED_TITLE = re.compile(r"^(.*\S)\s+(\d{1,2})$")
@@ -1048,6 +1071,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                 "playlistId": s["playlistId"],
                 "episodes": [{"v": e["v"], "n": (n := e["n"] if isinstance(e["n"], int) and e["n"] > 0 else i),
                               "d": e["d"] or 0, "p": e["p"] or 0, **({"x": 1} if not e["e"] else {}),
+                              **({"a": e["alts"]} if e.get("alts") else {}),
                               **_episode_text(season_eps.get(s["season"], {}).get(str(n)))}
                              for i, e in enumerate(s["episodes"], 1)],
             } for s in seasons],

@@ -148,6 +148,14 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     val prev = all.getOrNull(pos - 1)
 
     val player = host.player
+    // Backup copies (other channels) of an episode that is removed, blocked or not embeddable:
+    // 0 = the episode itself, 1.. = its alternates in turn.
+    var altIndex by remember(currentVid) { mutableIntStateOf(if (!ref.episode.embeddable && ref.episode.alternates.isNotEmpty()) 1 else 0) }
+    val playingVid = if (altIndex == 0) ref.episode.v else ref.episode.alternates.getOrElse(altIndex - 1) { ref.episode.v }
+    // For the long-lived player listener: moves to the next backup copy, if there is one.
+    val tryNextCopy by rememberUpdatedState {
+        if (altIndex < ref.episode.alternates.size) { altIndex++; true } else false
+    }
     var fullscreenView by remember { mutableStateOf<View?>(null) }
     var exitFullscreen by remember { mutableStateOf<(() -> Unit)?>(null) }
     var error by remember { mutableStateOf<PlayerConstants.PlayerError?>(null) }
@@ -183,7 +191,8 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
         }
     }
     val saveProgress by rememberUpdatedState { second: Float ->
-        val vid = tracker.videoId ?: currentRef.episode.v
+        // A backup copy counts as the episode itself.
+        val vid = (tracker.videoId ?: currentRef.episode.v).let { if (it in currentRef.episode.alternates) currentRef.episode.v else it }
         val duration = tracker.videoDuration.toInt().takeIf { it > 0 } ?: currentRef.episode.d
         if (series.find(vid) != null && second > 1f) {
             container.userData.saveProgress(series.id, vid, second.toInt(), duration)
@@ -259,7 +268,8 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
             @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
 
             override fun onError(youTubePlayer: YouTubePlayer, e: PlayerConstants.PlayerError) {
-                error = e
+                // Removed or blocked: try the next backup copy before showing the error.
+                if (e !in UNPLAYABLE || !tryNextCopy()) error = e
             }
         }
         onDispose {
@@ -273,12 +283,12 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     }
 
     // Load the current episode whenever it changes.
-    LaunchedEffect(player, currentVid) {
+    LaunchedEffect(player, currentVid, altIndex) {
         val p = player ?: return@LaunchedEffect
         error = null
         countdown = null
-        if (ref.episode.embeddable) {
-            p.loadOrCueVideo(lifecycleOwner.lifecycle, ref.episode.v, user.startSecondsFor(ref.episode.v).toFloat())
+        if (ref.episode.embeddable || altIndex > 0) {
+            p.loadOrCueVideo(lifecycleOwner.lifecycle, playingVid, user.startSecondsFor(ref.episode.v).toFloat())
         } else {
             p.pause()
         }
@@ -440,7 +450,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                 if (timeUp) {
                     KidsTimeUp(onExtended = { timeUp = false; player?.play() })
                 }
-                val blocked = !ref.episode.embeddable ||
+                val blocked = (!ref.episode.embeddable && altIndex == 0) ||
                     error == PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER ||
                     error == PlayerConstants.PlayerError.VIDEO_NOT_FOUND ||
                     error == PlayerConstants.PlayerError.REQUEST_MISSING_HTTP_REFERER
@@ -615,6 +625,13 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
         )
     }
 }
+
+/** Errors meaning this upload can't be played here (another copy may work). */
+private val UNPLAYABLE = setOf(
+    PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER,
+    PlayerConstants.PlayerError.VIDEO_NOT_FOUND,
+    PlayerConstants.PlayerError.REQUEST_MISSING_HTTP_REFERER,
+)
 
 private fun rateFor(speed: Float): PlayerConstants.PlaybackRate = when {
     speed <= 0.5f -> PlayerConstants.PlaybackRate.RATE_0_5
