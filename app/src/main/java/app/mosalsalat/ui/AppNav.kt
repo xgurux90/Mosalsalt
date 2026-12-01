@@ -63,6 +63,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.mosalsalat.R
+import app.mosalsalat.data.continueWatching
 import app.mosalsalat.core.Filter
 import app.mosalsalat.ui.browse.BrowseScreen
 import app.mosalsalat.ui.components.LocalNavScope
@@ -213,7 +214,14 @@ private fun NavGraphBuilder.screen(
 }
 
 @Composable
-fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, String>?, onDeepLinkHandled: () -> Unit) {
+fun AppRoot(
+    openSeriesId: String?,
+    openMyList: Boolean,
+    openPlay: Pair<String, String>?,
+    openSearch: Boolean = false,
+    openContinue: Boolean = false,
+    onDeepLinkHandled: () -> Unit,
+) {
     val controller = rememberNavController()
     val backStack by controller.currentBackStackEntryAsState()
     val route = backStack?.destination?.route.orEmpty()
@@ -260,6 +268,15 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
         }
     }
 
+    // First start: favourite countries and genres, once the dedication has been seen
+    // (people who already watch skip it).
+    var setup by remember {
+        mutableStateOf(!container.settings.setupDone && container.userData.data.value.lastWatched.isEmpty())
+    }
+    if (setup && route == Routes.HOME && container.settings.dedicationShown) {
+        app.mosalsalat.ui.components.FirstSetupDialog(onDone = { setup = false })
+    }
+
     // After a crash: offer to send the report.
     CrashReportDialog()
     // A new version on GitHub Releases: offer to install it.
@@ -276,10 +293,22 @@ fun AppRoot(openSeriesId: String?, openMyList: Boolean, openPlay: Pair<String, S
         }
     }
 
-    LaunchedEffect(openSeriesId, openMyList, openPlay) {
-        if (openSeriesId == null && !openMyList && openPlay == null) return@LaunchedEffect
+    LaunchedEffect(openSeriesId, openMyList, openPlay, openSearch, openContinue) {
+        if (openSeriesId == null && !openMyList && openPlay == null && !openSearch && !openContinue) return@LaunchedEffect
         controller.currentBackStackEntryFlow.first()
         when {
+            openSearch -> { nav.tab(Routes.SEARCH); onDeepLinkHandled() }
+            openContinue -> {
+                // The catalog may still be loading at start: wait for it (briefly).
+                // (and for the recently watched series' episodes, which arrive just after).
+                val item = withTimeoutOrNull(10_000) {
+                    container.catalog.state.first { st ->
+                        st.index?.let { container.userData.data.value.continueWatching(it).isNotEmpty() } == true
+                    }.index?.let { container.userData.data.value.continueWatching(it).firstOrNull() }
+                }
+                if (item != null) nav.openLink(Routes.player(item.series.id, item.ref.episode.v)) else nav.tab(Routes.MY_LIST)
+                onDeepLinkHandled()
+            }
             openPlay != null -> { nav.openLink(Routes.player(openPlay.first, openPlay.second)); onDeepLinkHandled() }
             openSeriesId != null -> { nav.openLink(Routes.series(openSeriesId, null)); onDeepLinkHandled() }
             openMyList -> { nav.tab(Routes.MY_LIST); onDeepLinkHandled() }

@@ -37,6 +37,7 @@ class MosalsalatApp : Application(), ImageLoaderFactory {
         CrashLog.install(this)
         container = AppContainer(this)
         app.mosalsalat.ui.Labels.favouriteCountries = container.settings.homeCountries
+        app.mosalsalat.ui.Labels.favouriteGenres = container.settings.favouriteGenres
         Notifications.createChannel(this)
         CatalogRefreshWorker.schedule(this)
         container.catalog.start()

@@ -443,10 +443,11 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
         kind == Series.KIND_SERIES -> listOf("bedouin", "shami", "comedy", "history", "crime", "saidi", "social")
         else -> emptyList()
     }
+        .let { keys -> if (kids) keys else (Labels.favouriteGenres + keys).distinct() }   // favourites first
     val genreTitles = genreKeys.associateWith { genreLabel(it) }
     val ramadanTitle = stringResource(R.string.ramadan_badge, 0).substringBefore("0").trim()
     val homeCountries = Labels.favouriteCountries
-    return remember(index, kind, kids, user.myList, user.ratings, homeCountries) {
+    return remember(index, kind, kids, user.myList, user.ratings, homeCountries, genreKeys) {
         val disliked = user.disliked
         val now = System.currentTimeMillis() / 1000
         val ok: (Series) -> Boolean = { (kind == null || it.kind == kind) && (!kids || it.isForKids()) && it.id !in disliked }

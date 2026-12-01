@@ -81,4 +81,12 @@
         <item quantity="many">تمت مشاهدة %d حلقة</item>
         <item quantity="other">تمت مشاهدة %d حلقة</item>
     </plurals>
+    <plurals name="episodes_left">
+        <item quantity="zero">لا حلقات متبقية</item>
+        <item quantity="one">بقيت حلقة</item>
+        <item quantity="two">بقيت حلقتان</item>
+        <item quantity="few">بقيت %d حلقات</item>
+        <item quantity="many">بقيت %d حلقة</item>
+        <item quantity="other">بقيت %d حلقة</item>
+    </plurals>
 </resources>

@@ -335,4 +335,12 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="data_saver_off">Off</string>
     <string name="data_saver_help">Video up to 480p and smaller pictures. Video changes from the next episode.</string>
     <string name="tv_previews">Muted previews on Home</string>
+    <string name="shortcut_continue">Continue watching</string>
+    <string name="setup_title">What do you like to watch?</string>
+    <string name="setup_body">Pick countries and genres and their rows come first on Home. You can change this later in Settings.</string>
+    <string name="setup_countries">Countries</string>
+    <string name="setup_genres">Genres</string>
+    <string name="setup_skip">Skip</string>
+    <string name="setup_done">Done</string>
+    <string name="activity_finished">finished</string>
 </resources>

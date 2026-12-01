@@ -164,7 +164,8 @@ fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
 private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: UserData, sharedKey: String?) {
     val container = LocalContainer.current
     val context = LocalContext.current
-    val markedText = { n: Int -> context.resources.getQuantityString(R.plurals.marked_watched, n, n) }
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    val markedText = { n: Int -> resources.getQuantityString(R.plurals.marked_watched, n, n) }
     val haptic = LocalHapticFeedback.current
     val background = MaterialTheme.colorScheme.background
     val tint = rememberImageColor(series.poster ?: series.backdrop ?: series.thumb, background)

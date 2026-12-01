@@ -236,11 +236,15 @@ fun PosterCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp),
             )
+            // Started series: when last watched and episodes left; others: year and rating.
+            val activity = activityLine(series)
             Text(
-                listOfNotNull(series.year?.toString(), series.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) })
+                activity ?: listOfNotNull(series.year?.toString(), series.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) })
                     .joinToString(" • "),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (activity != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 2.dp),
             )
         }
@@ -449,4 +453,25 @@ fun EmptyState(
         }
         action?.invoke()
     }
+}
+
+/**
+ * Where you are with a series you've started: "3 days ago • 2 episodes left" (or
+ * "finished"); null for series not watched yet. Shown on cards instead of year/rating.
+ */
+@Composable
+fun activityLine(series: Series): String? {
+    val user by LocalContainer.current.userData.data.collectAsStateWithLifecycle()
+    val last = user.lastWatched[series.id] ?: return null
+    val left = remember(series, user.watched) {
+        if (series.hasEpisodes) series.allEpisodes.count { it.episode.v !in user.watched } else -1
+    }
+    return listOfNotNull(
+        app.mosalsalat.ui.relativeTime(last.at),
+        when {
+            left == 0 -> stringResource(R.string.activity_finished)
+            left > 0 -> app.mosalsalat.ui.plural(R.plurals.episodes_left, left, left)
+            else -> null
+        },
+    ).joinToString(" • ")
 }

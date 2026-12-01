@@ -93,6 +93,11 @@ import app.mosalsalat.data.Profile
 import app.mosalsalat.data.isForKids
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 
 /** True on Android TV / Google TV devices. */
 fun isTelevision(context: Context): Boolean {
@@ -229,7 +234,7 @@ private fun tvTypography(base: Typography): Typography {
 
 /** The whole TV app: a side menu (top-level screens) and full-screen detail / player. */
 @Composable
-fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit = {}) {
+fun TvRoot(openPlay: Pair<String, String>? = null, openSeries: String? = null, openSearch: String? = null, onDeepLinkHandled: () -> Unit = {}) {
     val container = LocalContainer.current
     val profiles by container.profiles.profiles.collectAsStateWithLifecycle()
     val profile by container.profiles.current.collectAsStateWithLifecycle()
@@ -281,6 +286,33 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
         if (container.profiles.current.value.kids && series != null && !series.isForKids()) return@LaunchedEffect
         nav.top(TvDest.Section(null))
         nav.playInSeries(series, sid, vid)
+    }
+
+    // From the Google TV home row or the TV's own search: open that series (or Search).
+    LaunchedEffect(openSeries, openSearch) {
+        if (openSeries == null && openSearch == null) return@LaunchedEffect
+        onDeepLinkHandled()
+        if (openSearch != null) {
+            if (openSearch.isNotBlank()) nav.memoryFor(TvDest.Search).text = openSearch
+            nav.top(TvDest.Search)
+            return@LaunchedEffect
+        }
+        val sid = openSeries ?: return@LaunchedEffect
+        val series = container.catalog.state.value.index?.byId?.get(sid)
+        if (container.profiles.current.value.kids && series != null && !series.isForKids()) return@LaunchedEffect
+        nav.top(TvDest.Section(null))
+        nav.go(TvDest.Detail(sid))
+    }
+
+    // The Mosalsalat row on the Google TV home screen (new episodes from My List, Top 10).
+    LaunchedEffect(Unit) {
+        container.catalog.state.map { it.index }.filterNotNull().distinctUntilChanged().collect { idx ->
+            withContext(Dispatchers.IO) {
+                app.mosalsalat.data.HomeChannel.update(
+                    context.applicationContext, idx, container.userData.data.value, container.profiles.current.value.kids,
+                )
+            }
+        }
     }
 
     // After a crash: offer the report as a QR code for the phone.
@@ -369,6 +401,11 @@ fun TvRoot(openPlay: Pair<String, String>? = null, onDeepLinkHandled: () -> Unit
                     app.mosalsalat.ui.components.OfflineBanner(Modifier.align(Alignment.BottomCenter))
                 }
                 chrome.quickMenu?.let { s -> TvQuickMenu(s, nav, onDismiss = { chrome.quickMenu = null }) }
+                // First start: favourite countries and genres (people who already watch skip it).
+                var setup by remember {
+                    mutableStateOf(!container.settings.setupDone && container.userData.data.value.lastWatched.isEmpty())
+                }
+                if (setup && !splash && current == TvDest.Section(null)) TvFirstSetup(onDone = { setup = false })
                 if (splash) TvSplash(onDone = { splash = false })
             }
         }

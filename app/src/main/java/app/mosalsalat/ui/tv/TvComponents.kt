@@ -188,7 +188,7 @@ fun TvPosterCard(
             )
             // Reserved space, so rows don't jump when the line appears.
             Text(
-                tvMetaLine(series),
+                app.mosalsalat.ui.components.activityLine(series) ?: tvMetaLine(series),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,

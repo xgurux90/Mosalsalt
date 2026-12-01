@@ -41,4 +41,8 @@
         <item quantity="one">Marked %d episode as watched</item>
         <item quantity="other">Marked %d episodes as watched</item>
     </plurals>
+    <plurals name="episodes_left">
+        <item quantity="one">%d episode left</item>
+        <item quantity="other">%d episodes left</item>
+    </plurals>
 </resources>

@@ -337,4 +337,12 @@
     <string name="data_saver_off">إيقاف</string>
     <string name="data_saver_help">فيديو حتى 480p وصور أصغر. يُطبَّق على الفيديو من الحلقة التالية.</string>
     <string name="tv_previews">معاينة صامتة على الرئيسية</string>
+    <string name="shortcut_continue">متابعة المشاهدة</string>
+    <string name="setup_title">ماذا تحب أن تشاهد؟</string>
+    <string name="setup_body">اختر بلداناً وأنواعاً لتظهر صفوفها أولاً في الرئيسية. يمكنك تغيير ذلك لاحقاً من الإعدادات.</string>
+    <string name="setup_countries">البلدان</string>
+    <string name="setup_genres">الأنواع</string>
+    <string name="setup_skip">تخطٍّ</string>
+    <string name="setup_done">تم</string>
+    <string name="activity_finished">انتهيت منه</string>
 </resources>

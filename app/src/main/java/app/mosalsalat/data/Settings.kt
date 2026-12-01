@@ -118,6 +118,19 @@ class Settings(context: Context) {
             app.mosalsalat.ui.Labels.favouriteCountries = v
         }
 
+    /** Genres whose home rows come first (chosen at first start or in Settings). */
+    var favouriteGenres: List<String>
+        get() = (prefs.getString("fav_genres", "") ?: "").split(',').filter { it.isNotBlank() }
+        set(v) {
+            prefs.edit { putString("fav_genres", v.joinToString(",")) }
+            app.mosalsalat.ui.Labels.favouriteGenres = v
+        }
+
+    /** The first-start choice of countries and genres was shown (or skipped). */
+    var setupDone: Boolean
+        get() = prefs.getBoolean("setup_done", false)
+        set(v) = prefs.edit { putBoolean("setup_done", v) }
+
     private val _textScale = MutableStateFlow(prefs.getFloat("text_scale", 1f))
 
     /** Text size on top of the system font size: 1 = normal (TEXT_SCALES). Per device. */

@@ -109,6 +109,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
         Discover.similarTo(series, index.catalog.series, 20).filter { !kids || it.isForKids() }
     }
     val people = remember(series, kids) { if (kids) emptyList() else (series.cast + series.directors).distinct().take(16) }
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val playFocus = remember { FocusRequester() }
     LaunchedEffect(series.id) { memory.restoreFocus(playFocus) }
     val inList = series.id in user.myList
@@ -284,7 +285,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                             onLongClick = {
                                                 val n = container.userData.markWatchedUpTo(series, ep.v)
                                                 android.widget.Toast.makeText(context,
-                                                    context.resources.getQuantityString(R.plurals.marked_watched, n, n),
+                                                    resources.getQuantityString(R.plurals.marked_watched, n, n),
                                                     android.widget.Toast.LENGTH_SHORT).show()
                                             },
                                             modifier = memory.modifierFor(rowKey, ep.v, i),

@@ -33,6 +33,7 @@ private val device: UiDevice get() = UiDevice.getInstance(InstrumentationRegistr
 private fun prepare() {
     ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
         .putBoolean("dedication_shown", true)
+        .putBoolean("setup_done", true)
         .putBoolean("locale_init", true)
         .putBoolean("webview_checked", true)
         .putBoolean("show_tv_hint", false)
