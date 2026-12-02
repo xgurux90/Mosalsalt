@@ -176,9 +176,6 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="genre_competition">Games &amp; pranks</string>
     <string name="genre_sports">Sports</string>
     <string name="genre_kidsshow">Kids\' programmes</string>
-    <string name="tv_link_title">Link with phone</string>
-    <string name="tv_link_body">Scan with your phone camera (same Wi-Fi) to move watch progress between phone and TV.</string>
-    <string name="tv_link_no_network">The TV is not connected to a local network.</string>
     <string name="tv_link_hint">No catalog yet. Check the internet connection, then press Refresh in Settings.</string>
     <string name="tv_play">Play</string>
     <string name="tv_pause">Pause</string>
@@ -214,8 +211,6 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="dedication_wall">Our series</string>
     <string name="dedication_sign">With all my love</string>
     <string name="dedication_continue">Continue</string>
-    <string name="tv_link_got_backup">✓ Watch progress received from the phone</string>
-    <string name="tv_link_same_wifi">If the page does not open on the phone, make sure the phone and the TV are on the same Wi-Fi (not a guest network).</string>
     <string name="first_load_title">Loading the series for the first time…</string>
     <string name="first_load_body">This happens only once. After that the app opens instantly and updates itself quietly.</string>
     <string name="made_by">Made by %1$s</string>

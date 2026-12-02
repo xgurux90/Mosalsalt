@@ -178,9 +178,6 @@
     <string name="genre_competition">مسابقات ومقالب</string>
     <string name="genre_sports">رياضة</string>
     <string name="genre_kidsshow">برامج أطفال</string>
-    <string name="tv_link_title">ربط الهاتف</string>
-    <string name="tv_link_body">امسح الرمز بكاميرا هاتفك (على نفس شبكة الواي فاي) لنقل تقدّم المشاهدة بين الهاتف والتلفاز.</string>
-    <string name="tv_link_no_network">التلفاز غير متصل بشبكة محلية.</string>
     <string name="tv_link_hint">لا يوجد كتالوج بعد. تأكّد من اتصال الإنترنت ثم اضغط \"تحديث\" في الإعدادات.</string>
     <string name="tv_play">تشغيل</string>
     <string name="tv_pause">إيقاف مؤقت</string>
@@ -216,8 +213,6 @@
     <string name="dedication_wall">مسلسلاتنا</string>
     <string name="dedication_sign">بكل حبي</string>
     <string name="dedication_continue">متابعة</string>
-    <string name="tv_link_got_backup">✓ وصلت نسخة تقدّم المشاهدة من الهاتف</string>
-    <string name="tv_link_same_wifi">إن لم تفتح الصفحة على الهاتف: تأكد أن الهاتف والتلفاز على نفس شبكة الواي فاي (وليس شبكة الضيوف).</string>
     <string name="first_load_title">جارٍ تحميل المسلسلات لأول مرة…</string>
     <string name="first_load_body">يتم ذلك مرة واحدة فقط، وبعدها يفتح التطبيق فوراً ويحدّث نفسه بهدوء.</string>
     <string name="made_by">صُنع بواسطة %1$s</string>
