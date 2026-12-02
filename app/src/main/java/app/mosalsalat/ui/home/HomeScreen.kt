@@ -81,6 +81,7 @@ import app.mosalsalat.core.Filter
 import app.mosalsalat.core.Series
 import app.mosalsalat.core.SortOrder
 import app.mosalsalat.data.UserData
+import app.mosalsalat.data.CONTINUE_DAYS
 import app.mosalsalat.data.continueWatching
 import app.mosalsalat.data.newEpisodes
 import app.mosalsalat.data.resumePoint
