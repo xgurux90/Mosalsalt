@@ -199,7 +199,9 @@ class SyncServer(context: Context, private val userData: UserDataRepository, pri
             req.method == "POST" && req.path == "/sync" -> {
                 val phone = runCatching { syncJson.decodeFromString(UserData.serializer(), req.body) }.getOrNull()
                     ?: return reply(400, "\"not user data\"")
+                val before = userData.data.value
                 val merged = userData.mergeIntoMain(phone)
+                Handoff.afterSync(before, merged)   // "continue from the phone" on the TV
                 prefs.edit { putLong("last", now) }
                 _lastSync.value = now
                 reply(200, syncJson.encodeToString(UserData.serializer(), merged))
@@ -316,6 +318,11 @@ class SyncClient(context: Context, private val userData: UserDataRepository, pri
 
     fun unpair() = prefs.edit { clear() }
 
+    /** Whether to offer pairing by itself (not declined in the last 30 days). */
+    fun shouldOfferPairing(): Boolean = System.currentTimeMillis() - prefs.getLong("offer_declined", 0) > 30L * 86_400_000
+
+    fun declinePairingOffer() = prefs.edit { putLong("offer_declined", System.currentTimeMillis()) }
+
     /** The paired TV's address on the network, found again when it stops answering. */
     @Volatile private var lastTv: FoundTv? = null
 
@@ -377,7 +384,9 @@ class SyncClient(context: Context, private val userData: UserDataRepository, pri
             ).execute().use { resp ->
                 if (!resp.isSuccessful) return@runCatching false
                 val merged = syncJson.decodeFromString(UserData.serializer(), resp.body?.string().orEmpty())
+                val before = userData.data.value
                 userData.update { it.mergedWith(merged) }
+                Handoff.afterSync(before, userData.data.value)   // "continue from the TV" on the phone
                 val now = System.currentTimeMillis()
                 prefs.edit { putLong("last", now) }
                 _lastSync.value = now

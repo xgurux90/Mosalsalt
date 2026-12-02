@@ -28,6 +28,7 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -50,13 +51,20 @@ import app.mosalsalat.ui.components.SeriesListItem
 import app.mosalsalat.ui.components.episodeLabel
 import app.mosalsalat.ui.relativeTime
 
+/** Set before opening My List to start on the History tab. */
+object MyListStart {
+    @Volatile var history = false
+}
+
 @Composable
 fun MyListScreen(nav: Nav) {
     val container = LocalContainer.current
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val user by container.userData.data.collectAsStateWithLifecycle()
     LoadEpisodes(user.lastWatched.keys + user.myList.keys)   // history and list need their episodes
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    // Opened from "See all" on Continue watching: the History tab.
+    var tab by rememberSaveable { mutableIntStateOf(if (MyListStart.history) 1 else 0) }
+    LaunchedEffect(Unit) { MyListStart.history = false }
     val index = state.index
 
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_mylist)) }) }) { padding ->

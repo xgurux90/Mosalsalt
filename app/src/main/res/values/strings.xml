@@ -342,4 +342,10 @@
     <string name="activity_finished">انتهيت منه</string>
     <string name="home_channel_description">حلقات جديدة من قائمتي والأكثر مشاهدة هذا الأسبوع</string>
     <string name="tv_screensaver_weather">الطقس في شاشة التوقف</string>
+    <string name="handoff_from_tv">تابع ما كنت تشاهده على التلفاز</string>
+    <string name="handoff_from_phone">تابع ما كنت تشاهده على الهاتف</string>
+    <string name="handoff_continue">تابع</string>
+    <string name="pair_prompt_title">وُجد مسلسلات على %1$s</string>
+    <string name="pair_prompt_body">اربط الهاتف بالتلفاز ليتزامن قائمتي ومكان المشاهدة بينهما تلقائياً. يكفي إدخال الرمز الظاهر على التلفاز.</string>
+    <string name="pair_prompt_later">لاحقاً</string>
 </resources>

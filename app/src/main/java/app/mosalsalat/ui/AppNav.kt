@@ -277,6 +277,9 @@ fun AppRoot(
         app.mosalsalat.ui.components.FirstSetupDialog(onDone = { setup = false })
     }
 
+    // Not paired with a TV yet and exactly one on this Wi-Fi: offer to pair with it.
+    app.mosalsalat.ui.settings.PairPrompt(enabled = route == Routes.HOME && !setup)
+
     // After a crash: offer to send the report.
     CrashReportDialog()
     // A new version on GitHub Releases: offer to install it.
