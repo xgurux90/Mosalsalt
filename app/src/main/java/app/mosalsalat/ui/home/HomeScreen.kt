@@ -81,6 +81,7 @@ import app.mosalsalat.core.Filter
 import app.mosalsalat.core.Series
 import app.mosalsalat.core.SortOrder
 import app.mosalsalat.data.UserData
+import app.mosalsalat.data.CONTINUE_DAYS
 import app.mosalsalat.data.continueWatching
 import app.mosalsalat.data.newEpisodes
 import app.mosalsalat.data.resumePoint
@@ -195,7 +196,7 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
     // Continue watching needs those series' episodes (the series list has none).
     LoadEpisodes(user.lastWatched.entries.sortedByDescending { it.value.at }.take(30).map { it.key })
     val continueItems = remember(index, kind, user.lastWatched, user.watched) {
-        user.continueWatching(index).filter { it.series.kind == kind }
+        user.continueWatching(index, CONTINUE_DAYS).filter { it.series.kind == kind }
     }
     val myListNew = remember(index, kind, user.myList, user.seenCounts) {
         user.myList.keys.mapNotNull { index.byId[it] }.filter { it.kind == kind && user.newEpisodes(it) > 0 }
@@ -266,9 +267,15 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
                 )
             }
         }
+        // "Take it with you": the episode just stopped part-way on the TV.
+        item(key = "handoff") { app.mosalsalat.ui.components.HandoffCard(index, onPlay = { s, v -> nav.play(s, v) }) }
         if (continueItems.isNotEmpty()) {
             item(key = "continue") {
-                SectionHeader(stringResource(R.string.row_continue))
+                // Older ones (not played for 60 days) are in My List > History.
+                SectionHeader(stringResource(R.string.row_continue), onSeeAll = {
+                    app.mosalsalat.ui.mylist.MyListStart.history = true
+                    nav.tab(app.mosalsalat.ui.Routes.MY_LIST)
+                })
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),

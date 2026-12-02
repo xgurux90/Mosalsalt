@@ -15,6 +15,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,40 +98,76 @@ fun TvSyncSection(onRemote: () -> Unit = {}) {
         )
     }
     chosen?.let { tv ->
-        var code by remember(tv) { mutableStateOf("") }
-        var wrong by remember(tv) { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { chosen = null },
-            title = { Text(stringResource(R.string.sync_enter_code, tv.name)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.sync_code_where), style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(
-                        value = code,
-                        onValueChange = { code = it.filter(Char::isDigit).take(6); wrong = false },
-                        singleLine = true,
-                        isError = wrong,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    )
-                    if (wrong) Text(stringResource(R.string.pin_wrong), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = code.length == 6 && !busy, onClick = {
-                    busy = true
-                    scope.launch {
-                        if (sync.pair(tv, code)) {
-                            paired = tv.name
-                            chosen = null
-                            message = if (sync.sync()) done else failed
-                        } else {
-                            wrong = true
-                        }
-                        busy = false
-                    }
-                }) { Text(stringResource(R.string.sync_pair)) }
-            },
-            dismissButton = { TextButton(onClick = { chosen = null }) { Text(stringResource(R.string.cancel)) } },
-        )
+        PairCodeDialog(tv, onDismiss = { chosen = null }, onPaired = { synced ->
+            paired = tv.name
+            chosen = null
+            message = if (synced) done else failed
+        })
     }
+}
+
+/** The 6-digit code shown on the TV; pairs, then syncs once ([onPaired] gets whether that worked). */
+@Composable
+fun PairCodeDialog(tv: FoundTv, onDismiss: () -> Unit, onPaired: (synced: Boolean) -> Unit) {
+    val sync = LocalContainer.current.syncClient
+    val scope = rememberCoroutineScope()
+    var code by remember(tv) { mutableStateOf("") }
+    var wrong by remember(tv) { mutableStateOf(false) }
+    var busy by remember(tv) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.sync_enter_code, tv.name)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.sync_code_where), style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it.filter(Char::isDigit).take(6); wrong = false },
+                    singleLine = true,
+                    isError = wrong,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
+                if (wrong) Text(stringResource(R.string.pin_wrong), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = code.length == 6 && !busy, onClick = {
+                busy = true
+                scope.launch {
+                    if (sync.pair(tv, code)) onPaired(sync.sync()) else wrong = true
+                    busy = false
+                }
+            }) { Text(stringResource(R.string.sync_pair)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/**
+ * Not paired yet and exactly one TV with the app on this Wi-Fi: offer to pair with it
+ * (asked again after a month when declined). Shown on the phone's Home.
+ */
+@Composable
+fun PairPrompt(enabled: Boolean) {
+    val sync = LocalContainer.current.syncClient
+    var found by remember { mutableStateOf<FoundTv?>(null) }
+    var askCode by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (sync.pairedTvName != null || !sync.shouldOfferPairing()) return@LaunchedEffect
+        kotlinx.coroutines.delay(4_000)   // after the app has settled
+        sync.discover().singleOrNull()?.let { found = it }
+    }
+    val tv = found ?: return
+    if (!enabled) return
+    if (askCode) {
+        PairCodeDialog(tv, onDismiss = { askCode = false; found = null; sync.declinePairingOffer() }, onPaired = { found = null })
+        return
+    }
+    AlertDialog(
+        onDismissRequest = { found = null; sync.declinePairingOffer() },
+        title = { Text(stringResource(R.string.pair_prompt_title, tv.name)) },
+        text = { Text(stringResource(R.string.pair_prompt_body)) },
+        confirmButton = { TextButton(onClick = { askCode = true }) { Text(stringResource(R.string.sync_pair)) } },
+        dismissButton = { TextButton(onClick = { found = null; sync.declinePairingOffer() }) { Text(stringResource(R.string.pair_prompt_later)) } },
+    )
 }

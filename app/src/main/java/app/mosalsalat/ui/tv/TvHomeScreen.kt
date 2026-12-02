@@ -61,6 +61,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PhoneAndroid
+import app.mosalsalat.data.Handoff
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
@@ -235,11 +239,12 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
     // Continue watching needs those series' episodes (the series list has none).
     LoadEpisodes(user.lastWatched.entries.sortedByDescending { it.value.at }.take(30).map { it.key })
     val continueItems = remember(index, user.lastWatched, user.watched, kind, kids) {
-        user.continueWatching(index).filter { (kind == null || it.series.kind == kind) && (!kids || it.series.isForKids()) }
+        user.continueWatching(index, app.mosalsalat.data.CONTINUE_DAYS).filter { (kind == null || it.series.kind == kind) && (!kids || it.series.isForKids()) }
     }
     // Focus state lives in a holder that only the backdrop and banner read, so moving
     // between cards doesn't recompose the whole screen.
     val focus = remember(kind) { HomeFocus() }
+    val handoff by Handoff.offer.collectAsStateWithLifecycle()
     val primary = MaterialTheme.colorScheme.primary
     val accent = remember { mutableStateOf(primary) }
     val bannerFocus = remember { FocusRequester() }
@@ -279,6 +284,31 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
                                 onOpen = { nav.go(TvDest.Detail(it.id)) },
                                 modifier = Modifier.fillMaxWidth().height(bannerHeight).focusRequester(bannerFocus),
                             )
+                        }
+                        // "Take it with you": the episode just stopped part-way on the phone.
+                        handoff?.let { o ->
+                            val s = index.byId[o.seriesId]
+                            val ref = s?.find(o.videoId)
+                            if (s != null && ref != null && (!kids || s.isForKids())) item(key = "handoff") {
+                                TvRowFrame(stringResource(R.string.handoff_from_phone)) {
+                                    Row(
+                                        Modifier.padding(horizontal = TvPadH, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        TvWideCard(
+                                            image = YouTubeLinks.thumbnail(o.videoId, "hqdefault"),
+                                            title = s.title,
+                                            subtitle = stringResource(R.string.episode_n, ref.episode.n) + " · " +
+                                                app.mosalsalat.ui.components.clock(o.seconds),
+                                            progress = if (ref.episode.d > 0) o.seconds.toFloat() / ref.episode.d else 0f,
+                                            onClick = { Handoff.dismiss(); nav.playInSeries(s, s.id, o.videoId) },
+                                            badge = Icons.Filled.PhoneAndroid,
+                                        )
+                                        TvButton(stringResource(R.string.close), Icons.Filled.Close, onClick = { Handoff.dismiss() })
+                                    }
+                                }
+                            }
                         }
                         if (continueItems.isNotEmpty()) {
                             item(key = "continue") {

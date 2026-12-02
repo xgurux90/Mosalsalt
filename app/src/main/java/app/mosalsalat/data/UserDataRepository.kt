@@ -268,8 +268,14 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
     fun clearRecentSearches() = update { it.copy(recentSearches = emptyList()) }
 }
 
-fun UserData.continueWatching(index: CatalogIndex): List<ContinueItem> =
-    lastWatched.entries.sortedByDescending { it.value.at }.mapNotNull { (seriesId, lw) ->
+/** Days a series stays in Continue watching after it was last played (older ones are in the history). */
+const val CONTINUE_DAYS = 60
+
+/** Series to go on with, newest first; [maxAgeDays] leaves out ones not played for that long. */
+fun UserData.continueWatching(index: CatalogIndex, maxAgeDays: Int? = null): List<ContinueItem> =
+    lastWatched.entries.sortedByDescending { it.value.at }
+        .filter { maxAgeDays == null || System.currentTimeMillis() - it.value.at < maxAgeDays * 86_400_000L }
+        .mapNotNull { (seriesId, lw) ->
         val series = index.byId[seriesId] ?: return@mapNotNull null
         val ref = series.find(lw.videoId) ?: return@mapNotNull null
         if (lw.videoId in watched) {

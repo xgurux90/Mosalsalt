@@ -21,7 +21,6 @@ import app.mosalsalat.ui.components.EmptyIllustration
 import app.mosalsalat.ui.components.EmptyArt
 import android.text.format.DateUtils
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +52,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +63,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -79,12 +76,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mosalsalat.BuildConfig
 import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
-import app.mosalsalat.data.PairingServer
 import app.mosalsalat.data.continueWatching
 import app.mosalsalat.data.isForKids
 import app.mosalsalat.ui.currentLocale
 import app.mosalsalat.util.YouTubeLinks
-import app.mosalsalat.util.qrCode
 import kotlinx.coroutines.delay
 
 @Composable
@@ -342,18 +337,9 @@ fun TvSettingsScreen(nav: TvNav) {
     val lang = currentLocale().language
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-
-    // Phone linking page, served while this screen is open.
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val server = remember { PairingServer(context.applicationContext, container, scope) }
-    val received by server.received.collectAsStateWithLifecycle()
-    var link by remember { mutableStateOf<String?>(null) }
-    DisposableEffect(server) {
-        link = if (kids) null else server.start()
-        onDispose { server.stop() }
-    }
-    val qr = remember(link) { link?.let { qrCode(it, 400) } }
+
 
     Row(Modifier.fillMaxSize()) {
         Column(
@@ -513,40 +499,6 @@ fun TvSettingsScreen(nav: TvNav) {
             app.mosalsalat.ui.about.TmdbAttribution(Modifier.padding(horizontal = TvPadH).width(640.dp))
             Row(Modifier.padding(horizontal = TvPadH)) {
                 TvButton(stringResource(R.string.licenses_title), null, onClick = { nav.go(TvDest.Licenses) })
-            }
-        }
-        if (!kids) {
-            // Link with phone.
-            Column(
-                Modifier
-                    .width(440.dp)
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(stringResource(R.string.tv_link_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(stringResource(R.string.tv_link_body), style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
-                if (qr != null && link != null) {
-                    Box(Modifier.background(Color.White, RoundedCornerShape(12.dp)).padding(10.dp)) {
-                        Image(qr, null, filterQuality = FilterQuality.None, modifier = Modifier.size(230.dp))
-                    }
-                    Text(link!!, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-                    received?.let {
-                        Text(
-                            stringResource(R.string.tv_link_got_backup),
-                            color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp),
-                        )
-                    }
-                    Text(stringResource(R.string.tv_link_same_wifi), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
-                } else {
-                    Text(stringResource(R.string.tv_link_no_network), color = MaterialTheme.colorScheme.error)
-                }
             }
         }
     }
