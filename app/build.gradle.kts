@@ -163,6 +163,6 @@ dependencies {
     androidTestImplementation(libs.androidx.uiautomator)
     debugImplementation(libs.compose.ui.test.manifest)
     // Memory leaks: the debug build watches destroyed screens; LeakTest fails if one is kept.
-    debugImplementation(libs.leakcanary.watcher)
+    debugImplementation(libs.leakcanary.android)
     androidTestImplementation(libs.leakcanary.instrumentation)
 }
