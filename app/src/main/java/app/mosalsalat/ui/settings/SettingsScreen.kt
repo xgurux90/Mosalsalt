@@ -72,7 +72,9 @@ import app.mosalsalat.ui.about.TmdbAttribution
 import app.mosalsalat.ui.Nav
 import app.mosalsalat.ui.currentLocale
 import app.mosalsalat.ui.relativeTime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(nav: Nav) {
@@ -276,19 +278,32 @@ fun SettingsScreen(nav: Nav) {
             val doneExport = stringResource(R.string.backup_done)
             val doneImport = stringResource(R.string.restore_done)
             val failImport = stringResource(R.string.restore_failed)
+            // Files are read and written off the main thread; a backup is never more than a few MB.
             val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
                 uri ?: return@rememberLauncherForActivityResult
-                val ok = runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(container.userData.exportJson().toByteArray()) }
-                }.isSuccess
-                toast(if (ok) doneExport else failImport)
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching {
+                            context.contentResolver.openOutputStream(uri)?.use { it.write(container.userData.exportJson().toByteArray()) }
+                        }.isSuccess
+                    }
+                    toast(if (ok) doneExport else failImport)
+                }
             }
             val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 uri ?: return@rememberLauncherForActivityResult
-                val text = runCatching {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                }.getOrNull()
-                toast(if (text != null && container.userData.importJson(text)) doneImport else failImport)
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        val text = runCatching {
+                            context.contentResolver.openInputStream(uri)?.use { input ->
+                                val bytes = input.readNBytesCompat(MAX_BACKUP_BYTES + 1)
+                                if (bytes.size > MAX_BACKUP_BYTES) null else String(bytes)
+                            }
+                        }.getOrNull()
+                        text != null && container.userData.importJson(text)
+                    }
+                    toast(if (ok) doneImport else failImport)
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { exportLauncher.launch("mosalsalat-backup.json") }) {
@@ -411,3 +426,17 @@ const val AUTHOR = "xgurux90"
 
 /** Labels for Settings.TEXT_SCALES. */
 internal val TEXT_SIZE_LABELS = listOf(R.string.text_size_normal, R.string.text_size_large, R.string.text_size_larger)
+
+private const val MAX_BACKUP_BYTES = 20 * 1024 * 1024
+
+/** Reads at most [limit] bytes (InputStream.readNBytes needs Android 13). */
+private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(64 * 1024)
+    while (out.size() < limit) {
+        val n = read(buf, 0, minOf(buf.size, limit - out.size()))
+        if (n < 0) break
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
+}
