@@ -23,6 +23,9 @@ import androidx.webkit.WebViewFeature
 object TvCodecs {
     private const val TAG = "TvCodecs"
     private const val MAX_FPS = 30
+    private val YOUTUBE_ORIGINS = setOf(
+        "https://www.youtube.com", "https://youtube.com", "https://m.youtube.com", "https://www.youtube-nocookie.com",
+    )
 
     private fun script(maxHeight: Int) = """
         (function () {
@@ -59,8 +62,10 @@ object TvCodecs {
         val web = root.findWebView() ?: return false
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             return runCatching {
-                // "*": every frame, including YouTube's player frame inside the library's page.
-                WebViewCompat.addDocumentStartJavaScript(web, script(maxHeight), setOf("*"))
+                // Only the player library's own page (https://<this app's package>) and YouTube's
+                // player frame inside it, not any other site the WebView might open.
+                val origins = setOf("https://${web.context.packageName}") + YOUTUBE_ORIGINS
+                WebViewCompat.addDocumentStartJavaScript(web, script(maxHeight), origins)
                 true
             }.onFailure { Log.w(TAG, "could not install the codec script", it) }.getOrDefault(false)
         }

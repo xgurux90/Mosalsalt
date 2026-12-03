@@ -41,6 +41,8 @@ class MosalsalatApp : Application(), ImageLoaderFactory {
         container = AppContainer(this)
         app.mosalsalat.ui.Labels.favouriteCountries = container.settings.homeCountries
         app.mosalsalat.ui.Labels.favouriteGenres = container.settings.favouriteGenres
+        app.mosalsalat.ui.home.HomeSections.order = app.mosalsalat.ui.home.HomeSections.ordered(container.settings.homeOrder)
+        app.mosalsalat.ui.home.HomeSections.hidden = container.settings.homeHidden
         container.catalog.start()
         // Not needed for the first screen: off the main thread, so start-up doesn't wait for it.
         container.scope.launch(Dispatchers.IO) {
@@ -114,7 +116,7 @@ class AppContainer(app: Application) {
 
     /** Phone <-> TV sync over the home network (the TV answers, the phone asks). */
     val syncServer by lazy { SyncServer(app, userData, scope) }
-    val syncClient by lazy { SyncClient(app, userData, http) }
+    val syncClient by lazy { SyncClient(app, userData) }
 
     /** Online or not, mobile data or not. */
     val connectivity by lazy { Connectivity(app) }

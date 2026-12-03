@@ -103,7 +103,28 @@ jobs:
           import json, subprocess, sys
           issues = [i for i in json.load(open(sys.argv[1])) if "pull_request" not in i]
           out = []
+          owner, name = "${{ github.repository }}".split("/")
+          q = ("query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){issue(number:$i){lastEditedAt "
+               "timelineItems(itemTypes:[LABELED_EVENT],last:20){nodes{... on LabeledEvent{createdAt label{name}}}}}}}")
           for i in issues:
+              # The label approves the text as it was: an issue by someone outside the repository
+              # whose text changed after it was labelled waits until a maintainer labels it again.
+              if i.get("author_association") not in ("OWNER", "MEMBER", "COLLABORATOR"):
+                  try:
+                      data = json.loads(subprocess.run(["gh", "api", "graphql", "-f", f"query={q}", "-f", f"o={owner}",
+                                                        "-f", f"n={name}", "-F", f"i={i['number']}"],
+                                                       capture_output=True, text=True, check=True).stdout)
+                      issue = data["data"]["repository"]["issue"]
+                      labelled = max((e["createdAt"] for e in issue["timelineItems"]["nodes"]
+                                      if e and e.get("label", {}).get("name") == "catalog-fix"), default="")
+                      edited = issue.get("lastEditedAt") or ""
+                  except Exception as exc:
+                      print(f"::warning::Could not check issue #{i['number']} ({exc}); skipped this time.")
+                      continue
+                  if not labelled or edited > labelled:
+                      print(f"::warning::Issue #{i['number']} was edited after it was labelled catalog-fix: "
+                            "skipped. Check the new text, then remove and add the label again.")
+                      continue
               try:
                   comments = json.loads(subprocess.run(["gh", "api", i["comments_url"]], capture_output=True, text=True, check=True).stdout)
               except Exception:

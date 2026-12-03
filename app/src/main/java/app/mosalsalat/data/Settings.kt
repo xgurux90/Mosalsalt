@@ -118,10 +118,38 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("webview_checked", false)
         set(v) = prefs.edit { putBoolean("webview_checked", v) }
 
-    /** Parent PIN (4 digits) needed to leave a kids profile; empty = no PIN. */
-    var parentPin: String
-        get() = prefs.getString("parent_pin", "") ?: ""
-        set(v) = prefs.edit { putString("parent_pin", v) }
+    /**
+     * Parent PIN (4 digits) needed to leave a kids profile. Only a salted hash is kept, in its own
+     * file that Android's backups leave out (res/xml/backup_rules.xml), so the PIN can't be read
+     * from the settings or a backup.
+     */
+    private val lock = context.getSharedPreferences(ParentPin.FILE, Context.MODE_PRIVATE)
+
+    init {
+        // Older versions kept the PIN itself with the other settings.
+        prefs.getString("parent_pin", null)?.let { old ->
+            if (old.isNotEmpty()) setParentPin(old)
+            prefs.edit { remove("parent_pin") }
+        }
+    }
+
+    val hasParentPin: Boolean get() = lock.contains("hash")
+
+    /** Sets the parent PIN; an empty one removes it. */
+    fun setParentPin(pin: String) = lock.edit {
+        if (pin.isEmpty()) { remove("hash"); remove("salt") } else {
+            val salt = ParentPin.newSalt()
+            putString("salt", salt)
+            putString("hash", ParentPin.hash(pin, salt))
+        }
+    }
+
+    /** True if [entered] is the parent PIN (or no PIN is set). */
+    fun checkParentPin(entered: String): Boolean {
+        val hash = lock.getString("hash", null) ?: return true
+        val salt = lock.getString("salt", null) ?: return false
+        return java.security.MessageDigest.isEqual(ParentPin.hash(entered, salt).toByteArray(), hash.toByteArray())
+    }
 
     /** Countries with their own home rows (comma-separated codes). */
     var homeCountries: List<String>
@@ -129,6 +157,22 @@ class Settings(context: Context) {
         set(v) {
             prefs.edit { putString("home_countries", v.joinToString(",")) }
             app.mosalsalat.ui.Labels.favouriteCountries = v
+        }
+
+    /** Order of the parts of Home (Settings > Arrange Home); empty = the default order. */
+    var homeOrder: List<String>
+        get() = (prefs.getString("home_order", "") ?: "").split(',').filter { it.isNotBlank() }
+        set(v) {
+            prefs.edit { putString("home_order", v.joinToString(",")) }
+            app.mosalsalat.ui.home.HomeSections.order = app.mosalsalat.ui.home.HomeSections.ordered(v)
+        }
+
+    /** Parts of Home the user hid. */
+    var homeHidden: Set<String>
+        get() = (prefs.getString("home_hidden", "") ?: "").split(',').filter { it.isNotBlank() }.toSet()
+        set(v) {
+            prefs.edit { putString("home_hidden", v.joinToString(",")) }
+            app.mosalsalat.ui.home.HomeSections.hidden = v
         }
 
     /** Genres whose home rows come first (chosen at first start or in Settings). */
@@ -185,4 +229,18 @@ class Settings(context: Context) {
             "AE" to (25.20 to 55.27), "IQ" to (33.31 to 44.36), "MA" to (34.02 to -6.84),
         )
     }
+}
+
+internal object ParentPin {
+    const val FILE = "parent_lock"
+
+    fun newSalt(): String = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }.toHex()
+
+    /** PBKDF2 (slow on purpose: guessing every 4-digit PIN takes a while, not an instant). */
+    fun hash(pin: String, salt: String): String {
+        val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt.toByteArray(), 10_000, 256)
+        return javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded.toHex()
+    }
+
+    private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
 }

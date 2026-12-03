@@ -374,4 +374,20 @@
     <string name="person_more">المزيد</string>
     <string name="person_less">أقل</string>
     <string name="person_source">المصدر: السينما.كوم</string>
+    <string name="section_mylist">قائمتي (حلقات جديدة)</string>
+    <string name="section_for_you">مقترحات لك</string>
+    <string name="section_kinds">الأقسام</string>
+    <string name="section_ramadan">رمضان الأخير</string>
+    <string name="section_countries">حسب البلد</string>
+    <string name="section_moods">حسب المزاج</string>
+    <string name="section_decades">حسب العقد</string>
+    <string name="arrange_home">ترتيب الصفحة الرئيسية</string>
+    <string name="arrange_home_help">أخفِ ما لا تريده وغيّر الترتيب. يبقى العرض المميز في الأعلى.</string>
+    <string name="move_up">تحريك للأعلى</string>
+    <string name="move_down">تحريك للأسفل</string>
+    <string name="reset_order">الترتيب الأصلي</string>
+    <string name="home_shown">ظاهر</string>
+    <string name="home_hidden">مخفي</string>
+    <string name="most_watched_badge">الأكثر مشاهدة</string>
+    <string name="unknown_year">بلا سنة</string>
 </resources>

@@ -30,6 +30,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,7 +72,9 @@ import app.mosalsalat.ui.about.TmdbAttribution
 import app.mosalsalat.ui.Nav
 import app.mosalsalat.ui.currentLocale
 import app.mosalsalat.ui.relativeTime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(nav: Nav) {
@@ -260,6 +264,7 @@ fun SettingsScreen(nav: Nav) {
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            ArrangeHome()
             HiddenSeries()
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -273,19 +278,32 @@ fun SettingsScreen(nav: Nav) {
             val doneExport = stringResource(R.string.backup_done)
             val doneImport = stringResource(R.string.restore_done)
             val failImport = stringResource(R.string.restore_failed)
+            // Files are read and written off the main thread; a backup is never more than a few MB.
             val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
                 uri ?: return@rememberLauncherForActivityResult
-                val ok = runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(container.userData.exportJson().toByteArray()) }
-                }.isSuccess
-                toast(if (ok) doneExport else failImport)
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching {
+                            context.contentResolver.openOutputStream(uri)?.use { it.write(container.userData.exportJson().toByteArray()) }
+                        }.isSuccess
+                    }
+                    toast(if (ok) doneExport else failImport)
+                }
             }
             val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 uri ?: return@rememberLauncherForActivityResult
-                val text = runCatching {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                }.getOrNull()
-                toast(if (text != null && container.userData.importJson(text)) doneImport else failImport)
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        val text = runCatching {
+                            context.contentResolver.openInputStream(uri)?.use { input ->
+                                val bytes = input.readNBytesCompat(MAX_BACKUP_BYTES + 1)
+                                if (bytes.size > MAX_BACKUP_BYTES) null else String(bytes)
+                            }
+                        }.getOrNull()
+                        text != null && container.userData.importJson(text)
+                    }
+                    toast(if (ok) doneImport else failImport)
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { exportLauncher.launch("mosalsalat-backup.json") }) {
@@ -322,6 +340,50 @@ fun SettingsScreen(nav: Nav) {
 }
 
 /** Series marked "Not interested", each with a way back. */
+/** Settings > Arrange Home: show / hide each part of Home and move it up or down. */
+@Composable
+private fun ArrangeHome() {
+    val settings = LocalContainer.current.settings
+    val S = app.mosalsalat.ui.home.HomeSections
+    val order = S.order.filter { it in S.PHONE }
+    val hidden = S.hidden
+    Section(stringResource(R.string.arrange_home))
+    Text(stringResource(R.string.arrange_home_help), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    order.forEachIndexed { i, key ->
+        val shown = key !in hidden
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(
+                checked = shown,
+                onCheckedChange = { settings.homeHidden = if (it) hidden - key else hidden + key },
+            )
+            Text(stringResource(S.title(key)), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                color = if (shown) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            fun move(by: Int) {
+                // moves within the whole list (TV-only parts keep their place)
+                val all = S.order.toMutableList()
+                val target = order.getOrNull(i + by) ?: return
+                val a = all.indexOf(key); val b = all.indexOf(target)
+                all[a] = target; all[b] = key
+                settings.homeOrder = all
+            }
+            androidx.compose.material3.IconButton(onClick = { move(-1) }, enabled = i > 0) {
+                androidx.compose.material3.Icon(Icons.Filled.KeyboardArrowUp,
+                    stringResource(R.string.move_up))
+            }
+            androidx.compose.material3.IconButton(onClick = { move(1) }, enabled = i < order.lastIndex) {
+                androidx.compose.material3.Icon(Icons.Filled.KeyboardArrowDown,
+                    stringResource(R.string.move_down))
+            }
+        }
+    }
+    if (S.order != S.DEFAULT || hidden.isNotEmpty()) {
+        TextButton(onClick = { settings.homeOrder = emptyList(); settings.homeHidden = emptySet() }) {
+            Text(stringResource(R.string.reset_order))
+        }
+    }
+}
+
 @Composable
 private fun HiddenSeries() {
     val container = LocalContainer.current
@@ -364,3 +426,17 @@ const val AUTHOR = "xgurux90"
 
 /** Labels for Settings.TEXT_SCALES. */
 internal val TEXT_SIZE_LABELS = listOf(R.string.text_size_normal, R.string.text_size_large, R.string.text_size_larger)
+
+private const val MAX_BACKUP_BYTES = 20 * 1024 * 1024
+
+/** Reads at most [limit] bytes (InputStream.readNBytes needs Android 13). */
+private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(64 * 1024)
+    while (out.size() < limit) {
+        val n = read(buf, 0, minOf(buf.size, limit - out.size()))
+        if (n < 0) break
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
+}

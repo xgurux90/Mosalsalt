@@ -162,8 +162,7 @@ fun TvProfilesScreen(nav: TvNav) {
                 itemsIndexed(profiles, key = { _, p -> p.id }) { _, p ->
                     ProfileTile(p, Modifier.then(if (p.id == current.id) Modifier.focusRequester(first) else Modifier)) {
                         // Leaving a kids profile needs the parent PIN (if one is set).
-                        val pin = container.settings.parentPin
-                        if (current.kids && !p.kids && pin.isNotEmpty()) askPinFor = p else choose(p)
+                        if (current.kids && !p.kids && container.settings.hasParentPin) askPinFor = p else choose(p)
                     }
                 }
                 item(key = "add") {
@@ -183,10 +182,9 @@ fun TvProfilesScreen(nav: TvNav) {
         }
     }
     if (adding) {
-        val pin = container.settings.parentPin
-        if (current.kids && pin.isNotEmpty()) {
+        if (current.kids && container.settings.hasParentPin) {
             PinDialog(stringResource(R.string.pin_enter), onDismiss = { adding = false }) { entered ->
-                (entered == pin).also { ok -> if (ok) { adding = false; askPinFor = null } }
+                container.settings.checkParentPin(entered).also { ok -> if (ok) { adding = false; askPinFor = null } }
             }
         } else {
             AddProfileDialog(onDismiss = { adding = false })
@@ -194,7 +192,7 @@ fun TvProfilesScreen(nav: TvNav) {
     }
     askPinFor?.let { target ->
         PinDialog(stringResource(R.string.pin_enter), onDismiss = { askPinFor = null }) { entered ->
-            (entered == container.settings.parentPin).also { ok -> if (ok) { askPinFor = null; choose(target) } }
+            (container.settings.checkParentPin(entered)).also { ok -> if (ok) { askPinFor = null; choose(target) } }
         }
     }
 }
@@ -342,7 +340,7 @@ fun TvProfilesSettings() {
         }
         Row { TvButton(stringResource(R.string.tv_add_profile), Icons.Filled.Add, onClick = { adding = true }) }
         // Parent PIN: needed to leave a kids profile.
-        var pinSet by remember { mutableStateOf(container.settings.parentPin.isNotEmpty()) }
+        var pinSet by remember { mutableStateOf(container.settings.hasParentPin) }
         Text(stringResource(if (pinSet) R.string.pin_is_set else R.string.pin_help),
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         // Daily viewing limit for kids profiles.
@@ -362,7 +360,7 @@ fun TvProfilesSettings() {
                 onClick = { settingPin = true })
             if (pinSet) {
                 TvButton(stringResource(R.string.pin_remove), Icons.Filled.LockOpen, onClick = {
-                    container.settings.parentPin = ""
+                    container.settings.setParentPin("")
                     pinSet = false
                 })
             }
@@ -377,7 +375,7 @@ fun TvProfilesSettings() {
                 when {
                     prev == null -> { first = entered; true }
                     prev == entered -> {
-                        container.settings.parentPin = entered
+                        container.settings.setParentPin(entered)
                         pinSet = true
                         settingPin = false
                         true
@@ -434,7 +432,7 @@ fun TvQuickProfiles(nav: TvNav, onDismiss: () -> Unit) {
                                 .tvFocus(CircleShape, scale = 1.12f, onClick = {
                                     when {
                                         p.id == current.id -> onDismiss()
-                                        current.kids && !p.kids && container.settings.parentPin.isNotEmpty() -> {
+                                        current.kids && !p.kids && container.settings.hasParentPin -> {
                                             onDismiss()
                                             nav.go(TvDest.Profiles)
                                         }

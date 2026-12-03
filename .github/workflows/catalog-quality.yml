@@ -1,0 +1,48 @@
+name: Catalog quality
+
+# Once a week: checks the published catalog for series whose data looks wrong (year,
+# titles, duplicates, short series, shared playlists) and keeps one open issue labelled
+# "catalog-quality" up to date with the list. Nothing in the catalog is changed.
+on:
+  schedule:
+    - cron: "41 10 * * 5"   # Fridays, after the daily full catalog run
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Get the published catalog
+        run: |
+          git fetch --depth=1 origin catalog
+          git show FETCH_HEAD:catalog.json.gz > "$RUNNER_TEMP/catalog.json.gz"
+
+      - name: Check it
+        working-directory: pipeline
+        run: python -m mosalsalat.quality "$RUNNER_TEMP/catalog.json.gz" > "$RUNNER_TEMP/report.md"
+
+      - name: Update the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          gh label create catalog-quality --color C5DEF5 --description "Weekly catalog check" --force
+          title="Catalog check — $(date -u '+%F')"
+          n=$(gh issue list --label catalog-quality --state open --json number --jq '.[0].number')
+          if [ -n "$n" ]; then
+            gh issue edit "$n" --title "$title" --body-file "$RUNNER_TEMP/report.md"
+            echo "Updated issue #$n"
+          else
+            gh issue create --title "$title" --label catalog-quality --body-file "$RUNNER_TEMP/report.md"
+          fi

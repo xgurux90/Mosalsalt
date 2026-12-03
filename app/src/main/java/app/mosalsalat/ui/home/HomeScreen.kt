@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -257,6 +258,146 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
     }
     val open: (Series, String) -> Unit = { s, key -> nav.openSeries(s.id, key) }
 
+    // The parts of Home in the order chosen in Settings (Arrange Home), without the hidden ones.
+    val sections: Map<String, LazyListScope.() -> Unit> = mapOf(
+        HomeSections.CONTINUE to section {
+            if (continueItems.isNotEmpty()) {
+                item(key = "continue") {
+                    // Older ones (not played for 60 days) are in My List > History.
+                    SectionHeader(stringResource(R.string.row_continue), onSeeAll = {
+                        app.mosalsalat.ui.mylist.MyListStart.history = true
+                        nav.tab(app.mosalsalat.ui.Routes.MY_LIST)
+                    })
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(continueItems, key = { it.series.id }, contentType = { "continue" }) { item ->
+                            ContinueCard(item) { nav.play(item.series.id, item.ref.episode.v) }
+                        }
+                    }
+                }
+            }
+        },
+        HomeSections.ALMOST to section {
+            if (almostDone.size >= 2) {
+                item(key = "almost-done", contentType = "row") {
+                    val left = almostDone.toMap()
+                    SeriesRow(stringResource(R.string.row_almost_done), almostDone.map { it.first }, "almost", open,
+                        badge = { s -> left[s]?.let { plural(R.plurals.episodes_left, it, it) } })
+                }
+            }
+        },
+        HomeSections.MY_LIST to section {
+            item(key = "mylist-new") {
+                SeriesRow(stringResource(R.string.row_mylist_new), myListNew, "mylistnew", open,
+                    badge = { user.newEpisodes(it).let { n -> plural(R.plurals.new_episodes_badge, n, n) } })
+            }
+        },
+        HomeSections.TOP10 to section {
+            if (top10.isNotEmpty()) {
+                item(key = "top10") { Top10Row(stringResource(R.string.row_top10), top10, open) }
+            }
+        },
+        HomeSections.FOR_YOU to section {
+            loved?.let { (seed, list) ->
+                item(key = "loved", contentType = "row") {
+                    SeriesRow(stringResource(R.string.row_loved, seed.title), list, "loved", open)
+                }
+            }
+            because?.let { (seed, list) ->
+                item(key = "because", contentType = "row") {
+                    SeriesRow(stringResource(R.string.row_because, seed.title), list, "because", open)
+                }
+            }
+        },
+        HomeSections.NEW to section {
+            item(key = "new-week", contentType = "row") {
+                SeriesRow(stringResource(R.string.row_new_week), newThisWeek, "new", open,
+                    onSeeAll = { nav.browse(Filter(sort = SortOrder.RECENT, kind = kind)) })
+            }
+        },
+        HomeSections.RAMADAN to section {
+            if (latestRamadan != null) {
+                item(key = "ramadan", contentType = "row") {
+                    SeriesRow(stringResource(R.string.row_ramadan, latestRamadan), ramadan, "ramadan", open,
+                        onSeeAll = { nav.browse(Filter(ramadan = latestRamadan, kind = kind)) })
+                }
+            }
+        },
+        HomeSections.CLASSICS to section {
+            if (classics.isNotEmpty()) {
+                item(key = "classics", contentType = "row") {
+                    SeriesRow(stringResource(R.string.row_cartoon_classics), classics, "classics", open,
+                        onSeeAll = { nav.browse(Filter(sort = SortOrder.EPISODES, kind = kind)) })
+                }
+            }
+        },
+        HomeSections.COUNTRIES to section {
+            byCountry.keys.forEach { code ->
+                item(key = "country-$code", contentType = "row") {
+                    val title = when (code) {
+                        "SY" -> stringResource(R.string.row_country_SY)
+                        "EG" -> stringResource(R.string.row_country_EG)
+                        "JO" -> stringResource(R.string.row_country_JO)
+                        else -> null
+                    }
+                    val rowTitle = if (isSeries && title != null) title else "${stringResource(Labels.kindRes(kind))} ${countryLabel(code)}"
+                    SeriesRow("${flagOf(code)}  $rowTitle", byCountry[code].orEmpty(), "c$code", open,
+                        onSeeAll = { nav.browse(Filter(countries = setOf(code), kind = kind)) })
+                }
+            }
+        },
+        HomeSections.TOP to section {
+            item(key = "top", contentType = "row") {
+                SeriesRow(stringResource(R.string.row_top_rated), topRated, "top", open,
+                    onSeeAll = { nav.browse(Filter(sort = SortOrder.RATING, kind = kind)) })
+            }
+        },
+        HomeSections.ONGOING to section {
+            item(key = "ongoing", contentType = "row") {
+                SeriesRow(stringResource(R.string.row_ongoing), ongoing, "ongoing", open,
+                    onSeeAll = { nav.browse(Filter(status = Series.STATUS_ONGOING, kind = kind)) })
+            }
+        },
+        HomeSections.GENRES to section {
+            item(key = "genres") {
+                SectionHeader(stringResource(R.string.row_genres))
+                FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    index.genresFor(kind).forEach { g ->
+                        SuggestionChip(onClick = { nav.browse(Filter(genres = setOf(g.value), kind = kind)) },
+                            label = { Text(genreLabel(g.value)) })
+                    }
+                }
+            }
+            genreRows.forEach { (g, list) ->
+                item(key = "genre-$g", contentType = "row") {
+                    SeriesRow(genreLabel(g), list, "g$g", open, onSeeAll = { nav.browse(Filter(genres = setOf(g), kind = kind)) })
+                }
+            }
+        },
+        HomeSections.MOODS to section {
+            moods.forEach { (mood, list) ->
+                item(key = "mood-$mood", contentType = "row") {
+                    SeriesRow(stringResource(moodTitle(mood)), list, "mood-$mood", open)
+                }
+            }
+        },
+        HomeSections.SHORT to section {
+            item(key = "short", contentType = "row") {
+                SeriesRow(stringResource(R.string.row_short), short, "short", open,
+                    onSeeAll = { nav.browse(Filter(sort = SortOrder.EPISODES, kind = kind)) })
+            }
+        },
+        HomeSections.DECADES to section {
+            decades.forEach { (d, list) ->
+                item(key = "decade-$d", contentType = "row") {
+                    SeriesRow(stringResource(R.string.row_decade, d, d + 9), list, "d$d", open,
+                        onSeeAll = { nav.browse(Filter(decade = d, kind = kind)) })
+                }
+            }
+        },
+    )
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     app.mosalsalat.ui.ScrollToTopOnReselect(app.mosalsalat.ui.Routes.HOME) { listState.animateScrollToItem(0) }
     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -278,113 +419,8 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
         }
         // "Take it with you": the episode just stopped part-way on the TV.
         item(key = "handoff") { app.mosalsalat.ui.components.HandoffCard(index, onPlay = { s, v -> nav.play(s, v) }) }
-        if (continueItems.isNotEmpty()) {
-            item(key = "continue") {
-                // Older ones (not played for 60 days) are in My List > History.
-                SectionHeader(stringResource(R.string.row_continue), onSeeAll = {
-                    app.mosalsalat.ui.mylist.MyListStart.history = true
-                    nav.tab(app.mosalsalat.ui.Routes.MY_LIST)
-                })
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(continueItems, key = { it.series.id }, contentType = { "continue" }) { item ->
-                        ContinueCard(item) { nav.play(item.series.id, item.ref.episode.v) }
-                    }
-                }
-            }
-        }
-        if (almostDone.size >= 2) {
-            item(key = "almost-done", contentType = "row") {
-                val left = almostDone.toMap()
-                SeriesRow(stringResource(R.string.row_almost_done), almostDone.map { it.first }, "almost", open,
-                    badge = { s -> left[s]?.let { plural(R.plurals.episodes_left, it, it) } })
-            }
-        }
-        item(key = "mylist-new") {
-            SeriesRow(stringResource(R.string.row_mylist_new), myListNew, "mylistnew", open,
-                badge = { user.newEpisodes(it).let { n -> plural(R.plurals.new_episodes_badge, n, n) } })
-        }
-        if (top10.isNotEmpty()) {
-            item(key = "top10") { Top10Row(stringResource(R.string.row_top10), top10, open) }
-        }
-        loved?.let { (seed, list) ->
-            item(key = "loved", contentType = "row") {
-                SeriesRow(stringResource(R.string.row_loved, seed.title), list, "loved", open)
-            }
-        }
-        because?.let { (seed, list) ->
-            item(key = "because", contentType = "row") {
-                SeriesRow(stringResource(R.string.row_because, seed.title), list, "because", open)
-            }
-        }
-        item(key = "new-week", contentType = "row") {
-            SeriesRow(stringResource(R.string.row_new_week), newThisWeek, "new", open,
-                onSeeAll = { nav.browse(Filter(sort = SortOrder.RECENT, kind = kind)) })
-        }
-        if (latestRamadan != null) {
-            item(key = "ramadan", contentType = "row") {
-                SeriesRow(stringResource(R.string.row_ramadan, latestRamadan), ramadan, "ramadan", open,
-                    onSeeAll = { nav.browse(Filter(ramadan = latestRamadan, kind = kind)) })
-            }
-        }
-        if (classics.isNotEmpty()) {
-            item(key = "classics", contentType = "row") {
-                SeriesRow(stringResource(R.string.row_cartoon_classics), classics, "classics", open,
-                    onSeeAll = { nav.browse(Filter(sort = SortOrder.EPISODES, kind = kind)) })
-            }
-        }
-        byCountry.keys.forEach { code ->
-            item(key = "country-$code", contentType = "row") {
-                val title = when (code) {
-                    "SY" -> stringResource(R.string.row_country_SY)
-                    "EG" -> stringResource(R.string.row_country_EG)
-                    "JO" -> stringResource(R.string.row_country_JO)
-                    else -> null
-                }
-                val rowTitle = if (isSeries && title != null) title else "${stringResource(Labels.kindRes(kind))} ${countryLabel(code)}"
-                SeriesRow("${flagOf(code)}  $rowTitle", byCountry[code].orEmpty(), "c$code", open,
-                    onSeeAll = { nav.browse(Filter(countries = setOf(code), kind = kind)) })
-            }
-        }
-        item(key = "top", contentType = "row") {
-            SeriesRow(stringResource(R.string.row_top_rated), topRated, "top", open,
-                onSeeAll = { nav.browse(Filter(sort = SortOrder.RATING, kind = kind)) })
-        }
-        item(key = "ongoing", contentType = "row") {
-            SeriesRow(stringResource(R.string.row_ongoing), ongoing, "ongoing", open,
-                onSeeAll = { nav.browse(Filter(status = Series.STATUS_ONGOING, kind = kind)) })
-        }
-        item(key = "genres") {
-            SectionHeader(stringResource(R.string.row_genres))
-            FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                index.genresFor(kind).forEach { g ->
-                    SuggestionChip(onClick = { nav.browse(Filter(genres = setOf(g.value), kind = kind)) },
-                        label = { Text(genreLabel(g.value)) })
-                }
-            }
-        }
-        genreRows.forEach { (g, list) ->
-            item(key = "genre-$g", contentType = "row") {
-                SeriesRow(genreLabel(g), list, "g$g", open, onSeeAll = { nav.browse(Filter(genres = setOf(g), kind = kind)) })
-            }
-        }
-        moods.forEach { (mood, list) ->
-            item(key = "mood-$mood", contentType = "row") {
-                SeriesRow(stringResource(moodTitle(mood)), list, "mood-$mood", open)
-            }
-        }
-        item(key = "short", contentType = "row") {
-            SeriesRow(stringResource(R.string.row_short), short, "short", open,
-                onSeeAll = { nav.browse(Filter(sort = SortOrder.EPISODES, kind = kind)) })
-        }
-        decades.forEach { (d, list) ->
-            item(key = "decade-$d", contentType = "row") {
-                SeriesRow(stringResource(R.string.row_decade, d, d + 9), list, "d$d", open,
-                    onSeeAll = { nav.browse(Filter(decade = d, kind = kind)) })
-            }
-        }
+        HomeSections.order.filter { it in HomeSections.PHONE && it !in HomeSections.hidden }
+            .forEach { sections[it]?.invoke(this) }
         item(key = "end") { Spacer(Modifier.height(8.dp)) }
     }
 }
@@ -507,3 +543,6 @@ fun moodTitle(key: String): Int = when (key) {
     Discover.MOOD_FAMILY -> R.string.mood_family
     else -> R.string.mood_ramadan_classics
 }
+
+/** A part of Home: what it adds to the list. */
+private fun section(block: LazyListScope.() -> Unit): LazyListScope.() -> Unit = block
