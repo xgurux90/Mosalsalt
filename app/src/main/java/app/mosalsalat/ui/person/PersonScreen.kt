@@ -88,6 +88,7 @@ fun PersonScreen(nav: Nav, name: String) {
         val years = remember(works) { works.mapNotNull { it.year } }
         val oftenWith = remember(works) { Discover.oftenWith(name, works) }
         val info = app.mosalsalat.ui.components.rememberPersonInfo(name)
+        val mostWatchedBadge = stringResource(R.string.most_watched_badge)
         val mostWatched = remember(works) { works.takeIf { it.size >= 3 }?.filter { it.views > 0 }?.maxByOrNull { it.views } }
         val timeline: List<Pair<Int?, List<app.mosalsalat.core.Series>>> = remember(works) {
             val groups = works.groupBy { s -> s.year?.let { it / 10 * 10 } }
@@ -168,7 +169,6 @@ fun PersonScreen(nav: Nav, name: String) {
             }
             // Career timeline: by decade, newest first (when there are enough works to group);
             // their most-watched series is marked.
-            val mostWatchedBadge = stringResource(R.string.most_watched_badge)
             timeline.forEach { (decade, list) ->
                 if (timeline.size > 1) item(key = "decade-$decade", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
                     Text(

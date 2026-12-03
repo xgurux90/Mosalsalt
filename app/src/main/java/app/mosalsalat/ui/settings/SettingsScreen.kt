@@ -30,6 +30,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -351,11 +353,11 @@ private fun ArrangeHome() {
                 settings.homeOrder = all
             }
             androidx.compose.material3.IconButton(onClick = { move(-1) }, enabled = i > 0) {
-                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowUp,
+                androidx.compose.material3.Icon(Icons.Filled.KeyboardArrowUp,
                     stringResource(R.string.move_up))
             }
             androidx.compose.material3.IconButton(onClick = { move(1) }, enabled = i < order.lastIndex) {
-                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowDown,
+                androidx.compose.material3.Icon(Icons.Filled.KeyboardArrowDown,
                     stringResource(R.string.move_down))
             }
         }
