@@ -5,6 +5,18 @@ package app.mosalsalat.ui.person
 import app.mosalsalat.core.Discover
 
 import app.mosalsalat.ui.plural
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import app.mosalsalat.ui.components.personFacts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +87,7 @@ fun PersonScreen(nav: Nav, name: String) {
         val countries = remember(works) { works.flatMap { it.countries }.distinct().take(3) }
         val years = remember(works) { works.mapNotNull { it.year } }
         val oftenWith = remember(works) { Discover.oftenWith(name, works) }
+        val info = app.mosalsalat.ui.components.rememberPersonInfo(name)
 
         LazyVerticalGrid(
             columns = GridCells.Adaptive(108.dp),
@@ -89,7 +102,16 @@ fun PersonScreen(nav: Nav, name: String) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     PersonAvatar(name, index.catalog.people[name], 120.dp)
-                    Text(name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 10.dp))
+                    Text(name, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 10.dp).semantics { heading() })
+                    info?.nick?.let {
+                        Text("«$it»", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                            textAlign = TextAlign.Center)
+                    }
+                    info?.let { personFacts(it) }?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 4.dp))
+                    }
                     Text(
                         listOfNotNull(
                             plural(R.plurals.series_count, works.size, works.size),
@@ -102,6 +124,32 @@ fun PersonScreen(nav: Nav, name: String) {
                     if (tags.isNotEmpty()) {
                         Text(tags.joinToString(" • "), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    info?.bio?.let { bio ->
+                        var expanded by rememberSaveable(name) { mutableStateOf(false) }
+                        Column(
+                            Modifier.fillMaxWidth().padding(top = 14.dp)
+                                .animateContentSize()
+                                .clickable { expanded = !expanded },
+                        ) {
+                            Text(
+                                bio,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = if (expanded) Int.MAX_VALUE else 4,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    stringResource(if (expanded) R.string.person_less else R.string.person_more),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text(stringResource(R.string.person_source), style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
             }

@@ -36,7 +36,7 @@ from .classify import clean_description, country_hints, detect_ramadan, detect_s
 from .curation import (apply_corrections, collapse_notes, load_corrections, missing_numbers, needs_attention,
                        parse_issue, publish_guard, ranges, write_json)
 from .discovery import Discovery
-from .elcinema import DATA_VERSION as ELCINEMA_DATA_VERSION, refresh_elcinema, refresh_elcinema_extras
+from .elcinema import DATA_VERSION as ELCINEMA_DATA_VERSION, PEOPLE_VERSION as ELCINEMA_PEOPLE_VERSION, refresh_elcinema, refresh_elcinema_extras
 from .feeds import Feeds
 from .sources import (TmdbIndex, match_key, refresh_arwiki_summaries, refresh_tmdb_index, refresh_wikidata,
                       search_arwiki,
@@ -980,6 +980,30 @@ def write_split_catalog(out: Path, catalog: dict) -> None:
         _write_cbor_gz(folder / f"{shard}.cbor.gz", {"base": catalog["generatedAt"], "series": series})
 
 
+PEOPLE_INFO = "peopleInfo"
+PERSON_INFO_KEYS = ("bio", "born", "died", "country", "nick")
+
+
+def person_shard(name: str) -> str:
+    """Which people file a name is in: the first 2 hex digits of its MD5 (the app does the same)."""
+    return hashlib.md5(name.encode("utf-8")).hexdigest()[:2]
+
+
+def write_people_info(out: Path, info: dict[str, dict]) -> None:
+    """About each actor / director (biography, birth, ...) in 256 small files, people/<shard>.cbor.gz,
+    fetched when a person's page is opened. Not in the series list: few people are ever opened."""
+    shards: dict[str, dict] = collections.defaultdict(dict)
+    for name, data in info.items():
+        shards[person_shard(name)][name] = data
+    folder = out / "people"
+    folder.mkdir(exist_ok=True)
+    for old in folder.glob("*.cbor.gz"):
+        if old.name.removesuffix(".cbor.gz") not in shards:
+            old.unlink()
+    for shard, people in shards.items():
+        _write_cbor_gz(folder / f"{shard}.cbor.gz", {"people": dict(sorted(people.items()))})
+
+
 def episode_shard(series_id: str) -> str:
     """Which episode file a series is in: "s8b038f5795" -> "8b"."""
     return series_id[1:3]
@@ -1066,6 +1090,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
 
     series_out = []
     people: dict[str, str] = {}
+    people_info: dict[str, dict] = {}
     tmdb_cache = state["tmdb"]
     # Wikidata / Arabic Wikipedia fill in what TMDB doesn't know (poster, year, story).
     wiki = wikidata_details(state)
@@ -1203,15 +1228,21 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                     if len(miss) <= MISSING_MAX:
                         wanted_missing.append({"key": key, "title": first["title"], "season": 1, "n": miss})
         cast = meta.get("cast") or el.get("cast") or next((s["starring"] for s in seasons if s["starring"]), [])
-        # elCinema: photos of the cast TMDB has no picture of, and episode titles / summaries.
+        # elCinema: about the cast and directors (photos where TMDB has none), and episode titles / summaries.
+        crew = cast + (meta.get("directors") or el.get("directors") or [])
         for name, pid in (el.get("personIds") or {}).items():
-            if name in people or name not in cast + (meta.get("directors") or el.get("directors") or []):
+            if name not in crew:
                 continue
             entry = el_people.get(str(pid))
-            if entry is None:
+            if entry is None or entry.get("v") != ELCINEMA_PEOPLE_VERSION:
                 wanted_people.append(pid)
-            elif entry.get("photo"):
+            if entry is None:
+                continue
+            if entry.get("photo") and name not in people:
                 people[name] = entry["photo"]
+            info = {k: entry[k] for k in PERSON_INFO_KEYS if entry.get(k)}
+            if info:
+                people_info.setdefault(name, info)
         season_eps: dict[int, dict] = {}
         if el.get("id"):
             for s in seasons:
@@ -1289,6 +1320,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         "channels": channels_out,
         "people": dict(sorted(people.items())),
         "series": series_out,
+        PEOPLE_INFO: people_info,   # taken out before writing: published as people/<shard>.cbor.gz
     }
 
 
@@ -1562,6 +1594,7 @@ def main(argv: list[str] | None = None) -> int:
     report = list(fetcher.report)
     catalog = assemble(state, channel_cfg, tmdb, today, report, blocked_channels, blocked_playlists,
                        tmdb_deadline=started + args.minutes * 60, tmdb_index=tmdb_index)
+    people_info = catalog.pop(PEOPLE_INFO, {})
     # Fixes by hand: corrections.yaml, and catalog-fix issues approved by a maintainer.
     fixed = apply_corrections(catalog, load_corrections(Path(args.corrections)), report)
     used_issues: list[int] = []
@@ -1605,6 +1638,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         _write_json_gz(out / "catalog.json.gz", catalog)      # whole catalog: older app versions, APK snapshot
         write_split_catalog(out, catalog)                    # series list + episode files (current app)
+        write_people_info(out, people_info)                 # about actors and directors (person pages)
         delta = catalog_delta(catalog, catalog)
     _write_json_gz(out / "catalog-delta.json.gz", delta)
     _write_cbor_gz(out / "catalog-delta.cbor.gz", delta)

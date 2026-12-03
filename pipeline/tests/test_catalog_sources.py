@@ -424,3 +424,43 @@ def test_cbor_ready():
     from mosalsalat.build import cbor_ready
     assert cbor_ready({"rating": 7, "titleEn": None, "seasons": [{"playlistId": None, "n": 1}]}) == \
         {"rating": 7.0, "seasons": [{"n": 1}]}
+
+
+PERSON_PAGE = """<meta property="og:image" content="https://media.elcinema.com/uploads/_320x_abc.jpg">
+<h3>السيرة الذاتية</h3>
+  <p class="no-margin">ممثل مصري. ولد في الزقازيق.<a href='#' id='read-more'>...اقرأ المزيد</a><span class='hide'> درس المسرح.
+
+شارك في عشرات الأفلام.</span></p>
+<ul class="unstyled">
+  <li><ul class="list-separator list-title"><li>الموطن:</li>
+    <li><a href="/index/person/nationality/eg">مصر</a></li></ul></li>
+  <li><ul class="list-separator list-title"><li>تاريخ الميلاد:</li>
+    <li><a href="/index/person/birth_day/11-18/">18 نوفمبر</a> <a href="/index/person/birth_year/1946/">1946</a></li></ul></li>
+  <li><ul class="list-separator list-title"><li>تاريخ الوفاة:</li>
+    <li><a href="/index/person/death_year/2005/">2005</a></li></ul></li>
+</ul>
+<ul class="list-separator list-title">
+  <li>اسم الشهرة:</li>
+  <li>الإمبراطور </li>
+</ul>"""
+
+
+def test_parse_person():
+    from mosalsalat.elcinema import parse_person
+    p = parse_person(PERSON_PAGE)
+    assert p["photo"].endswith("_abc.jpg")
+    assert p["bio"] == "ممثل مصري. ولد في الزقازيق. درس المسرح.\n\nشارك في عشرات الأفلام."
+    assert p["born"] == "1946-11-18" and p["died"] == "2005"
+    assert p["country"] == "EG" and p["nick"] == "الإمبراطور"
+    assert parse_person("<html></html>") == {}
+
+
+def test_people_info_files(tmp_path):
+    import gzip
+    import cbor2
+    from mosalsalat.build import person_shard, write_people_info
+    write_people_info(tmp_path, {"عادل إمام": {"born": "1940-05-17"}})
+    shard = person_shard("عادل إمام")
+    assert len(shard) == 2
+    data = cbor2.loads(gzip.decompress((tmp_path / "people" / f"{shard}.cbor.gz").read_bytes()))
+    assert data == {"people": {"عادل إمام": {"born": "1940-05-17"}}}

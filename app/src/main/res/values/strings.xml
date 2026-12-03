@@ -367,4 +367,11 @@
     <string name="row_almost_done">قاربت على النهاية</string>
     <string name="report_episode">الإبلاغ عن هذه الحلقة</string>
     <string name="episode_wrong">حلقة خاطئة أو في غير مكانها</string>
+    <string name="person_born">مواليد %1$s</string>
+    <string name="person_age">العمر %1$d</string>
+    <string name="person_lifespan">%1$s – %2$s</string>
+    <string name="person_died_age">عن عمر %1$d</string>
+    <string name="person_more">المزيد</string>
+    <string name="person_less">أقل</string>
+    <string name="person_source">المصدر: السينما.كوم</string>
 </resources>

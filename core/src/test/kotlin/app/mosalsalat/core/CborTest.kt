@@ -54,3 +54,20 @@ class CborTest {
         assertEquals(1, full.indexOf("def"))
     }
 }
+
+class PeopleShardTest {
+    @org.junit.Test
+    fun shardMatchesTheCatalogJob() {
+        // pipeline: hashlib.md5("عادل إمام".encode()).hexdigest()[:2]
+        org.junit.Assert.assertEquals("9a", PeopleShard.of("عادل إمام"))
+    }
+
+    @org.junit.Test
+    fun age() {
+        org.junit.Assert.assertEquals(86, PersonInfo(born = "1940-05-17").age("2026-12-03"))
+        org.junit.Assert.assertEquals(85, PersonInfo(born = "1940-12-17").age("2026-12-03"))
+        org.junit.Assert.assertEquals(58, PersonInfo(born = "1946-11-18", died = "2005-03-27").age("2026-12-03"))
+        org.junit.Assert.assertEquals(59, PersonInfo(born = "1946", died = "2005").age("2026-12-03"))
+        org.junit.Assert.assertNull(PersonInfo(bio = "x").age("2026-12-03"))
+    }
+}

@@ -26,6 +26,8 @@ MISSING_TTL_DAYS = 30
 REQUEST_GAP_S = 1.0
 DATA_VERSION = 3          # bump to look series up again after parsing changes
 SUMMARY_CHARS = 240
+BIO_CHARS = 1200
+PEOPLE_VERSION = 2        # bump to read person pages again after parsing changes
 
 _COUNTRY_CODES = {"sy": "SY", "eg": "EG", "jo": "JO", "lb": "LB", "kw": "KW", "sa": "SA", "ae": "AE",
                   "iq": "IQ", "ps": "PS", "ma": "MA", "tn": "TN", "dz": "DZ", "qa": "QA", "bh": "BH", "om": "OM"}
@@ -144,6 +146,41 @@ def parse_person_photo(page: str) -> str | None:
     return None
 
 
+_PERSON_FIELD = r'<li>{label}:</li>\s*<li>(.*?)</li>'
+
+
+def parse_person(page: str) -> dict:
+    """What a person's page says about them: photo, a short biography, birth / death date
+    ("1940-05-17", or just the year), country (code) and nickname. Only the keys found."""
+    out: dict = {}
+    if photo := parse_person_photo(page):
+        out["photo"] = photo
+    m = re.search(r"<h3>السيرة الذاتية</h3>\s*<p[^>]*>(.*?)</p>", page, re.S)
+    if m:
+        body = re.sub(r"<a [^>]*id=.read-more.[^>]*>.*?</a>", "", m.group(1), flags=re.S)
+        paragraphs = [_text(p) for p in re.split(r"\n\s*\n", html.unescape(body))]
+        bio = "\n\n".join(p for p in paragraphs if p)
+        if len(bio) > BIO_CHARS:   # cut at the end of a sentence
+            cut = bio[:BIO_CHARS]
+            end = max(cut.rfind("."), cut.rfind("،"), cut.rfind("\n"))
+            bio = (cut[:end + 1] if end > BIO_CHARS // 2 else cut).rstrip("،, \n") + "…"
+        if len(bio) >= 20:
+            out["bio"] = bio
+    for key, kind in (("born", "birth"), ("died", "death")):
+        year = re.search(rf"/index/person/{kind}_year/(\d{{4}})/", page)
+        if not year:
+            continue
+        day = re.search(rf"/index/person/{kind}_day/(\d{{2}})-(\d{{2}})/", page)
+        out[key] = f"{year.group(1)}-{day.group(1)}-{day.group(2)}" if day else year.group(1)
+    country = re.search(r"/index/person/nationality/([a-z]{2})", page)
+    if country and country.group(1) in _COUNTRY_CODES:
+        out["country"] = _COUNTRY_CODES[country.group(1)]
+    nick = re.search(_PERSON_FIELD.format(label="اسم الشهرة"), page, re.S)
+    if nick and (n := _text(nick.group(1))):
+        out["nick"] = n
+    return out
+
+
 def _episode_gap(theirs: int | None, ours: int | None) -> int:
     """How well episode counts agree: small gap = same series; a clearly different
     count ranks below an unknown one (a remake with another length)."""
@@ -219,9 +256,9 @@ class ElCinema:
         page = self._get(f"/work/{wid}/episodes")
         return parse_episodes(page) if page else {}
 
-    def person_photo(self, pid: int) -> str | None:
+    def person(self, pid: int) -> dict:
         page = self._get(f"/person/{pid}/")
-        return parse_person_photo(page) if page else None
+        return parse_person(page) if page else {}
 
 
 def refresh_elcinema(state: dict, wanted: list[dict], today: dt.date, limit: int = 250,
@@ -251,8 +288,9 @@ def refresh_elcinema(state: dict, wanted: list[dict], today: dt.date, limit: int
 
 def refresh_elcinema_extras(state: dict, works: list[int], people: list[int], today: dt.date,
                             limit: int = 300, deadline: float | None = None, client: ElCinema | None = None) -> int:
-    """Episode titles / summaries of [works] and photos of [people] (one page each),
-    into state['sources']['elcinemaEpisodes'][workId] and ['elcinemaPeople'][personId]."""
+    """Episode titles / summaries of [works] and photos / biographies of [people] (one
+    page each), into state['sources']['elcinemaEpisodes'][workId] and
+    ['elcinemaPeople'][personId] ({at, v, photo?, bio?, born?, died?, country?, nick?})."""
     src = state.setdefault("sources", {})
     eps_cache = src.setdefault("elcinemaEpisodes", {})
     people_cache = src.setdefault("elcinemaPeople", {})
@@ -264,13 +302,14 @@ def refresh_elcinema_extras(state: dict, works: list[int], people: list[int], to
             break
         cache = eps_cache if kind == "w" else people_cache
         entry = cache.get(str(ident))
-        if entry and (today - dt.date.fromisoformat(entry["at"])).days < FOUND_TTL_DAYS:
+        if entry and (kind == "w" or entry.get("v") == PEOPLE_VERSION) and \
+                (today - dt.date.fromisoformat(entry["at"])).days < FOUND_TTL_DAYS:
             continue
         try:
             if kind == "w":
                 cache[str(ident)] = {"at": today.isoformat(), "eps": el.episodes(ident)}
             else:
-                cache[str(ident)] = {"at": today.isoformat(), "photo": el.person_photo(ident)}
+                cache[str(ident)] = {"at": today.isoformat(), "v": PEOPLE_VERSION, **el.person(ident)}
         except Exception as exc:   # optional source: never fail the run
             log.warning("elCinema unavailable: %s", exc)
             break

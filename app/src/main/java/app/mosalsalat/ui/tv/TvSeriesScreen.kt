@@ -62,6 +62,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.delay
@@ -399,15 +401,45 @@ fun TvPersonScreen(nav: TvNav, name: String) {
     }
     val memory = nav.memoryFor(TvDest.Person(name))
     val works = remember(index, name) { index.browse(Filter(person = name, sort = SortOrder.NEWEST_YEAR)) }
+    val info = app.mosalsalat.ui.components.rememberPersonInfo(name)
     val first = remember { FocusRequester() }
     LaunchedEffect(name) { memory.restoreFocus(first) }
     Column(Modifier.fillMaxSize().padding(top = TvPadV + 12.dp)) {
         Row(Modifier.padding(horizontal = TvPadH), verticalAlignment = Alignment.CenterVertically) {
             PersonAvatar(name, index.catalog.people[name], 110.dp)
-            Column(Modifier.padding(start = 24.dp)) {
-                Text(name, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                Text(plural(R.plurals.series_count, works.size, works.size), style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.padding(start = 24.dp).weight(1f)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(name, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { heading() })
+                    info?.nick?.let {
+                        Text("  «$it»", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Text(
+                    listOfNotNull(info?.let { app.mosalsalat.ui.components.personFacts(it) },
+                        plural(R.plurals.series_count, works.size, works.size)).joinToString(" • "),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                info?.bio?.let { bio ->
+                    // A focusable block: Select shows the whole biography, Back / Select again shortens it.
+                    var expanded by remember(name) { mutableStateOf(false) }
+                    Column(
+                        Modifier.padding(top = 10.dp).widthIn(max = 1100.dp)
+                            .tvFocus(onClick = { expanded = !expanded }, shape = RoundedCornerShape(12.dp), scale = 1.02f, glow = false)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Text(bio, style = MaterialTheme.typography.bodyLarge,
+                            maxLines = if (expanded) 14 else 3, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            stringResource(if (expanded) R.string.person_less else R.string.person_more) +
+                                "   ·   " + stringResource(R.string.person_source),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
             }
         }
         val oftenWith = remember(works) { app.mosalsalat.core.Discover.oftenWith(name, works) }
