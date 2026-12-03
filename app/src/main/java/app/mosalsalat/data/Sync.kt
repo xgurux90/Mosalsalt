@@ -22,14 +22,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.BufferedInputStream
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.random.Random
 
@@ -276,14 +272,56 @@ private fun readRequest(input: BufferedInputStream): HttpRequest? {
     return HttpRequest(parts[0], parts[1].substringBefore('?'), headers, body)
 }
 
+internal class LanResponse(val code: Int, val body: String) {
+    val ok get() = code in 200..299
+}
+
+/**
+ * One request to the TV app on the home network. A plain socket, not OkHttp: the app allows no
+ * unencrypted web traffic (usesCleartextTraffic=false), and this TV-and-phone talk is the only
+ * http:// it needs. It goes only to a TV found on this network, with the pairing code.
+ */
+internal fun lanRequest(tv: FoundTv, method: String, path: String, code: String, body: String? = null): LanResponse =
+    Socket().use { s ->
+        s.connect(InetSocketAddress(tv.host, tv.port), 4_000)
+        s.soTimeout = 15_000
+        val bytes = body?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
+        val head = buildString {
+            append("$method $path HTTP/1.1\r\n")
+            append("Host: ${tv.host}:${tv.port}\r\n")
+            append("X-Sync-Code: $code\r\n")
+            if (body != null) append("Content-Type: application/json; charset=utf-8\r\n")
+            append("Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n")
+        }
+        s.getOutputStream().apply { write(head.toByteArray(Charsets.UTF_8)); write(bytes); flush() }
+        val input = BufferedInputStream(s.getInputStream())
+        val all = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            all.write(buf, 0, n)
+            if (all.size() > MAX_BODY + 16_384) error("answer too big")
+        }
+        val raw = all.toByteArray()
+        // Headers end at the first blank line; the rest is the body (the TV closes after answering).
+        var split = -1
+        for (i in 0..raw.size - 4) {
+            if (raw[i] == '\r'.code.toByte() && raw[i + 1] == '\n'.code.toByte() &&
+                raw[i + 2] == '\r'.code.toByte() && raw[i + 3] == '\n'.code.toByte()) { split = i; break }
+        }
+        require(split > 0) { "no answer" }
+        val status = String(raw, 0, split, Charsets.UTF_8).lineSequence().first().split(" ").getOrNull(1)?.toIntOrNull() ?: 0
+        LanResponse(status, String(raw, split + 4, raw.size - split - 4, Charsets.UTF_8))
+    }
+
 /** A TV found on the network. */
 data class FoundTv(val id: String, val name: String, val host: String, val port: Int)
 
 /** Phone side: finds the TV, pairs once, and syncs. */
-class SyncClient(context: Context, private val userData: UserDataRepository, private val http: OkHttpClient) {
+class SyncClient(context: Context, private val userData: UserDataRepository) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("sync_client", Context.MODE_PRIVATE)
-    private val client = http.newBuilder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
 
     val pairedTvName: String? get() = prefs.getString("tv_name", null)
     private val pairedTvId: String? get() = prefs.getString("tv_id", null)
@@ -338,8 +376,7 @@ class SyncClient(context: Context, private val userData: UserDataRepository, pri
     /** Checks [code] with [tv] and remembers the pairing if it is right. */
     suspend fun pair(tv: FoundTv, code: String): Boolean = withContext(Dispatchers.IO) {
         val ok = runCatching {
-            client.newCall(Request.Builder().url("http://${tv.host}:${tv.port}/hello").header("X-Sync-Code", code).build())
-                .execute().use { it.isSuccessful }
+            lanRequest(tv, "GET", "/hello", code).ok
         }.getOrDefault(false)
         if (ok) prefs.edit { putString("tv_id", tv.id); putString("tv_name", tv.name); putString("code", code) }
         ok
@@ -362,14 +399,12 @@ class SyncClient(context: Context, private val userData: UserDataRepository, pri
     }
 
     /** One request to the paired TV (looked up again once if the old address fails). */
-    private suspend fun <T> call(build: (FoundTv) -> Request, read: (okhttp3.Response) -> T?): T? = withContext(Dispatchers.IO) {
+    private suspend fun <T> call(method: String, path: String, body: String? = null, read: (LanResponse) -> T?): T? = withContext(Dispatchers.IO) {
         val code = pairedCode ?: return@withContext null
         for (fresh in listOf(false, true)) {
             val tv = pairedTv(fresh) ?: continue
             val result = runCatching {
-                client.newCall(build(tv).newBuilder().header("X-Sync-Code", code).build()).execute().use { resp ->
-                    if (resp.isSuccessful) read(resp) else null
-                }
+                lanRequest(tv, method, path, code, body).takeIf { it.ok }?.let(read)
             }.getOrNull()
             if (result != null) return@withContext result
         }
@@ -378,24 +413,18 @@ class SyncClient(context: Context, private val userData: UserDataRepository, pri
 
     /** Opens this episode in the TV app at [startSeconds]. Returns whether the TV took it. */
     suspend fun playOnTv(seriesId: String, videoId: String, startSeconds: Int, durationSeconds: Int): Boolean =
-        call({ tv ->
-            Request.Builder().url("http://${tv.host}:${tv.port}/play").post(
-                syncJson.encodeToString(PlayRequest.serializer(), PlayRequest(seriesId, videoId, startSeconds, durationSeconds))
-                    .toRequestBody("application/json; charset=utf-8".toMediaType()),
-            ).build()
-        }) { true } ?: false
+        call("POST", "/play",
+            syncJson.encodeToString(PlayRequest.serializer(), PlayRequest(seriesId, videoId, startSeconds, durationSeconds)),
+        ) { true } ?: false
 
     /** A remote button (TvRemote.TOGGLE, ...). */
     suspend fun remote(command: String): Boolean =
-        call({ tv ->
-            Request.Builder().url("http://${tv.host}:${tv.port}/remote")
-                .post("\"$command\"".toRequestBody("application/json; charset=utf-8".toMediaType())).build()
-        }) { true } ?: false
+        call("POST", "/remote", "\"$command\"") { true } ?: false
 
     /** What the TV is playing (null: nothing, or the TV can't be reached). */
     suspend fun status(): RemoteStatus? =
-        call({ tv -> Request.Builder().url("http://${tv.host}:${tv.port}/status").build() }) { resp ->
-            resp.body?.string()?.takeIf { it != "null" }?.let {
+        call("GET", "/status") { resp ->
+            resp.body.takeIf { it.isNotEmpty() && it != "null" }?.let {
                 runCatching { syncJson.decodeFromString(RemoteStatus.serializer(), it) }.getOrNull()
             }
         }
@@ -407,12 +436,9 @@ class SyncClient(context: Context, private val userData: UserDataRepository, pri
         val tv = pairedTv(fresh = true) ?: return@withContext false
         runCatching {
             val body = syncJson.encodeToString(UserData.serializer(), userData.data.value)
-                .toRequestBody("application/json; charset=utf-8".toMediaType())
-            client.newCall(
-                Request.Builder().url("http://${tv.host}:${tv.port}/sync").header("X-Sync-Code", code).post(body).build(),
-            ).execute().use { resp ->
-                if (!resp.isSuccessful) return@runCatching false
-                val merged = syncJson.decodeFromString(UserData.serializer(), resp.body?.string().orEmpty())
+            lanRequest(tv, "POST", "/sync", code, body).let { resp ->
+                if (!resp.ok) return@runCatching false
+                val merged = syncJson.decodeFromString(UserData.serializer(), resp.body)
                 val before = userData.data.value
                 userData.update { it.mergedWith(merged) }
                 Handoff.afterSync(before, userData.data.value)   // "continue from the TV" on the phone

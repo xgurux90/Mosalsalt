@@ -48,10 +48,10 @@ fun KidsTimeUp(onExtended: () -> Unit, tv: Boolean = false) {
                 val focus = remember { androidx.compose.ui.focus.FocusRequester() }
                 androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
                 app.mosalsalat.ui.tv.TvButton(plural(R.plurals.kids_time_more, KidsTime.EXTEND_MINUTES, KidsTime.EXTEND_MINUTES), null,
-                    onClick = { if (container.settings.parentPin.isEmpty()) extend() else askPin = true },
+                    onClick = { if (!container.settings.hasParentPin) extend() else askPin = true },
                     modifier = androidx.compose.ui.Modifier.focusRequester(focus))
             } else {
-                Button(onClick = { if (container.settings.parentPin.isEmpty()) extend() else askPin = true }) {
+                Button(onClick = { if (!container.settings.hasParentPin) extend() else askPin = true }) {
                     Text(plural(R.plurals.kids_time_more, KidsTime.EXTEND_MINUTES, KidsTime.EXTEND_MINUTES))
                 }
             }
@@ -59,7 +59,7 @@ fun KidsTimeUp(onExtended: () -> Unit, tv: Boolean = false) {
     }
     if (askPin) {
         PinDialog(stringResource(R.string.pin_enter), onDismiss = { askPin = false }) { entered ->
-            (entered == container.settings.parentPin).also { ok -> if (ok) { askPin = false; extend() } }
+            (container.settings.checkParentPin(entered)).also { ok -> if (ok) { askPin = false; extend() } }
         }
     }
 }

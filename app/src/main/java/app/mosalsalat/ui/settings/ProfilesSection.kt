@@ -49,14 +49,13 @@ fun ProfilesSection() {
     var askPinFor by remember { mutableStateOf<Profile?>(null) }
     var adding by remember { mutableStateOf(false) }
     var settingPin by remember { mutableStateOf(false) }
-    var pinSet by remember { mutableStateOf(container.settings.parentPin.isNotEmpty()) }
+    var pinSet by remember { mutableStateOf(container.settings.hasParentPin) }
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         profiles.forEach { p ->
             Row(
                 Modifier.fillMaxWidth().clickable {
-                    val pin = container.settings.parentPin
-                    if (current.kids && !p.kids && pin.isNotEmpty()) askPinFor = p else store.select(p.id)
+                    if (current.kids && !p.kids && container.settings.hasParentPin) askPinFor = p else store.select(p.id)
                 }.padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -78,7 +77,7 @@ fun ProfilesSection() {
                     Text(stringResource(if (pinSet) R.string.pin_change else R.string.pin_set))
                 }
                 if (pinSet) {
-                    TextButton(onClick = { container.settings.parentPin = ""; pinSet = false }) {
+                    TextButton(onClick = { container.settings.setParentPin(""); pinSet = false }) {
                         Text(stringResource(R.string.pin_remove))
                     }
                 }
@@ -105,7 +104,7 @@ fun ProfilesSection() {
 
     askPinFor?.let { target ->
         PinDialog(stringResource(R.string.pin_enter), onDismiss = { askPinFor = null }) { entered ->
-            (entered == container.settings.parentPin).also { ok -> if (ok) { askPinFor = null; store.select(target.id) } }
+            (container.settings.checkParentPin(entered)).also { ok -> if (ok) { askPinFor = null; store.select(target.id) } }
         }
     }
     if (settingPin) {
@@ -114,7 +113,7 @@ fun ProfilesSection() {
             val prev = first
             when {
                 prev == null -> { first = entered; true }
-                prev == entered -> { container.settings.parentPin = entered; pinSet = true; settingPin = false; true }
+                prev == entered -> { container.settings.setParentPin(entered); pinSet = true; settingPin = false; true }
                 else -> { first = null; false }
             }
         }

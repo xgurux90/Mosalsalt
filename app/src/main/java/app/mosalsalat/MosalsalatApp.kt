@@ -116,7 +116,7 @@ class AppContainer(app: Application) {
 
     /** Phone <-> TV sync over the home network (the TV answers, the phone asks). */
     val syncServer by lazy { SyncServer(app, userData, scope) }
-    val syncClient by lazy { SyncClient(app, userData, http) }
+    val syncClient by lazy { SyncClient(app, userData) }
 
     /** Online or not, mobile data or not. */
     val connectivity by lazy { Connectivity(app) }
