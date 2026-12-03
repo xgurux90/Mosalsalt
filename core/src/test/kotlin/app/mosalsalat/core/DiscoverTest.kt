@@ -23,6 +23,19 @@ class DiscoverTest {
     )
     private val index = CatalogIndex(Catalog(series = all))
 
+    @Test fun oftenWithNeedsTwoSharedSeries() {
+        val works = listOf(all[0], all[2], s("6", "x", cast = listOf("عباس النوري", "سامر المصري")))
+        assertEquals(listOf("عباس النوري"), Discover.oftenWith("سامر المصري", works))
+    }
+
+    @Test fun episodeSkipsFromChapters() {
+        val ep = Episode("v", 1, skips = listOf(listOf(0, 70, 1), listOf(70, 185, 0)), creditsAt = 2480)
+        assertEquals(Skip(70, Skip.Kind.RECAP), ep.skipAt(10))
+        assertEquals(Skip(185, Skip.Kind.INTRO), ep.skipAt(100))
+        assertEquals(null, ep.skipAt(184))   // too close to the end to bother
+        assertEquals(null, ep.skipAt(500))
+    }
+
     @Test fun similarPrefersSharedCast() {
         val sim = Discover.similarTo(all[0], all)
         assertEquals(setOf("2", "3"), sim.take(2).map { it.id }.toSet())

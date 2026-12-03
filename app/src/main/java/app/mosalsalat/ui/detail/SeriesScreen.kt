@@ -42,6 +42,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -224,7 +227,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
             .fillMaxSize()
             .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.55f), 0.45f to background, 1f to background)),
     ) {
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
+        val detailItems: LazyListScope.() -> Unit = {
             item(key = "header") {
                 Box(Modifier.fillMaxWidth()) {
                     AsyncImage(
@@ -388,6 +391,8 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                 }
             }
 
+        }
+        val episodeItems: LazyListScope.() -> Unit = {
             item(key = "episode-tools") {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -472,10 +477,33 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                 }
             }
 
+        }
+        val similarItems: LazyListScope.() -> Unit = {
             if (similar.isNotEmpty()) {
                 item(key = "similar") {
                     SeriesRow(stringResource(R.string.row_similar), similar, "similar-${series.id}",
                         onOpen = { s, k -> nav.openSeries(s.id, k) })
+                }
+            }
+        }
+        // Tablets and unfolded phones: the series on one side, its episodes on the other.
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (maxWidth >= 840.dp) {
+                Row(Modifier.fillMaxSize()) {
+                    LazyColumn(Modifier.weight(0.45f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 32.dp)) {
+                        detailItems()
+                        similarItems()
+                    }
+                    LazyColumn(Modifier.weight(0.55f).fillMaxHeight(), state = listState,
+                        contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp)) {
+                        episodeItems()
+                    }
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
+                    detailItems()
+                    episodeItems()
+                    similarItems()
                 }
             }
         }

@@ -151,6 +151,7 @@
     <string name="theme_dynamic">ألوان الجهاز</string>
     <string name="share">مشاركة</string>
     <string name="skip_intro">تخطي المقدمة</string>
+    <string name="skip_recap">تخطي الملخص</string>
     <string name="sleep_timer">مؤقت النوم</string>
     <string name="sleep_end_of_episode">بعد انتهاء الحلقة</string>
     <string name="sleep_off">إيقاف المؤقت</string>
@@ -351,4 +352,12 @@
     <string name="pair_prompt_title">وُجد مسلسلات على %1$s</string>
     <string name="pair_prompt_body">اربط الهاتف بالتلفاز ليتزامن قائمتي ومكان المشاهدة بينهما تلقائياً. يكفي إدخال الرمز الظاهر على التلفاز.</string>
     <string name="pair_prompt_later">لاحقاً</string>
+    <string name="not_interested">لا يهمني</string>
+    <string name="show_again">أظهره مجدداً</string>
+    <string name="hidden_series">مسلسلات مخفية</string>
+    <string name="hidden_series_help">لا تظهر في الصفحة الرئيسية ولا في الاقتراحات. تبقى في البحث.</string>
+    <string name="hidden_none">لا شيء مخفي</string>
+    <string name="often_with">يعمل كثيراً مع</string>
+    <string name="tv_light">الوضع الخفيف (للأجهزة البطيئة)</string>
+    <string name="tv_light_help">بلا معاينات ولا صور متحركة، وذاكرة أقل للصور. يعمل وحده على الأجهزة ذات الذاكرة القليلة. يطبَّق بالكامل بعد إعادة فتح التطبيق.</string>
 </resources>

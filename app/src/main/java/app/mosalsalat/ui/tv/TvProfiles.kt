@@ -1,5 +1,9 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.material.icons.filled.VisibilityOff
+
+import androidx.compose.material.icons.filled.Visibility
+
 import app.mosalsalat.ui.components.SafePinning
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -120,6 +124,10 @@ fun TvQuickMenu(listed: Series, nav: TvNav, onDismiss: () -> Unit) {
                     close { YouTubeLinks.open(context, r.ref.episode.v, r.ref.season.playlistId, r.ref.indexInSeason, r.startSeconds) }
                 }, modifier = Modifier.fillMaxWidth())
             }
+            val hidden = user.ratings[series.id] == -1
+            TvButton(stringResource(if (hidden) R.string.show_again else R.string.not_interested),
+                if (hidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                onClick = { close { container.userData.rate(series.id, -1) } }, modifier = Modifier.fillMaxWidth())
             TvButton(stringResource(R.string.cancel), Icons.Filled.Close, onClick = onDismiss, modifier = Modifier.fillMaxWidth())
         }
     }

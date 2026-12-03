@@ -19,6 +19,15 @@ class DataSaverTest {
         assertEquals("https://example.com/a.png", DataSaver.smaller("https://example.com/a.png"))
     }
 
+    @Test fun picturesFitTheirPlace() {
+        val poster = "https://image.tmdb.org/t/p/w342/abc.jpg"
+        assertEquals("https://image.tmdb.org/t/p/w185/abc.jpg", DataSaver.fitTo(poster, 170))
+        assertEquals(poster, DataSaver.fitTo(poster, 300))          // already the right size
+        assertEquals(poster, DataSaver.fitTo(poster, 900))          // never bigger
+        assertEquals("https://image.tmdb.org/t/p/w500/b.jpg", DataSaver.fitTo("https://image.tmdb.org/t/p/original/b.jpg", 420))
+        assertEquals("https://i.ytimg.com/vi/x/hqdefault.jpg", DataSaver.fitTo("https://i.ytimg.com/vi/x/hqdefault.jpg", 100))
+    }
+
     @Test fun onWhenItShouldBe() {
         assertTrue(DataSaver.active(DataSaver.AUTO, metered = true))
         assertFalse(DataSaver.active(DataSaver.AUTO, metered = false))

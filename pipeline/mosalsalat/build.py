@@ -31,6 +31,7 @@ import cbor2
 import yaml
 
 from .arabic import has_arabic, normalize
+from . import chapters as chapter_marks
 from .classify import clean_description, country_hints, detect_ramadan, detect_status, merge_genres
 from .curation import (apply_corrections, collapse_notes, load_corrections, missing_numbers, needs_attention,
                        parse_issue, publish_guard, ranges, write_json)
@@ -305,8 +306,15 @@ class Fetcher:
     def _store_details(self, ids: list[str]) -> None:
         found = set()
         views = self.state.setdefault("views", {})
+        marks = self.state.setdefault("chapters", {})
         for v in self.yt.videos(ids):
             found.add(v["id"])
+            # Recap / opening titles / end credits times, when the description lists them.
+            if found_marks := chapter_marks.parse(v["snippet"].get("description", ""),
+                                                  parse_duration(v["contentDetails"].get("duration"))):
+                marks[v["id"]] = found_marks
+            else:
+                marks.pop(v["id"], None)
             self.state["videos"][v["id"]] = [
                 parse_duration(v["contentDetails"].get("duration")),
                 1 if v.get("status", {}).get("embeddable", True) else 0,
@@ -319,6 +327,7 @@ class Fetcher:
             if v not in found:  # deleted / private
                 self.state["videos"][v] = [0, 0, 0]
                 views.pop(v, None)
+                marks.pop(v, None)
 
     def missing_details(self) -> list[str]:
         """Videos whose length / playability is unknown, newest series first."""
@@ -1007,6 +1016,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
              tmdb_index: TmdbIndex | None = None) -> dict:
     videos = state["videos"]
     pending = set(state.get("discovery", {}).get("pending", []))
+    marks = state.get("chapters", {})
     candidates: list[dict] = []
     channel_titles: dict[str, str] = {}
     for pid, pl in state["playlists"].items():
@@ -1232,6 +1242,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                 "episodes": [{"v": e["v"], "n": (n := e["n"] if isinstance(e["n"], int) and e["n"] > 0 else i),
                               "d": e["d"] or 0, "p": e["p"] or 0, **({"x": 1} if not e["e"] else {}),
                               **({"a": e["alts"]} if e.get("alts") else {}),
+                              **marks.get(e["v"], {}),
                               **_episode_text(season_eps.get(s["season"], {}).get(str(n)))}
                              for i, e in enumerate(s["episodes"], 1)],
             } for s in seasons],

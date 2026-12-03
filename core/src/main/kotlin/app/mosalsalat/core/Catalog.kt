@@ -229,8 +229,24 @@ data class Episode(
     @SerialName("s") val summary: String? = null,
     /** Other uploads of this episode (other channels), played if this one is removed or blocked. */
     @SerialName("a") val alternates: List<String> = emptyList(),
+    /** Parts to offer skipping, from the video's description: [start, end, kind] (kind 0 = opening
+     *  titles, 1 = recap of the previous episode). */
+    @SerialName("k") val skips: List<List<Int>> = emptyList(),
+    /** Where the end credits start (seconds; 0 = unknown). */
+    @SerialName("cr") val creditsAt: Int = 0,
+    /** Chapter starts (seconds), for marks on the time bar. */
+    @SerialName("ch") val chapters: List<Int> = emptyList(),
 ) {
     val embeddable: Boolean get() = notEmbeddable == 0
+
+    /** The skippable part playing at [second], if any. */
+    fun skipAt(second: Int): Skip? = skips.firstOrNull { it.size >= 3 && second >= it[0] && second < it[1] - 2 }
+        ?.let { Skip(it[1], if (it[2] == 1) Skip.Kind.RECAP else Skip.Kind.INTRO) }
+}
+
+/** A part of an episode that can be skipped, and where it ends. */
+data class Skip(val end: Int, val kind: Kind) {
+    enum class Kind { INTRO, RECAP }
 }
 
 /** An episode plus where it sits inside its series. */

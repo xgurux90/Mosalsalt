@@ -2,6 +2,8 @@
 
 package app.mosalsalat.ui.person
 
+import app.mosalsalat.core.Discover
+
 import app.mosalsalat.ui.plural
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +74,7 @@ fun PersonScreen(nav: Nav, name: String) {
         }
         val countries = remember(works) { works.flatMap { it.countries }.distinct().take(3) }
         val years = remember(works) { works.mapNotNull { it.year } }
+        val oftenWith = remember(works) { Discover.oftenWith(name, works) }
 
         LazyVerticalGrid(
             columns = GridCells.Adaptive(108.dp),
@@ -100,6 +103,13 @@ fun PersonScreen(nav: Nav, name: String) {
                         Text(tags.joinToString(" • "), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
                     }
+                }
+            }
+            if (oftenWith.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    Text(stringResource(R.string.often_with), style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(bottom = 8.dp))
+                    app.mosalsalat.ui.components.PeopleRow(oftenWith, index.catalog.people) { nav.openPerson(it) }
                 }
             }
             items(works, key = { it.id }, contentType = { "card" }) { s ->

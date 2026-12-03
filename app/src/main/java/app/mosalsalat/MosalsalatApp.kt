@@ -37,6 +37,7 @@ class MosalsalatApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
+        CrashLog.watchFreezes(this)
         container = AppContainer(this)
         app.mosalsalat.ui.Labels.favouriteCountries = container.settings.homeCountries
         app.mosalsalat.ui.Labels.favouriteGenres = container.settings.favouriteGenres
@@ -73,7 +74,10 @@ class MosalsalatApp : Application(), ImageLoaderFactory {
         val tv = isTelevision(this)
         return ImageLoader.Builder(this)
             .crossfade(200)
-            .memoryCache { MemoryCache.Builder(this).maxSizePercent(if (tv) 0.20 else 0.25).build() }
+            .memoryCache {
+                val share = when { tv && container.settings.tvLight -> 0.12; tv -> 0.20; else -> 0.25 }
+                MemoryCache.Builder(this).maxSizePercent(share).build()
+            }
             .diskCache {
                 DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(300L * 1024 * 1024).build()
             }

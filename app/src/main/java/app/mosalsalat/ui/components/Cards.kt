@@ -2,6 +2,10 @@
 
 package app.mosalsalat.ui.components
 
+import androidx.compose.material.icons.filled.VisibilityOff
+
+import androidx.compose.material.icons.filled.Visibility
+
 import android.content.Intent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -282,6 +286,13 @@ fun SeriesQuickMenu(series: Series, expanded: Boolean, onDismiss: () -> Unit) {
                 onDismiss()
             },
         )
+        // Not interested: off Home and suggestions (Settings -> Hidden series to undo).
+        val hidden = user.ratings[series.id] == -1
+        DropdownMenuItem(
+            text = { Text(stringResource(if (hidden) R.string.show_again else R.string.not_interested)) },
+            leadingIcon = { Icon(if (hidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, null) },
+            onClick = { container.userData.rate(series.id, -1); onDismiss() },
+        )
         val shareTitle = stringResource(R.string.share)
         DropdownMenuItem(
             text = { Text(shareTitle) },
@@ -389,6 +400,8 @@ fun SeriesRow(
     badge: @Composable (Series) -> String? = { null },
 ) {
     if (series.isEmpty()) return
+    // Tablets: bigger posters instead of a long stretch of small ones.
+    val width = rowPosterWidth()
     SectionHeader(title, onSeeAll)
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -396,8 +409,19 @@ fun SeriesRow(
     ) {
         items(series, key = { it.id }, contentType = { "card" }) { s ->
             val key = "$rowKey/${s.id}"
-            PosterCard(s, onClick = { onOpen(s, key) }, badge = badge(s), sharedKey = key)
+            PosterCard(s, onClick = { onOpen(s, key) }, width = width, badge = badge(s), sharedKey = key)
         }
+    }
+}
+
+/** Poster width in rows: 116 dp on phones, larger on tablets and unfolded phones. */
+@Composable
+fun rowPosterWidth(): Dp {
+    val w = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    return when {
+        w >= 840 -> 150.dp
+        w >= 600 -> 132.dp
+        else -> 116.dp
     }
 }
 

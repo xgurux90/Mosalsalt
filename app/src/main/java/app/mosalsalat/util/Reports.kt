@@ -38,6 +38,50 @@ object CrashLog {
     }
 
     /**
+     * Freezes ("app not responding"): a watcher thread asks the main thread to answer every
+     * second; when it hasn't for [FREEZE_MS], what the main thread is doing is saved like a
+     * crash report (one per start, and never over a real crash), so it can be sent from the
+     * next start. Off in debug builds (emulators in tests are slow on purpose-built software
+     * graphics) and while a debugger is attached.
+     */
+    fun watchFreezes(context: Context) {
+        if (app.mosalsalat.BuildConfig.DEBUG) return
+        val app = context.applicationContext
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val lifecycle = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle
+        Thread({
+            while (true) {
+                val answered = java.util.concurrent.atomic.AtomicBoolean(false)
+                val ping = Runnable { answered.set(true) }
+                main.post(ping)
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                runCatching { Thread.sleep(FREEZE_MS) }
+                val slept = android.os.SystemClock.elapsedRealtime() - t0
+                val frozen = !answered.get() &&
+                    slept < FREEZE_MS + 1_000 &&   // longer: the whole app was paused by Android, not stuck
+                    lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) &&
+                    !android.os.Debug.isDebuggerConnected() &&
+                    !File(app.filesDir, FILE).exists()
+                if (frozen) {
+                    val stack = android.os.Looper.getMainLooper().thread.stackTrace
+                    runCatching {
+                        File(app.filesDir, FILE).writeText(
+                            deviceInfo() + "\nFreeze: the app did not respond for ${FREEZE_MS / 1000} s\n" +
+                                "Time: ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())}\n\n" +
+                                compact("main thread:\n" + stack.joinToString("\n") { "\tat $it" }).take(12_000),
+                        )
+                    }
+                    return@Thread   // one report per start
+                }
+                main.removeCallbacks(ping)
+                runCatching { Thread.sleep(1_000) }
+            }
+        }, "freeze-watch").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+    }
+
+    private const val FREEZE_MS = 5_000L
+
+    /**
      * Release builds name every line "(r8-map-id-<64 hex>:12)"; the id is the same on each
      * line, so it is kept once at the top and lines become "(:12)". About three times more
      * of the trace then fits in a GitHub issue link. ("Read a crash report" on GitHub

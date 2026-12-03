@@ -256,6 +256,9 @@ fun SettingsScreen(nav: Nav) {
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            HiddenSeries()
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(stringResource(R.string.sync_title))
             TvSyncSection(onRemote = { nav.remote() })
 
@@ -310,6 +313,27 @@ fun SettingsScreen(nav: Nav) {
             }
             TmdbAttribution(Modifier.fillMaxWidth().padding(top = 4.dp))
             OutlinedButton(onClick = { nav.licenses() }) { Text(stringResource(R.string.licenses_title)) }
+        }
+    }
+}
+
+/** Series marked "Not interested", each with a way back. */
+@Composable
+private fun HiddenSeries() {
+    val container = LocalContainer.current
+    val user by container.userData.data.collectAsStateWithLifecycle()
+    val state by container.catalog.state.collectAsStateWithLifecycle()
+    val hidden = user.disliked.mapNotNull { state.index?.byId?.get(it) }.sortedBy { it.title }
+    Section(stringResource(R.string.hidden_series))
+    Text(stringResource(R.string.hidden_series_help), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (hidden.isEmpty()) {
+        Text(stringResource(R.string.hidden_none), style = MaterialTheme.typography.bodyMedium)
+    }
+    for (series in hidden) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(series.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            TextButton(onClick = { container.userData.rate(series.id, -1) }) { Text(stringResource(R.string.show_again)) }
         }
     }
 }
