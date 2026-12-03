@@ -304,7 +304,8 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                             Text(stringResource(R.string.shuffle_play))
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Side by side; stacked when the text is large (the labels would not fit).
+                    val myListButton: @Composable (Modifier) -> Unit = { m ->
                         FilledTonalButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -317,19 +318,32 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                                     notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = m,
                         ) {
                             Icon(if (inMyList) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, null)
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(if (inMyList) R.string.in_mylist else R.string.add_mylist), maxLines = 1)
                         }
+                    }
+                    val tvButton: @Composable (Modifier) -> Unit = { m ->
                         OutlinedButton(
                             onClick = { resume?.let { r -> watchOnTv(r.ref.indexInSeason, r.ref.episode) } },
-                            modifier = Modifier.weight(1f),
+                            modifier = m,
                         ) {
                             Icon(Icons.Filled.Tv, null)
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.watch_on_tv), maxLines = 1)
+                        }
+                    }
+                    if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            myListButton(Modifier.fillMaxWidth())
+                            tvButton(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            myListButton(Modifier.weight(1f))
+                            tvButton(Modifier.weight(1f))
                         }
                     }
                     SeriesFeedback(series, user, onToggleReminder = {
