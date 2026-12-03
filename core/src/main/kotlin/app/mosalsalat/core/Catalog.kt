@@ -190,6 +190,10 @@ data class Season(
     val episodes: List<Episode> = emptyList(),
     /** Episode count, in the series list where the episodes themselves aren't included. */
     @SerialName("c") val count: Int = 0,
+    /** How many episodes the season has (elCinema / TMDB), when known; 0 if not. */
+    val total: Int = 0,
+    /** Episode numbers that aren't on YouTube ("12-15, 20"), when some are missing. */
+    val missing: String? = null,
 ) {
     /** Number of episodes, whether or not they are loaded. */
     val size: Int get() = if (episodes.isEmpty()) count else episodes.size

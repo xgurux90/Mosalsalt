@@ -1,6 +1,7 @@
 """Parsing of YouTube titles: episode numbers, seasons and series names."""
 from __future__ import annotations
 
+import difflib
 import re
 from dataclasses import dataclass
 
@@ -152,13 +153,14 @@ _EP_MARKER_ORIG = re.compile(
     re.IGNORECASE,
 )
 _SEASON_PHRASE = re.compile(
-    rf"(?:{_A}لجزء|جزء|{_A}لموسم|موسم)\s+(?:رقم\s+)?(?:\d+|{_ORDINAL_WORD}(?:\s+عشر{_H}?)?)"
+    rf"(?:{_A}لجزء|جزء|{_A}لموسم|موسم)(?:\s*(?:رقم\s*)?\d+|\s+(?:رقم\s+)?{_ORDINAL_WORD}(?:\s+عشر{_H}?)?)"
     rf"|(?:^|\s)ج\s*\d+(?!\d)|\bseason\s*\d+|\bpart\s*\d+|\bs\d{{1,2}}\b",
     re.IGNORECASE,
 )
 _NOISE = re.compile(
     rf"\b(?:hd|fhd|uhd|4k|1080p|720p|full|official|exclusive)\b"
-    rf"|مسلسل{_A}?ت?|{_A}لمسلسل|كامل{_H}?|ك{_A}مل{_H}?|بجود{_H}\s+ع{_A}لي{_H}|حصري{_A}?|"
+    rf"|{_A}قو[ىي]\s+(?:{_A}ل)?مسلسل{_A}ت(?:\s+{_A}ل\S+{_H})?"
+    rf"|{_A}لمسلسل(?:{_A}ت)?|مسلسل{_A}?ت?|\b(?:{_A}ل)?ك{_A}مل{_H}?\b|كامل{_H}?|بجود{_H}\s+ع{_A}لي{_H}|حصري{_A}*ً?|"
     rf"جميع\s+{_A}لحلق{_A}ت|{_A}لحلق{_A}ت|بدون\s+فو{_A}صل|رمض{_A}ن\s*\d{{4}}|\b(?:19|20)\d{{2}}\b"
     rf"|بطول{_H}\b.*$",
     re.IGNORECASE,
@@ -191,11 +193,11 @@ def _pick_segment(segments: list[str]) -> str:
         return ""
     arabic = [s for s in segs if has_arabic(s)]
     # The title comes first; later segments are usually the cast or the channel.
-    real = [s for s in arabic if not _is_descriptor_only(s)]
+    real = [s for s in arabic if not is_descriptor_only(s)]
     return (real or arabic or segs)[0]
 
 
-def _is_descriptor_only(text: str) -> bool:
+def is_descriptor_only(text: str) -> bool:
     """"البدوي", "السوري النادر": words that describe a series but are not its name."""
     t = text.strip() + " "
     while True:
@@ -210,8 +212,8 @@ _ODD_CHARS = str.maketrans({"״": '"', "“": '"', "”": '"', "„": '"', "׀":
 _QUOTED = re.compile(r'["«]\s*([^"«»|]{2,60}?)\s*["»]')
 _DESCRIPTOR = re.compile(
     rf"^(?:{_A}?ل)?(?:بدوي|سوري|مصري|{_A}ردني|كويتي|سعودي|خليجي|لبن{_A}ني|عر{_A}قي|كوميدي|ت{_A}ريخي|ديني|"
-    rf"توعوي|{_A}جتم{_A}عي|ن{_A}در|قديم|رمض{_A}ني|ش{_A}مي|صعيدي|تر{_A}ثي|در{_A}مي|{_A}طف{_A}ل|{_A}لجديد|جديد|"
-    rf"ر{_A}ئع|جميل|شهير|مميز|عظيم|ممتع|خليجي|مغربي|جز{_A}ئري|تونسي|فلسطيني|يمني|سود{_A}ني|كرتوني|مدبلج)"
+    rf"توعوي|{_A}جتم{_A}عي|ن{_A}در|قديم|تركي|هندي|كوري|مكسيكي|{_A}ير{_A}ني|{_A}ذ{_A}عي|مسرحي|منتظر|كوميدي{_A}|رمض{_A}ني|ش{_A}مي|صعيدي|تر{_A}ثي|در{_A}مي|{_A}طف{_A}ل|{_A}لجديد|جديد|"
+    rf"ر{_A}ئع|جميل|شهير|كل{_A}سيكي|مترجم|مميز|عظيم|ممتع|خليجي|مغربي|جز{_A}ئري|تونسي|فلسطيني|يمني|سود{_A}ني|كرتوني|مدبلج)"
     rf"(?:{_H})?\s+"
 )
 _CHANNEL_SUFFIX = re.compile(
@@ -221,6 +223,39 @@ _CHANNEL_SUFFIX = re.compile(
 )
 _GLUED_SEASON = re.compile(r"(?<=[\u0621-\u064A])ج\s*\d{1,2}\b")
 _TRAILING_JUNK = re.compile(rf"(?:\s+(?:من|في|على|و|مع|بعنو{_A}ن|مجمع{_H}?|ك{_A}مل{_H}?))+$")
+
+
+# "عنبر المـ ـوت", "خـ/ـاطف": words broken up (to dodge filters) with tatweel
+_BROKEN_WORD = re.compile(r"ـ\s*[/\\.\-]?\s*ـ")
+_MOSALSAL_TYPO = re.compile(r"(?<![\u0621-\u064A])مسلس(?![\u0621-\u064A])")
+_REPEATED_ALEF = re.compile(r"^(?:ا{3,}|ا{2,}\s)\s*")
+_DOTS = re.compile(r"\s*\.{2,}\s*")
+_DOTS_TAIL = re.compile(
+    rf"\s*\.{{2,}}\s*(?:{_A}ل|ت{_A}ليف|{_A}خر{_A}ج|بطول{_H}|ل{_A}ول\s+مر{_H}|حصري{_A}?|ك{_A}مل{_H}|{_A}لك{_A}مل{_H})?\s*$")
+_DANGLING = re.compile(rf"\s+{_A}ل$")
+_NUMBERED_SEASON_TAIL = re.compile(rf"^\d{{1,2}}\s+(.+?)\s+(?:{_A}لموسم|{_A}لجزء)$")
+_TRAILING_DUB = re.compile(rf"(?:\s+(?:تركي|هندي|كوري|{_A}?ل?{_A}مريكي))?\s+(?:مدبلج|مترجم){_H}?$")
+_NUMBER_WORD = {"واحد": 1, "اثنين": 2, "اثنان": 2, "ثلاث": 3, "ثلاثه": 3, "اربع": 4, "اربعه": 4, "خمس": 5,
+                "خمسه": 5, "ست": 6, "سته": 6, "سبع": 7, "سبعه": 7, "ثمان": 8, "ثماني": 8, "ثمانيه": 8,
+                "تسع": 9, "تسعه": 9, "عشر": 10, "عشره": 10}
+_DIGIT_THEN_WORD = re.compile(r"(?<!\S)(\d{1,2})\s+(\S+)")
+
+
+def tidy_title(title: str) -> str:
+    """Leftovers of the cleaning: "حصريااا" -> "اااا", "نجوم رمضان ال", "عيلة 7 سبع نجوم",
+    "الغريب والنهر .. تأليف", "حكايات ابن الحداد الجزء", "1 جزيرة الكنز الموسم"."""
+    t = _REPEATED_ALEF.sub("", title or "")
+    t = _DOTS_TAIL.sub("", t)
+    t = _DOTS.sub(" ", t)
+    t = _TRAILING_DUB.sub("", t)
+
+    def digit_word(m: re.Match) -> str:   # "7 سبع" -> "سبع"
+        return m.group(2) if _NUMBER_WORD.get(normalize(m.group(2))) == int(m.group(1)) else m.group(0)
+    t = _DIGIT_THEN_WORD.sub(digit_word, t)
+    t = _DANGLING.sub("", t)
+    t = _NUMBERED_SEASON_TAIL.sub(r"\1", t)   # "1 جزيرة الكنز الموسم": that number was the season
+    t = _SPACES.sub(" ", t).strip(" -|.:\"")
+    return t if has_arabic(t) or not has_arabic(title or "") else (title or "").strip()
 
 
 def _finalize(title: str) -> str:
@@ -234,7 +269,7 @@ def _finalize(title: str) -> str:
             break
         t = new
     t = _TRAILING_JUNK.sub("", t)
-    return _SPACES.sub(" ", t).strip(" -|.:\"")
+    return tidy_title(_SPACES.sub(" ", t).strip(" -|.:\""))
 
 
 _MOSALSAL_AFTER = re.compile(r"مسلسل\s+(.+)")
@@ -248,7 +283,8 @@ def extract_series_title(title: str) -> str:
 def _extract_raw(title: str) -> str:
     if not title:
         return ""
-    t = _TASHKEEL.sub("", to_western_digits(title)).translate(_ODD_CHARS)
+    t = _TASHKEEL.sub("", _BROKEN_WORD.sub("", to_western_digits(title))).translate(_ODD_CHARS)
+    t = _MOSALSAL_TYPO.sub("مسلسل", t)
     t = _ALL_EPISODES.sub(" ", t)
     # A quoted title only counts when nothing but "مسلسل" comes before it
     # (quotes later in the line usually hold the star's name).
@@ -264,7 +300,7 @@ def _extract_raw(title: str) -> str:
             seg = seg[: em.start()]
         for part in _STRONG_SPLIT.split(seg):
             cand = _clean_fragment(part)
-            if cand and has_arabic(cand) and not _is_descriptor_only(cand):
+            if cand and has_arabic(cand) and not is_descriptor_only(cand):
                 return cand
     m = _EP_MARKER_ORIG.search(t)
     if m:
@@ -416,7 +452,7 @@ def split_trailing_season(title: str) -> tuple[str, int | None]:
     return title, None
 
 
-_VARIANT_JUNK = re.compile(rf"بجود|بدق|ع{_A}لي{_H}|حصري|رمض{_A}ن|جميع|{_A}لحلق|مترجم|نسخ{_H}|^\d+$")
+_VARIANT_JUNK = re.compile(rf"حلق{_A}ت|^كل\s|^مقابل{_A}ت$|^منوع{_A}ت$|^قديم{_H}$|بجود|بدق|ع{_A}لي{_H}|حصري|رمض{_A}ن|جميع|{_A}لحلق|مترجم|نسخ{_H}|^\d+$")
 
 
 def title_variant(raw_title: str, display: str) -> str:
@@ -429,6 +465,8 @@ def title_variant(raw_title: str, display: str) -> str:
         n = normalize(cand)
         if not cand or not has_arabic(cand) or n == want or want in n or n in want:
             continue
+        if difflib.SequenceMatcher(None, n.replace(" ", ""), want.replace(" ", "")).ratio() >= 0.8:
+            continue   # the same name spelt differently, not a label
         if _EP_MARKER_ORIG.search(part) or len(cand.split()) > 6 or _VARIANT_JUNK.search(cand):
             continue
         return cand

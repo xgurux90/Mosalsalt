@@ -12,6 +12,7 @@ import collections
 import datetime as dt
 import logging
 
+from .classify import channel_country
 from .parsing import looks_like_clip
 from .sources import match_key
 from .youtube import RateLimited
@@ -25,6 +26,10 @@ MIN_ITEMS = 5
 MAX_NEW_PER_RUN = 300      # new playlists downloaded per run; the rest wait in a queue
 SEARCH_WHEN_PENDING_BELOW = 400   # don't search for more while plenty is still waiting to be checked
 DETAILS_SHARE = 0.9        # share of a playlist's videos whose length must be known to judge it
+REGULAR_AFTER = 5          # accepted series (and at least REGULAR_SHARE of those judged): a regular channel
+REGULAR_SHARE = 0.6
+POOR_AFTER = 8             # judged playlists before a channel can count as a poor source
+POOR_SHARE = 0.2           # accepted share below this: its playlists are skipped in general searches
 
 
 def _queries(cfg: dict) -> list[dict]:
@@ -49,6 +54,10 @@ class Discovery:
         st.setdefault("queue", {})        # found but not downloaded yet: playlistId -> {countries, kind}
         st.setdefault("accepted", {})     # playlistId -> channelId
         st.setdefault("rejected", [])
+        judged = st.setdefault("channelJudged", {})   # channelId -> [accepted, rejected]
+        if not judged:
+            for cid in st["accepted"].values():
+                judged.setdefault(cid, [0, 0])[0] += 1
         self.st = st
 
     @property
@@ -138,6 +147,8 @@ class Discovery:
                     continue
                 if sn.get("channelId") in self.blocked_channels or looks_like_clip(sn.get("title", "")):
                     continue
+                if self.is_poor(sn.get("channelId")):
+                    continue   # this channel's playlists are rarely series
                 found[pid] = {"countries": list(q.get("countries", [])), "kind": q.get("kind") or "series"}
         self.st["next"] = i % len(queries)
 
@@ -193,19 +204,36 @@ class Discovery:
             if items and known / len(items) < DETAILS_SHARE:
                 still.append(pid)
                 continue
+            counts = self.st["channelJudged"].setdefault(pl["channelId"], [0, 0])
             if is_series(pid, pl):
                 self.st["accepted"][pid] = pl["channelId"]
                 accepted.append(pid)
+                counts[0] += 1
             else:
                 self.st["rejected"].append(pid)
                 playlists.pop(pid, None)
+                counts[1] += 1
         self.st["pending"] = still
         # keep the rejected list bounded
         self.st["rejected"] = self.st["rejected"][-20000:]
         return accepted
 
+    def acceptance(self, cid: str | None) -> tuple[int, int]:
+        acc, rej = self.st.get("channelJudged", {}).get(cid or "", [0, 0])
+        return acc, rej
+
+    def is_poor(self, cid: str | None) -> bool:
+        acc, rej = self.acceptance(cid)
+        return acc + rej >= POOR_AFTER and acc / (acc + rej) < POOR_SHARE
+
+    def is_regular(self, cid: str | None) -> bool:
+        acc, rej = self.acceptance(cid)
+        return acc >= REGULAR_AFTER and acc / (acc + rej) >= REGULAR_SHARE
+
     def promoted_channels(self) -> dict[str, dict]:
-        """Channels with several accepted series, as channel config entries."""
+        """Channels with several accepted series, as channel config entries. Channels most
+        of whose playlists turned out to be series become regular channels (their series
+        rank like those of configured channels); the others stay "auto"."""
         per_channel = collections.Counter(self.st["accepted"].values())
         playlists = self.f.state["playlists"]
         out = {}
@@ -218,8 +246,12 @@ class Discovery:
             title = next((p.get("channelTitle") for p in playlists.values() if p["channelId"] == cid), cid)
             kinds = collections.Counter(playlists.get(pid, {}).get("kind", "series")
                                         for pid, ch in self.st["accepted"].items() if ch == cid)
-            out[cid] = {"id": cid, "name": title, "countries": [c for c, _ in countries.most_common(2)],
-                        "mode": "playlists", "auto": True, "kind": kinds.most_common(1)[0][0]}
+            # The channel's own name ("تلفزيون قطر") says more than the searches that found it.
+            named = channel_country(title)
+            out[cid] = {"id": cid, "name": title,
+                        "countries": [named] if named else [c for c, _ in countries.most_common(2)],
+                        "mode": "playlists", "auto": not self.is_regular(cid), "kind": kinds.most_common(1)[0][0],
+                        "promoted": True, **({"poor": True} if self.is_poor(cid) else {})}
         return out
 
     def discovered_playlists(self) -> dict[str, dict]:

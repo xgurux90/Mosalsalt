@@ -1,0 +1,46 @@
+# Fixes by hand, applied to every catalog the builder writes (they survive every run).
+#
+# A series is named by its id (`s` + 10 characters: shown in the app's "Report a problem"
+# issue and in REPORT.md) or by its title exactly as the app shows it.
+#
+# series:            change what the catalog says about a series
+#   - id: s0123456789            # or:  match: "عنوان المسلسل"
+#     title: "الاسم الصحيح"
+#     countries: [SY]
+#     year: 1999
+#     poster: "https://..."
+#     kind: series               # series / show / cartoon
+#     hide: true                 # leave the series out of the catalog
+#
+# merge:             two entries that are one series: the seasons of `from` are added
+#                    after the seasons of `into`, and `from` disappears
+#   - into: {match: "عيلة خمس نجوم"}
+#     from: [{match: "عائلة 6 نجوم"}]
+#
+# split:             a season that is really another series becomes its own entry
+#   - match: "باب الحارة"
+#     season: 3
+#     as: "الاسم الصحيح"
+#
+# hide_videos:       single YouTube videos to leave out (wrong episode, broken upload)
+#   - dQw4w9WgXcQ
+#
+# The same fixes can come from GitHub issues: a maintainer adds the label `catalog-fix`
+# to an issue whose text (or a maintainer's comment) has lines such as
+#   fix: title = الاسم الصحيح
+#   fix: country = SY
+#   fix: year = 1999
+#   fix: poster = https://...
+#   fix: hide = yes
+#   fix: hide_video = https://youtu.be/VIDEO_ID
+#   fix: merge = s0123456789        (merge this series into that one)
+#   fix: split = 3 as الاسم الصحيح
+# The next catalog run applies them and closes the issue.
+
+series: []
+
+merge: []
+
+split: []
+
+hide_videos: []

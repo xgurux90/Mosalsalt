@@ -1,0 +1,47 @@
+name: Catalog fix
+description: A wrong title, country, year or picture, a wrong episode, or two entries that are one series.
+title: "[Catalog] "
+labels: [catalog-report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! A maintainer checks the fix and adds the `catalog-fix` label; the next
+        catalog run (a few hours) then applies it and closes this issue.
+  - type: input
+    id: series
+    attributes:
+      label: Series
+      description: The series id from the app's "Report a problem" (s + 10 characters), or its title exactly as the app shows it.
+    validations:
+      required: true
+  - type: dropdown
+    id: what
+    attributes:
+      label: What is wrong
+      options:
+        - Title
+        - Country
+        - Year
+        - Poster
+        - Kind
+        - Hide series
+        - Hide episode
+        - Merge into
+        - Split season
+    validations:
+      required: true
+  - type: input
+    id: value
+    attributes:
+      label: Correct value
+      description: |
+        Title: the right name. Country: a code such as SY, EG, JO. Poster: an image link.
+        Kind: series, show or cartoon. Hide series: yes. Hide episode: the YouTube link.
+        Merge into: the other series' id or title. Split season: the season number, then "as" and the new name.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else

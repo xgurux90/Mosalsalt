@@ -145,6 +145,10 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                         }
                         Text(seriesMeta(series), style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+                        app.mosalsalat.ui.detail.completenessLine(series)?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp))
+                        }
                         if (series.genres.isNotEmpty()) {
                             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 series.genres.take(4).forEach { g ->

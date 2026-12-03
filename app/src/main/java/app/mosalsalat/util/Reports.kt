@@ -112,7 +112,9 @@ fun problemReport(series: app.mosalsalat.core.Series, reason: String): Pair<Stri
         appendLine("Details: ")
         appendLine()
         appendLine("---")
-        append(Reports.deviceInfo())
+        appendLine(Reports.deviceInfo())
+        // (for the catalog: a maintainer adds lines such as "fix: title = …" and the catalog-fix label)
+        append("<!-- fix: title = … | fix: country = SY | fix: hide_video = <link> | fix: merge = <series id> -->")
     }
     return title to body
 }

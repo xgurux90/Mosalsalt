@@ -5,6 +5,13 @@ on:
     - cron: "17 9 * * *"   # full run every day at 09:17 UTC, after the YouTube quota resets (08:00 UTC)
     - cron: "17 13,17,21,2 * * *"   # quick runs: new episodes of channels with fresh uploads
   workflow_dispatch:
+    inputs:
+      allow_drop:
+        description: "Publish even if the catalog shrank by more than 5% (after a planned clean-up)"
+        type: boolean
+        default: false
+  # Pushes to other branches only run the tests (they never publish or spend quota);
+  # a push to main makes a quick run, so a merged change shows up within minutes.
   push:
     paths:
       - "pipeline/**"
@@ -12,9 +19,11 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
-  group: catalog
+  # test-only runs of other branches don't wait behind a catalog run
+  group: ${{ (github.event_name == 'push' && github.ref != 'refs/heads/main') && format('catalog-test-{0}', github.ref) || 'catalog' }}
   cancel-in-progress: false
 
 jobs:
@@ -40,8 +49,12 @@ jobs:
         id: keys
         env:
           YT: ${{ secrets.YOUTUBE_API_KEY }}
+          BRANCH_PUSH: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
         run: |
-          if [ -z "$YT" ]; then
+          if [ "$BRANCH_PUSH" = "true" ]; then
+            echo "A push to a branch: tests only (the catalog is built from main)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$YT" ]; then
             echo "::warning::The YOUTUBE_API_KEY repository secret is not set, so the catalog was not built. See README.md."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
@@ -76,19 +89,48 @@ jobs:
           fi
           ls -l out
 
+      - name: Fixes asked for in issues
+        if: steps.keys.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Open issues a maintainer labelled "catalog-fix", with their comments.
+          gh api "repos/${{ github.repository }}/issues?labels=catalog-fix&state=open&per_page=100" > "$RUNNER_TEMP/list.json" || echo "[]" > "$RUNNER_TEMP/list.json"
+          python - "$RUNNER_TEMP/list.json" "$RUNNER_TEMP/issues.json" <<'PY'
+          import json, subprocess, sys
+          issues = [i for i in json.load(open(sys.argv[1])) if "pull_request" not in i]
+          out = []
+          for i in issues:
+              try:
+                  comments = json.loads(subprocess.run(["gh", "api", i["comments_url"]], capture_output=True, text=True, check=True).stdout)
+              except Exception:
+                  comments = []
+              out.append({"issue": i, "comments": comments})
+          json.dump(out, open(sys.argv[2], "w"), ensure_ascii=False)
+          print(f"{len(out)} catalog-fix issues")
+          PY
+
       - name: Build the catalog
         if: steps.keys.outputs.ok == 'true'
         working-directory: pipeline
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-          # the extra scheduled runs during the day are quick ones (a few hundred quota units)
-          QUICK: ${{ github.event_name == 'schedule' && github.event.schedule != '17 9 * * *' }}
+          CATALOG_ALLOW_DROP: ${{ inputs.allow_drop && '1' || '0' }}
+          # the extra scheduled runs during the day, and pushes to main, are quick ones
+          QUICK: ${{ (github.event_name == 'schedule' && github.event.schedule != '17 9 * * *') || github.event_name == 'push' }}
         run: |
+          args="--channels channels.yaml --corrections corrections.yaml --issues $RUNNER_TEMP/issues.json --state ../out/state.json.gz --out ../out"
+          mode=full
           if [ "$QUICK" = "true" ]; then
-            CATALOG_MINUTES=12 python -m mosalsalat.build --quick --channels channels.yaml --state ../out/state.json.gz --out ../out
+            # a quick run becomes the day's full run when the 09:17 one didn't happen
+            mode=$(python -m mosalsalat.build --quick --print-mode $args)
+          fi
+          echo "Mode: $mode"
+          if [ "$mode" = "quick" ]; then
+            CATALOG_MINUTES=12 python -m mosalsalat.build --quick $args
           else
-            CATALOG_MINUTES=45 python -m mosalsalat.build --channels channels.yaml --state ../out/state.json.gz --out ../out
+            CATALOG_MINUTES=45 python -m mosalsalat.build $args
           fi
           rm -f ../out/state.json
 
@@ -116,6 +158,7 @@ jobs:
         run: |
           cd out
           if [ "$STATE_SAVED" = "true" ]; then mv state.json.gz ../state.json.gz.bak; fi
+          mv issues-applied.json ../issues-applied.json 2>/dev/null || true
           cp ../pipeline/channels.yaml .
           git init -q -b catalog
           git config user.name "github-actions[bot]"
@@ -123,6 +166,18 @@ jobs:
           git add -A
           git commit -qm "Catalog $(date -u '+%F %H:%M')"
           git push -qf "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" catalog
+
+      - name: Close the issues whose fixes were applied
+        if: steps.keys.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [ -s issues-applied.json ] || exit 0
+          for n in $(python -c "import json; print(' '.join(str(n) for n in json.load(open('issues-applied.json'))))"); do
+            gh api -X POST "repos/${{ github.repository }}/issues/$n/comments" \
+              -f body="Applied in the catalog of $(date -u '+%F %H:%M') UTC. The apps get it with their next catalog update." >/dev/null || true
+            gh api -X PATCH "repos/${{ github.repository }}/issues/$n" -f state=closed -f state_reason=completed >/dev/null || true
+          done
 
       - name: Report
         if: steps.keys.outputs.ok == 'true'
