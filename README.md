@@ -24,7 +24,7 @@ The pictures are made on emulators by the **Screenshots** workflow, in Arabic an
 
 | | |
 |---|---|
-| **Catalog** | Built from a curated list of official channels ([`pipeline/channels.yaml`](pipeline/channels.yaml)). Each playlist (or a channel's uploads) becomes a series. Episode numbers are read from titles such as "الحلقة 12", "الحلقة الثانية عشر", "ح 12" and "Episode 12", so episodes appear in the right order even when the playlist is out of order. Promos and clips are skipped. Programmes keep their newest 300 episodes; series stay complete. |
+| **Catalog** | Built from a curated list of official channels ([`pipeline/channels.yaml`](pipeline/channels.yaml)). Each playlist (or a channel's uploads) becomes a series. Episode numbers are read from titles such as "الحلقة 12", "الحلقة الثانية عشر", "ح 12" and "Episode 12", so episodes appear in the right order even when the playlist is out of order. Promos and clips are skipped. Programmes keep their newest 300 episodes; series stay complete. Where elCinema or TMDB know how many episodes a series has, the app says whether all are there or which ones aren't on YouTube (and the catalog searches YouTube for them). |
 | **Three sections** | **مسلسلات** (drama series), **برامج** (TV programmes: talk shows, religious programmes, cooking, فوازير, games, kids' programmes, sports, documentaries) and **كرتون** (classic Arabic-dubbed cartoons). |
 | **Auto-discovery** | The daily job searches YouTube for more series: known titles from TMDB, Wikidata and elCinema that aren't in the app yet, plus search phrases per country. Only real series are kept: numbered, full-length episodes. |
 | **New episodes, fast** | A full catalog update once a day, and quick updates four more times a day from the channels' free RSS feeds. The app downloads only what changed. |
@@ -77,9 +77,20 @@ Never put keys in the code or in a commit; they belong only in these secrets.
 ### 4. Build the catalog
 Open **Actions → Catalog → Run workflow**. After that it runs by itself: a full run every day at
 09:17 UTC (after YouTube's quota resets) and quick runs at 13:17, 17:17, 21:17 and 02:17 UTC.
-A full run that runs out of time or quota continues where it stopped the next day.
+A full run that runs out of time or quota continues where it stopped the next day; when GitHub
+skips the 09:17 run, the next quick run does the full run instead. Quick runs share whatever
+quota the full run left (it would be lost at the daily reset) to look up episode lengths.
+A push to `main` that changes the pipeline makes a quick run; pushes to other branches only run
+the pipeline's tests (they never publish).
 Each run writes `REPORT.md` on the `catalog` branch, with the number of titles, quota used,
-series per channel, discovery results and anything that went wrong.
+series per channel, discovery results, completeness (seasons with missing episodes) and anything
+that went wrong; full runs add a **Needs attention** list (gaps in episode numbers, names that
+look like the same series, seasons that may mix series, the most watched series without a poster,
+configured channels without any series).
+
+A run that would publish noticeably fewer series or episodes than the catalog already published
+(more than 5%) keeps the published one and says so in the report. After a planned clean-up, run the
+workflow by hand with **allow drop** ticked.
 
 ### 5. Install the app
 See [Install](#install) above. Builds of other branches are published as *pre-releases*
@@ -118,7 +129,20 @@ Everything is in [`pipeline/channels.yaml`](pipeline/channels.yaml):
   unofficial re-uploads, and the report lists every channel it found, so these lists are how you remove one.
 
 When the same series appears in several places, the app prefers the copy from your own channel list,
-and then the one with the most episodes.
+and then the one with the most episodes. Channels found by discovery whose playlists are mostly real
+series rank like your own; channels whose playlists rarely are series are searched and re-read less often.
+
+### Fixing single entries
+[`pipeline/corrections.yaml`](pipeline/corrections.yaml) holds fixes by hand that every run applies:
+a series' title, countries, year, poster or kind, hiding a series or single videos, merging two entries
+into one series and splitting a season off. Series are named by their id (shown in REPORT.md and in the
+app's "Report a problem" issue) or their exact title.
+
+The same fixes can come from GitHub issues (the **Catalog fix** issue form, or the app's "Report a
+problem"): when a maintainer adds the `catalog-fix` label, the next run applies the issue's
+`fix:` lines (for example `fix: title = الاسم الصحيح`, `fix: country = SY`,
+`fix: hide_video = https://youtu.be/…`, `fix: merge = s0123456789`) and closes the issue.
+Only the label makes an issue count, and only maintainers can add labels.
 
 ## Project layout
 
@@ -137,7 +161,7 @@ crash-reports/  crash reports to decode (see below)
 
 | Workflow | What it does |
 |---|---|
-| **Catalog** | Builds the catalog (daily full run, quick runs) and publishes it to the `catalog` branch. |
+| **Catalog** | Builds the catalog (daily full run, quick runs) and publishes it to the `catalog` branch; applies `catalog-fix` issues. |
 | **Android APK** | Unit tests, release build, Lint report, GitHub release with the APK and its code map. |
 | **UI tests** | Runs the app on a phone and an Android TV emulator: screens, Back and focus, page flow, features, and performance numbers. |
 | **Screenshots** | Store screenshots (phone and TV, Arabic and English), icon and feature graphic. |

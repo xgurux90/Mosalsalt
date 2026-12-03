@@ -129,6 +129,13 @@ class YouTube:
             params["pageToken"] = page_token
         return self._get("search", cost=100, **params)
 
+    def search_videos(self, query: str, channel_id: str | None = None) -> dict:
+        """One page (up to 50) of videos matching ``query``. Costs 100 units."""
+        params = {"part": "snippet", "q": query, "type": "video", "maxResults": 50, "relevanceLanguage": "ar"}
+        if channel_id:
+            params["channelId"] = channel_id
+        return self._get("search", cost=100, **params)
+
     def videos(self, ids: list[str]) -> Iterator[dict]:
         for i in range(0, len(ids), 50):
             chunk = ids[i:i + 50]

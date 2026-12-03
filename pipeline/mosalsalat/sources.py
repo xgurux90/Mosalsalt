@@ -257,6 +257,66 @@ def refresh_arwiki_summaries(state: dict, titles: list[str], today: dt.date, lim
         except Exception as exc:   # optional source: never fail the run
             log.warning("Arabic Wikipedia unavailable: %s", exc)
             break
-        cache[title] = {"at": today.isoformat(), "text": (text or "").strip()[:1200]}
+        cache[title] = {"at": today.isoformat(), "text": (text or "").strip()[:1200],
+                        **({"image": image} if (image := _summary_image(r)) else {})}
         fetched += 1
     return fetched
+
+
+def _summary_image(r) -> str | None:
+    try:
+        data = r.json() if r.status_code == 200 else {}
+    except ValueError:
+        return None
+    img = (data.get("thumbnail") or data.get("originalimage") or {}).get("source")
+    return img if img and img.startswith("https://") else None
+
+
+ARWIKI_API = "https://ar.wikipedia.org/w/api.php"
+ARWIKI_SEARCH_TTL_DAYS = 60
+_DISAMBIG = re.compile(r"\s*\((?:[^)]*)\)\s*$")
+_SERIES_WORDS = re.compile(r"مسلسل|دراما|تلفزيوني|حلق")
+
+
+def search_arwiki(state: dict, wanted: list[dict], today: dt.date, limit: int = 200,
+                  session: requests.Session | None = None, deadline: float | None = None) -> int:
+    """Finds the Arabic Wikipedia article of series Wikidata doesn't link, by searching
+    the name: state['sources']['arwikiSearch'][key] = {at, page}. An article counts when
+    its title (without "(مسلسل)" and the like) is the series' name and it is about a TV
+    series. Returns how many searches ran."""
+    cache = state.setdefault("sources", {}).setdefault("arwikiSearch", {})
+    http = session or requests.Session()
+    done = 0
+    for w in wanted:
+        if done >= limit or (deadline is not None and time.monotonic() > deadline):
+            break
+        entry = cache.get(w["key"])
+        if entry and (today - dt.date.fromisoformat(entry["at"])).days < ARWIKI_SEARCH_TTL_DAYS:
+            continue
+        try:
+            r = http.get(ARWIKI_API, timeout=20, params={
+                "action": "query", "list": "search", "srsearch": f"{w['title']} مسلسل", "srlimit": 5,
+                "srnamespace": 0, "format": "json"},
+                headers={"User-Agent": "MosalsalatCatalog/1.0 (personal catalog builder)"})
+            hits = r.json().get("query", {}).get("search", []) if r.status_code == 200 else []
+        except Exception as exc:   # optional source: never fail the run
+            log.warning("Arabic Wikipedia search unavailable: %s", exc)
+            break
+        cache[w["key"]] = {"at": today.isoformat(), "page": pick_article(w["title"], hits, w.get("year"))}
+        done += 1
+    return done
+
+
+def pick_article(title: str, hits: list[dict], year: int | None = None) -> str | None:
+    want = match_key(title)
+    for h in hits:
+        name = h.get("title") or ""
+        if match_key(_DISAMBIG.sub("", name)) != want:
+            continue
+        snippet = re.sub(r"<[^>]+>", "", h.get("snippet") or "")
+        if not (_SERIES_WORDS.search(name) or _SERIES_WORDS.search(snippet)):
+            continue   # a book, a place or a person with the same name
+        if year and re.search(r"\b(19|20)\d{2}\b", name) and str(year) not in name:
+            continue   # "(مسلسل 1995)" when ours is another year
+        return name
+    return None

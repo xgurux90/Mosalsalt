@@ -264,6 +264,10 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                             AppBadge(statusLabel(series.status), if (series.isOngoing) BadgeStyle.ONGOING else BadgeStyle.COMPLETE)
                             series.ramadan?.let { AppBadge("☾ " + stringResource(R.string.ramadan_badge, it), BadgeStyle.RAMADAN) }
                         }
+                        completenessLine(series)?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xCCFFFFFF),
+                                modifier = Modifier.padding(top = 4.dp))
+                        }
                     }
                 }
             }
@@ -627,3 +631,15 @@ private fun EpisodeRow(
     }
 }
 
+/** "Episodes 12-15 aren't on YouTube", or "All 30 episodes are here" when the count is known. */
+@Composable
+internal fun completenessLine(series: Series): String? {
+    val gaps = series.seasons.filter { !it.missing.isNullOrBlank() }
+    return when {
+        gaps.size == 1 && series.seasons.size == 1 -> stringResource(R.string.missing_episodes, gaps[0].missing!!)
+        gaps.isNotEmpty() -> gaps.map { stringResource(R.string.missing_episodes_season, it.n, it.missing!!) }.joinToString("\n")
+        series.seasons.size == 1 && series.seasons[0].total > 0 && !series.isOngoing &&
+            series.seasons[0].size >= series.seasons[0].total -> stringResource(R.string.all_episodes_here, series.seasons[0].total)
+        else -> null
+    }
+}

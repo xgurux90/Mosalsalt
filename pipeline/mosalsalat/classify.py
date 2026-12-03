@@ -120,8 +120,26 @@ def detect_status(tmdb_status: str | None, numbers: list[int], tmdb_episode_coun
 _COUNTRY_WORDS = {
     "سوري": "SY", "سوريه": "SY", "شامي": "SY", "شاميه": "SY", "مصري": "EG", "مصريه": "EG", "صعيدي": "EG",
     "اردني": "JO", "اردنيه": "JO", "لبناني": "LB", "لبنانيه": "LB", "كويتي": "KW", "كويتيه": "KW",
-    "سعودي": "SA", "سعوديه": "SA", "عراقي": "IQ", "عراقيه": "IQ",
+    "سعودي": "SA", "سعوديه": "SA", "عراقي": "IQ", "عراقيه": "IQ", "قطري": "QA", "قطريه": "QA",
+    "اماراتي": "AE", "اماراتيه": "AE", "بحريني": "BH", "بحرينيه": "BH", "عماني": "OM", "عمانيه": "OM",
+    "مغربي": "MA", "مغربيه": "MA", "تونسي": "TN", "تونسيه": "TN", "جزايري": "DZ", "جزايريه": "DZ",
+    "فلسطيني": "PS", "فلسطينيه": "PS",
 }
+_CHANNEL_COUNTRY = [(re.compile(p, re.IGNORECASE), c) for p, c in [
+    (r"قطر|qatar", "QA"), (r"الكويت|kuwait", "KW"), (r"السعوديه|saudi|\bksa\b", "SA"),
+    (r"الامارات|ابوظبي|ابو ظبي|دبي|abu ?dhabi|dubai|sharjah|الشارقه|emirates", "AE"),
+    (r"البحرين|bahrain", "BH"), (r"\boman\b|سلطنه عمان", "OM"), (r"العراق|iraq", "IQ"),
+    (r"سوريا|سوريه|syria", "SY"), (r"\bمصر\b|egypt|ماسبيرو|maspero", "EG"), (r"الاردن|jordan|رؤيا|roya", "JO"),
+    (r"لبنان|lebanon", "LB"), (r"فلسطين|palestin", "PS"), (r"المغرب|morocc|maroc", "MA"),
+    (r"تونس|tunis", "TN"), (r"الجزاير|alg[eé]ri", "DZ"),
+]]
+
+
+def channel_country(name: str) -> str | None:
+    """The country a channel's name gives away ("تلفزيون قطر", "Jordan TV Drama"), if any."""
+    t = normalize(name or "")
+    hits = {c for rx, c in _CHANNEL_COUNTRY if rx.search(t)}
+    return hits.pop() if len(hits) == 1 else None
 
 
 def country_hints(*texts: str) -> list[str]:

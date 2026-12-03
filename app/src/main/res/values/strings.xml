@@ -32,6 +32,9 @@
     <string name="filter_clear">مسح</string>
     <string name="filter_any">الكل</string>
     <string name="status_complete">مكتمل</string>
+    <string name="missing_episodes">الحلقات %1$s غير متوفرة على يوتيوب</string>
+    <string name="missing_episodes_season">الموسم %1$d: الحلقات %2$s غير متوفرة على يوتيوب</string>
+    <string name="all_episodes_here">كل الحلقات متوفرة (%1$d)</string>
     <string name="status_ongoing">يُعرض حالياً</string>
     <string name="sort_recent">آخر تحديث</string>
     <string name="sort_newest">الأحدث إنتاجاً</string>
