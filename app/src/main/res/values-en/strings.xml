@@ -363,11 +363,6 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="mood_family">For the whole family</string>
     <string name="mood_ramadan_classics">Ramadan classics</string>
     <string name="row_almost_done">Almost finished</string>
-    <plurals name="episodes_left">
-        <item quantity="one">%1$d left</item>
-        <item quantity="other">%1$d left</item>
-    </plurals>
     <string name="report_episode">Report this episode</string>
     <string name="episode_wrong">Wrong or misplaced episode</string>
-    <string name="report_episode_sent">Thanks! Finish the report on GitHub.</string>
 </resources>
