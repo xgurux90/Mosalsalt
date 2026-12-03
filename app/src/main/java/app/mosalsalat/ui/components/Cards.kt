@@ -101,7 +101,7 @@ fun Pill(text: String, color: Color, contentColor: Color, modifier: Modifier = M
             text,
             style = MaterialTheme.typography.labelSmall,
             fontSize = 10.sp,
-            maxLines = 1,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
         )
     }

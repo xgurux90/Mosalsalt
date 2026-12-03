@@ -322,7 +322,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                         ) {
                             Icon(if (inMyList) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, null)
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(if (inMyList) R.string.in_mylist else R.string.add_mylist), maxLines = 1)
+                            Text(stringResource(if (inMyList) R.string.in_mylist else R.string.add_mylist), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
                     val tvButton: @Composable (Modifier) -> Unit = { m ->
@@ -332,7 +332,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                         ) {
                             Icon(Icons.Filled.Tv, null)
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.watch_on_tv), maxLines = 1)
+                            Text(stringResource(R.string.watch_on_tv), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
                     if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f) {

@@ -555,11 +555,11 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                         OutlinedButton(onClick = { prev?.let { currentVid = it.episode.v } }, enabled = prev != null,
                             modifier = Modifier.weight(1f)) {
                             Icon(Icons.Filled.SkipPrevious, null)
-                            Text(stringResource(R.string.previous_episode), maxLines = 1)
+                            Text(stringResource(R.string.previous_episode), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                         OutlinedButton(onClick = { next?.let { currentVid = it.episode.v } }, enabled = next != null,
                             modifier = Modifier.weight(1f)) {
-                            Text(stringResource(R.string.next_episode), maxLines = 1)
+                            Text(stringResource(R.string.next_episode), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             Icon(Icons.Filled.SkipNext, null)
                         }
                         FilledTonalButton(

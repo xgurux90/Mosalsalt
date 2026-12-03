@@ -460,7 +460,7 @@ private fun FeaturedBanner(
                             ).joinToString(" • "),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xDDFFFFFF),
-                            maxLines = 1,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

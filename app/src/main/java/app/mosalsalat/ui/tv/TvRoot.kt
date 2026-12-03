@@ -550,7 +550,7 @@ internal fun Rail(current: TvDest, profile: Profile, showProfile: Boolean, chrom
                     Spacer(Modifier.width(14.dp))
                     Text(
                         if (item == null) profileName(profile) else stringResource(item.label),
-                        color = tint, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                        color = tint, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
             }

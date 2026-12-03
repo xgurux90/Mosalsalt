@@ -167,7 +167,7 @@ private fun Bars(title: String, rows: List<Pair<String, Int>>) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             rows.forEach { (label, n) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(120.dp), maxLines = 1)
+                    Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(120.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     LinearProgressIndicator(
                         progress = { n.toFloat() / max },
                         modifier = Modifier.weight(1f).height(8.dp),
