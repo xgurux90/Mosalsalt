@@ -42,6 +42,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.LazyListScope
@@ -301,7 +304,8 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                             Text(stringResource(R.string.shuffle_play))
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Side by side; stacked when the text is large (the labels would not fit).
+                    val myListButton: @Composable (Modifier) -> Unit = { m ->
                         FilledTonalButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -314,19 +318,32 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                                     notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = m,
                         ) {
                             Icon(if (inMyList) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, null)
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(if (inMyList) R.string.in_mylist else R.string.add_mylist), maxLines = 1)
+                            Text(stringResource(if (inMyList) R.string.in_mylist else R.string.add_mylist), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
+                    }
+                    val tvButton: @Composable (Modifier) -> Unit = { m ->
                         OutlinedButton(
                             onClick = { resume?.let { r -> watchOnTv(r.ref.indexInSeason, r.ref.episode) } },
-                            modifier = Modifier.weight(1f),
+                            modifier = m,
                         ) {
                             Icon(Icons.Filled.Tv, null)
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.watch_on_tv), maxLines = 1)
+                            Text(stringResource(R.string.watch_on_tv), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            myListButton(Modifier.fillMaxWidth())
+                            tvButton(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            myListButton(Modifier.weight(1f))
+                            tvButton(Modifier.weight(1f))
                         }
                     }
                     SeriesFeedback(series, user, onToggleReminder = {
@@ -378,6 +395,31 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                 }
             }
 
+            // Programmes with many episodes: where to start (the most watched ones).
+            val best = series.best.mapNotNull { series.find(it) }
+            if (best.isNotEmpty()) {
+                item(key = "best") {
+                    SectionLabel(stringResource(R.string.most_watched_episodes))
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(best, key = { it.episode.v }, contentType = { "episode" }) { ref ->
+                            Column(
+                                Modifier.width(168.dp).clip(RoundedCornerShape(10.dp))
+                                    .clickable { nav.play(series.id, ref.episode.v) },
+                            ) {
+                                AsyncImage(
+                                    model = YouTubeLinks.thumbnail(ref.episode.v),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).shimmer(),
+                                )
+                                Text(ref.episode.title ?: stringResource(R.string.episode_n, ref.episode.n),
+                                    style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp))
+                            }
+                        }
+                    }
+                }
+            }
             if (series.cast.isNotEmpty()) {
                 item(key = "cast") {
                     SectionLabel(stringResource(R.string.cast))
@@ -543,7 +585,8 @@ private fun SectionLabel(text: String) {
         text,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
+            .semantics { heading() },
     )
 }
 

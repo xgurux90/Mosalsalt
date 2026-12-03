@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.ui.text.style.TextOverflow
+
 import androidx.compose.ui.draw.drawWithContent
 
 import app.mosalsalat.core.Skip
@@ -57,6 +59,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -184,6 +187,12 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     var lastInput by remember { mutableStateOf(System.currentTimeMillis()) }
     var speed by remember { mutableFloatStateOf(container.settings.playbackSpeed) }
     var sleep by remember { mutableStateOf<Int?>(null) }
+    var reportOpen by remember { mutableStateOf(false) }
+    if (reportOpen) {
+        val (t, b) = app.mosalsalat.util.episodeProblemReport(series, ref, stringResource(R.string.episode_wrong))
+        TvQrReportDialog(stringResource(R.string.report_episode), stringResource(R.string.problem_tv_scan), t, b,
+            onDismiss = { reportOpen = false })
+    }
     var sleepAtMs by remember { mutableStateOf<Long?>(null) }
     var autoplayStreak by remember { mutableIntStateOf(0) }
     var stillWatching by remember { mutableStateOf(false) }
@@ -517,7 +526,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         // Next episode card.
         AnimatedVisibility(showNextCard && !overlay && !stillWatching, enter = slideInHorizontally { it / 2 } + fadeIn(),
             exit = fadeOut(), modifier = Modifier.align(Alignment.BottomEnd).padding(end = TvPadH, bottom = 40.dp)) {
-            next?.let { n -> NextCard(n.episode.v, stringResource(R.string.episode_n, n.episode.n), countdown) }
+            next?.let { n -> NextCard(n.episode.v, stringResource(R.string.episode_n, n.episode.n), countdown, n.episode.about()) }
                 ?: nextElsewhere?.let { (sid, vid) ->
                     val n = nextElsewhereSeries?.find(vid)?.episode?.n
                     NextCard(vid, listOfNotNull(nextElsewhereSeries?.title, n?.let { stringResource(R.string.episode_n, it) })
@@ -626,6 +635,11 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                                 )
                             }
                             item { TvButton(stringResource(R.string.open_youtube), Icons.AutoMirrored.Filled.OpenInNew, onClick = ::openInYouTube) }
+                            item {
+                                TvButton(stringResource(R.string.report_episode), Icons.Outlined.ReportProblem, onClick = {
+                                    host.player?.pause(); reportOpen = true
+                                })
+                            }
                         }
                     }
                     // Episodes of this season.
@@ -705,9 +719,9 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
 }
 
 @Composable
-private fun NextCard(videoId: String, label: String, countdown: Int?) {
+private fun NextCard(videoId: String, label: String, countdown: Int?, about: String? = null) {
     Row(
-        Modifier.width(420.dp)
+        Modifier.width(if (about != null) 560.dp else 420.dp)
             .background(Color(0xE6141414), RoundedCornerShape(16.dp))
             .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
             .padding(12.dp),
@@ -721,6 +735,11 @@ private fun NextCard(videoId: String, label: String, countdown: Int?) {
                 style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             Text(label, color = Color.White, style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold, maxLines = 2)
+            // The episode's title and story (elCinema), when known.
+            about?.let {
+                Text(it, color = Color(0xE6FFFFFF), style = MaterialTheme.typography.bodySmall, maxLines = 3,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 4.dp))
+            }
             Text(
                 if (countdown != null) stringResource(R.string.tv_starts_in, countdown) else stringResource(R.string.tv_press_ok),
                 color = Color(0xCCFFFFFF), style = MaterialTheme.typography.bodySmall,

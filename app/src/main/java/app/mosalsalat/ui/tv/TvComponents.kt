@@ -1,5 +1,11 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.ui.semantics.onLongClick
+
+import androidx.compose.ui.semantics.heading
+
+import androidx.compose.ui.semantics.semantics
+
 import app.mosalsalat.ui.components.SafePinning
 import app.mosalsalat.ui.plural
 import android.view.KeyEvent as AndroidKeyEvent
@@ -128,6 +134,8 @@ fun Modifier.tvFocus(
             }
         }
         .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+        // Screen readers: holding OK (quick menu) is offered as the long-press action.
+        .then(if (onLongClick != null) Modifier.semantics { onLongClick { onLongClick(); true } } else Modifier)
 }
 
 /** Dims a card while another row has focus, without recomposing it. */
@@ -256,7 +264,7 @@ fun TvRowFrame(title: String, content: @Composable () -> Unit) {
             if (active) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant, label = "row-title",
         )
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color,
-            modifier = Modifier.padding(start = TvPadH, bottom = 10.dp))
+            modifier = Modifier.padding(start = TvPadH, bottom = 10.dp).semantics { heading() })
         CompositionLocalProvider(LocalRowActive provides active) {
             TvPivot(leading = TvPadH) { content() }
         }

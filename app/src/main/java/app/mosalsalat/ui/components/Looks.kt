@@ -121,8 +121,8 @@ fun AppBadge(text: String, style: BadgeStyle, modifier: Modifier = Modifier) {
         BadgeStyle.NEUTRAL -> Color(0xB3000000) to Color.White
     }
     Box(modifier.background(bg, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp)) {
-        Text(text, color = fg, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            style = MaterialTheme.typography.labelSmall)
+        Text(text, color = fg, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
     }
 }
 

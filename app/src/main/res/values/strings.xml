@@ -360,4 +360,11 @@
     <string name="often_with">يعمل كثيراً مع</string>
     <string name="tv_light">الوضع الخفيف (للأجهزة البطيئة)</string>
     <string name="tv_light_help">بلا معاينات ولا صور متحركة، وذاكرة أقل للصور. يعمل وحده على الأجهزة ذات الذاكرة القليلة. يطبَّق بالكامل بعد إعادة فتح التطبيق.</string>
+    <string name="most_watched_episodes">الحلقات الأكثر مشاهدة</string>
+    <string name="mood_short_comedy">كوميديا قصيرة</string>
+    <string name="mood_family">لكل العائلة</string>
+    <string name="mood_ramadan_classics">كلاسيكيات رمضان</string>
+    <string name="row_almost_done">قاربت على النهاية</string>
+    <string name="report_episode">الإبلاغ عن هذه الحلقة</string>
+    <string name="episode_wrong">حلقة خاطئة أو في غير مكانها</string>
 </resources>

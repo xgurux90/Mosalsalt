@@ -877,6 +877,18 @@ def _popularity(state: dict, key: str, episodes: list[dict], today: dt.date) -> 
     return out
 
 
+def best_episodes(series: dict, views: dict[str, int], limit: int = 8) -> list[str]:
+    """Programmes (talk shows, cooking, ...) with many episodes: the most watched ones, a place
+    to start that isn't episode 1. Drama series start at the beginning, so none for them."""
+    if series.get("kind") != KIND_SHOW:
+        return []
+    eps = [e["v"] for s in series["seasons"] for e in s["episodes"]]
+    if len(eps) < 30:
+        return []
+    ranked = sorted((v for v in eps if views.get(v)), key=lambda v: -views[v])
+    return ranked[:limit] if len(ranked) >= 3 else []
+
+
 def airing_schedule(episodes: list[dict], status: str, today: dt.date) -> dict | None:
     """When new episodes of an ongoing series usually appear: weekdays (Mon=0) and the
     usual UTC hour, from the last episodes' upload times. None if there's no pattern."""
@@ -1250,8 +1262,11 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         if tmdb and not meta:
             report.append(f"- no TMDB match: {first['title']}")
 
+    views = state.get("views", {})
     for series in series_out:
         trim_programme(series)
+        if best := best_episodes(series, views):
+            series["best"] = best
     series_out.sort(key=lambda s: -s["updatedAt"])
     state["arwikiWanted"] = list(dict.fromkeys(wanted_articles))
     state["arwikiSearchWanted"] = wanted_search

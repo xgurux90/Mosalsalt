@@ -286,8 +286,25 @@ fun UserData.continueWatching(index: CatalogIndex, maxAgeDays: Int? = null): Lis
         }
     }
 
+/** Series 70%+ watched but not finished (episode lists must be loaded), most nearly done first. */
+fun UserData.almostDone(index: CatalogIndex, limit: Int = 20): List<Pair<Series, Int>> =
+    lastWatched.keys.mapNotNull { index.byId[it] }
+        .filter { !it.isShow && it.episodeCount >= 6 }
+        .mapNotNull { s ->
+            val eps = s.allEpisodes
+            if (eps.isEmpty()) return@mapNotNull null
+            val seen = eps.count { it.episode.v in watched }
+            val left = eps.size - seen
+            if (left > 0 && seen >= eps.size * 0.7) Triple(s, left, seen.toFloat() / eps.size) else null
+        }
+        .sortedByDescending { it.third }
+        .take(limit)
+        .map { it.first to it.second }
+
 fun UserData.resumePoint(series: Series): ResumePoint? {
-    val first = series.allEpisodes.firstOrNull() ?: return null
+    // Programmes (each episode stands alone) start at the newest episode; series at episode 1.
+    val first = (if (series.isShow) series.allEpisodes.maxByOrNull { it.episode.p } else null)
+        ?: series.allEpisodes.firstOrNull() ?: return null
     val lw = lastWatched[series.id] ?: return ResumePoint(first, 0, false)
     val ref = series.find(lw.videoId) ?: return ResumePoint(first, 0, false)
     if (lw.videoId in watched) {

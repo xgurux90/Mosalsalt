@@ -2,6 +2,8 @@
 
 package app.mosalsalat.ui.home
 
+import app.mosalsalat.data.almostDone
+
 import app.mosalsalat.ui.plural
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -240,6 +242,11 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
         }.filter { it.second.size >= if (isSeries) 4 else 2 }
     }
     val short = remember(all) { if (isSeries) Discover.shortSeries(all) else emptyList() }
+    val moods = remember(all) { if (isSeries) Discover.moods(all) else emptyList() }
+    // Started series 70%+ of the way through (episode lists of recently watched series are loaded above).
+    val almostDone = remember(index, kind, user.lastWatched, user.watched) {
+        user.almostDone(index).filter { it.first.kind == kind && it.first.id !in disliked }
+    }
     val classics = remember(all) {
         if (kind == Series.KIND_CARTOON) all.sortedWith(compareByDescending<Series> { it.poster != null }.thenByDescending { it.episodeCount })
             .take(ROW_SIZE) else emptyList()
@@ -286,6 +293,13 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
                         ContinueCard(item) { nav.play(item.series.id, item.ref.episode.v) }
                     }
                 }
+            }
+        }
+        if (almostDone.size >= 2) {
+            item(key = "almost-done", contentType = "row") {
+                val left = almostDone.toMap()
+                SeriesRow(stringResource(R.string.row_almost_done), almostDone.map { it.first }, "almost", open,
+                    badge = { s -> left[s]?.let { plural(R.plurals.episodes_left, it, it) } })
             }
         }
         item(key = "mylist-new") {
@@ -354,6 +368,11 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
         genreRows.forEach { (g, list) ->
             item(key = "genre-$g", contentType = "row") {
                 SeriesRow(genreLabel(g), list, "g$g", open, onSeeAll = { nav.browse(Filter(genres = setOf(g), kind = kind)) })
+            }
+        }
+        moods.forEach { (mood, list) ->
+            item(key = "mood-$mood", contentType = "row") {
+                SeriesRow(stringResource(moodTitle(mood)), list, "mood-$mood", open)
             }
         }
         item(key = "short", contentType = "row") {
@@ -441,7 +460,7 @@ private fun FeaturedBanner(
                             ).joinToString(" • "),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xDDFFFFFF),
-                            maxLines = 1,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -480,4 +499,11 @@ private fun FeaturedBanner(
             }
         }
     }
+}
+
+/** Title of a mood row (Discover.moods). */
+fun moodTitle(key: String): Int = when (key) {
+    Discover.MOOD_SHORT_COMEDY -> R.string.mood_short_comedy
+    Discover.MOOD_FAMILY -> R.string.mood_family
+    else -> R.string.mood_ramadan_classics
 }

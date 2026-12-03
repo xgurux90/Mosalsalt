@@ -2,6 +2,10 @@
 
 package app.mosalsalat.ui.components
 
+import androidx.compose.ui.semantics.heading
+
+import androidx.compose.ui.semantics.semantics
+
 import androidx.compose.material.icons.filled.VisibilityOff
 
 import androidx.compose.material.icons.filled.Visibility
@@ -97,7 +101,7 @@ fun Pill(text: String, color: Color, contentColor: Color, modifier: Modifier = M
             text,
             style = MaterialTheme.typography.labelSmall,
             fontSize = 10.sp,
-            maxLines = 1,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
         )
     }
@@ -150,7 +154,8 @@ fun PosterImage(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 series.ramadan?.let {
-                    AppBadge("☾ $it", BadgeStyle.RAMADAN)
+                    // with big text the poster is too narrow for both: the Ramadan year gives way
+                    AppBadge("☾ $it", BadgeStyle.RAMADAN, Modifier.weight(1f, fill = false).padding(end = 4.dp))
                 } ?: Spacer(Modifier.size(1.dp))
                 AppBadge(stringResource(R.string.episodes_short, series.episodeCount), BadgeStyle.NEUTRAL)
             }
@@ -376,7 +381,7 @@ fun SectionHeader(title: String, onSeeAll: (() -> Unit)? = null) {
             .padding(start = 16.dp, end = 4.dp, top = 18.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
         if (onSeeAll != null) {
             TextButton(onClick = onSeeAll) {
                 Text(stringResource(R.string.see_all))

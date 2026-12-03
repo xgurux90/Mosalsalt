@@ -325,6 +325,29 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                         }
                     }
                 }
+                // Programmes with many episodes: where to start (the most watched ones).
+                val best = series.best.mapNotNull { series.find(it) }
+                if (best.isNotEmpty()) {
+                    item(key = "best") {
+                        TvRowFrame(stringResource(R.string.most_watched_episodes)) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = TvPadH, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                items(best, key = { it.episode.v }, contentType = { "episode" }) { ref ->
+                                    TvWideCard(
+                                        image = YouTubeLinks.thumbnail(ref.episode.v),
+                                        title = ref.episode.title ?: stringResource(R.string.episode_n, ref.episode.n),
+                                        subtitle = null,
+                                        progress = user.progress[ref.episode.v]?.fraction ?: 0f,
+                                        onClick = { nav.go(TvDest.Play(series.id, ref.episode.v)) },
+                                        width = 220.dp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 if (people.isNotEmpty()) {
                     item(key = "people") {
                         TvRowFrame(stringResource(R.string.cast)) {
