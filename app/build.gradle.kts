@@ -72,6 +72,7 @@ android {
         create("profiling") {
             initWith(getByName("release"))
             isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = signingConfigs.getByName("shared")
             matchingFallbacks += listOf("release")
         }
