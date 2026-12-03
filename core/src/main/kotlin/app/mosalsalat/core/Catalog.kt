@@ -213,6 +213,42 @@ data class EpisodeShard(val base: String = "", val series: Map<String, List<Seas
     }
 }
 
+/** About an actor or director (from elCinema): only what is known. Dates are "1940-05-17" or "1940". */
+@Serializable
+data class PersonInfo(
+    val bio: String? = null,
+    val born: String? = null,
+    val died: String? = null,
+    val country: String? = null,
+    val nick: String? = null,
+) {
+    /** Age on [today] ("2026-12-03"), or at death; null without a birth year. Exact when both full dates are known. */
+    fun age(today: String): Int? {
+        val b = born?.take(4)?.toIntOrNull() ?: return null
+        val end = died ?: today
+        val e = end.take(4).toIntOrNull() ?: return null
+        val beforeBirthday = born.length == 10 && end.length == 10 && end.substring(5) < born.substring(5)
+        return (e - b - if (beforeBirthday) 1 else 0).takeIf { it in 1..120 }
+    }
+
+    val isEmpty: Boolean get() = bio == null && born == null && died == null && country == null && nick == null
+}
+
+/** One people file (people/<shard>.cbor.gz): name -> what is known about them. */
+@Serializable
+data class PeopleShard(val people: Map<String, PersonInfo> = emptyMap()) {
+    companion object {
+        @OptIn(ExperimentalSerializationApi::class)
+        fun parseCbor(bytes: ByteArray): PeopleShard = Catalog.cbor.decodeFromByteArray(serializer(), bytes)
+
+        /** Which people file a name is in: the first 2 hex digits of its MD5 (as the catalog job writes them). */
+        fun of(name: String): String {
+            val b = java.security.MessageDigest.getInstance("MD5").digest(name.toByteArray(Charsets.UTF_8))[0].toInt() and 0xff
+            return "%02x".format(b)
+        }
+    }
+}
+
 @Serializable
 data class Episode(
     /** YouTube video id. */

@@ -207,6 +207,42 @@ class CatalogRepository(
         return data
     }
 
+    // ---------------------------------------------------------------- people
+
+    private val peopleDir = File(context.filesDir, "people")
+    private val peopleShards = ConcurrentHashMap<String, app.mosalsalat.core.PeopleShard>()
+
+    /**
+     * About an actor or director (biography, birth, ...): their people file is downloaded
+     * when their page is first opened and kept for a week. Null when nothing is known or
+     * offline without a saved copy.
+     */
+    suspend fun personInfo(name: String): app.mosalsalat.core.PersonInfo? = withContext(Dispatchers.IO) {
+        val shard = app.mosalsalat.core.PeopleShard.of(name)
+        peopleShards[shard]?.let { return@withContext it.people[name] }
+        val file = File(peopleDir, "$shard.cbor")
+        val fresh = file.exists() && System.currentTimeMillis() - file.lastModified() < PEOPLE_KEEP_MS
+        fun saved() = runCatching { app.mosalsalat.core.PeopleShard.parseCbor(file.readBytes()) }.getOrNull()
+        val data = (if (fresh) saved() else null) ?: runCatching {
+            val url = baseUrl()?.plus("people/$shard.cbor.gz") ?: error("no catalog branch")
+            http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+                when {
+                    resp.code == 404 -> app.mosalsalat.core.PeopleShard()   // nobody in this file yet
+                    !resp.isSuccessful -> error("HTTP ${resp.code}")
+                    else -> {
+                        val bytes = gunzipIfNeeded(resp.body?.bytes() ?: error("empty"))
+                        app.mosalsalat.core.PeopleShard.parseCbor(bytes).also {
+                            peopleDir.mkdirs()
+                            writeAtomically(file, bytes)
+                        }
+                    }
+                }
+            }
+        }.onFailure { Log.w(TAG, "people $shard", it) }.getOrNull() ?: saved() ?: return@withContext null
+        peopleShards[shard] = data
+        data.people[name]
+    }
+
     // ---------------------------------------------------------------- refresh
 
     /** Next to the catalog URL (the catalog branch); null for other URLs (whole-catalog JSON only). */
@@ -369,6 +405,7 @@ class CatalogRepository(
     private companion object {
         const val TAG = "CatalogRepository"
         const val STALE_AFTER_MS = 3L * 60 * 60 * 1000
+        const val PEOPLE_KEEP_MS = 7L * 24 * 60 * 60 * 1000
     }
 }
 

@@ -365,4 +365,11 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="row_almost_done">Almost finished</string>
     <string name="report_episode">Report this episode</string>
     <string name="episode_wrong">Wrong or misplaced episode</string>
+    <string name="person_born">Born %1$s</string>
+    <string name="person_age">age %1$d</string>
+    <string name="person_lifespan">%1$s – %2$s</string>
+    <string name="person_died_age">aged %1$d</string>
+    <string name="person_more">More</string>
+    <string name="person_less">Less</string>
+    <string name="person_source">Source: elCinema</string>
 </resources>
