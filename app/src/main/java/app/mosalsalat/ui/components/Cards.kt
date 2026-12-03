@@ -2,6 +2,10 @@
 
 package app.mosalsalat.ui.components
 
+import androidx.compose.ui.semantics.heading
+
+import androidx.compose.ui.semantics.semantics
+
 import androidx.compose.material.icons.filled.VisibilityOff
 
 import androidx.compose.material.icons.filled.Visibility
@@ -376,7 +380,7 @@ fun SectionHeader(title: String, onSeeAll: (() -> Unit)? = null) {
             .padding(start = 16.dp, end = 4.dp, top = 18.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
         if (onSeeAll != null) {
             TextButton(onClick = onSeeAll) {
                 Text(stringResource(R.string.see_all))

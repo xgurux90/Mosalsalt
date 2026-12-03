@@ -162,3 +162,23 @@ fun problemReport(series: app.mosalsalat.core.Series, reason: String): Pair<Stri
     }
     return title to body
 }
+
+/** Issue for one episode that is wrong (another episode, a clip, out of place), from the player. */
+fun episodeProblemReport(series: app.mosalsalat.core.Series, ref: app.mosalsalat.core.EpisodeRef, reason: String): Pair<String, String> {
+    val n = ref.episode.n.takeIf { it > 0 } ?: (ref.indexInSeason + 1)
+    val title = "[${series.title}] S${ref.season.n} E$n: $reason"
+    val body = buildString {
+        appendLine("**Problem:** $reason")
+        appendLine("**Series:** ${series.title} (`${series.id}`)")
+        appendLine("**Episode:** season ${ref.season.n}, episode $n")
+        appendLine("**Video:** https://www.youtube.com/watch?v=${ref.episode.v}")
+        ref.season.playlistId?.let { appendLine("**Playlist:** https://www.youtube.com/playlist?list=$it") }
+        appendLine()
+        appendLine("Details: ")
+        appendLine()
+        appendLine("---")
+        appendLine(Reports.deviceInfo())
+        append("<!-- fix: hide_video = https://www.youtube.com/watch?v=${ref.episode.v} -->")
+    }
+    return title to body
+}

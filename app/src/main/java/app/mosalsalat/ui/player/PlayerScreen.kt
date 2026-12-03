@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.player
 
+import androidx.compose.foundation.layout.widthIn
+
 import app.mosalsalat.core.Skip
 
 import androidx.compose.ui.graphics.toAndroidRectF
@@ -52,6 +54,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -136,6 +139,16 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     val container = LocalContainer.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val user by container.userData.data.collectAsStateWithLifecycle()
+
+    // Leaving the player: hand where you stopped to the paired TV right away, so it can offer
+    // "continue from the phone" (otherwise this happens only when the app is closed).
+    DisposableEffect(Unit) {
+        onDispose {
+            if (container.syncClient.pairedTvName != null) {
+                container.scope.launch { delay(1_500); runCatching { container.syncClient.sync() } }
+            }
+        }
+    }
 
     var currentVid by rememberSaveable { mutableStateOf(initialVideoId) }
     val ref: EpisodeRef = series.find(currentVid) ?: series.allEpisodes.first()
@@ -529,6 +542,11 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                             introEnd = sec
                             container.settings.setIntroSeconds(series.id, sec)
                         },
+                        onReport = {
+                            player?.pause()
+                            val (t, b) = app.mosalsalat.util.episodeProblemReport(series, ref, context.getString(R.string.episode_wrong))
+                            app.mosalsalat.util.Reports.openIssue(context, t, b)
+                        },
                     )
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -633,6 +651,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                     onPlayNow = { countdown = null; currentVid = n.episode.v },
                     onCancel = { countdown = null },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                    about = n.episode.about(),
                 )
             }
         }
@@ -683,6 +702,7 @@ private fun PlayerTools(
     introEnd: Int,
     currentSecond: () -> Int,
     onSetIntro: (Int) -> Unit,
+    onReport: () -> Unit,
 ) {
     var speedMenu by remember { mutableStateOf(false) }
     var sleepMenu by remember { mutableStateOf(false) }
@@ -741,6 +761,7 @@ private fun PlayerTools(
                 }
             }
         }
+        IconButton(onClick = onReport) { Icon(Icons.Outlined.ReportProblem, stringResource(R.string.report_episode)) }
     }
 }
 
@@ -758,11 +779,16 @@ private fun BlockedOverlay(message: String, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun UpNext(text: String, onPlayNow: () -> Unit, onCancel: () -> Unit, modifier: Modifier) {
-    Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 6.dp) {
+private fun UpNext(text: String, onPlayNow: () -> Unit, onCancel: () -> Unit, modifier: Modifier, about: String? = null) {
+    Surface(modifier = modifier.widthIn(max = 360.dp), shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 6.dp) {
         Column(Modifier.padding(12.dp)) {
             Text(text, style = MaterialTheme.typography.titleSmall)
+            // The episode's title and story (elCinema), when known.
+            about?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
                 Button(onClick = onPlayNow) { Text(stringResource(R.string.play_now)) }

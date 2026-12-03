@@ -1,5 +1,9 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.ui.semantics.heading
+
+import androidx.compose.ui.semantics.semantics
+
 import androidx.compose.material.icons.filled.Visibility
 
 import app.mosalsalat.ui.plural
@@ -87,7 +91,7 @@ import kotlinx.coroutines.delay
 @Composable
 private fun ScreenTitle(text: String) {
     Text(text, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = TvPadH, top = TvPadV + 8.dp, bottom = 8.dp))
+        modifier = Modifier.padding(start = TvPadH, top = TvPadV + 8.dp, bottom = 8.dp).semantics { heading() })
 }
 
 private val ARABIC_KEYS = listOf("ا ب ت ث ج ح خ", "د ذ ر ز س ش ص", "ض ط ظ ع غ ف ق", "ك ل م ن ه و ي", "ء ة ى أ إ آ ئ")
@@ -536,7 +540,7 @@ fun TvSettingsScreen(nav: TvNav) {
 @Composable
 private fun Section(text: String) {
     Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = TvPadH, top = 18.dp))
+        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = TvPadH, top = 18.dp).semantics { heading() })
 }
 
 /** Results of one TV search, computed in the background. */

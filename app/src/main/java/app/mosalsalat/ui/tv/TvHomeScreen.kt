@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.data.almostDone
+
 import coil.imageLoader
 
 import app.mosalsalat.ui.components.LoadEpisodes
@@ -499,7 +501,10 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
     val genreTitles = genreKeys.associateWith { genreLabel(it) }
     val ramadanTitle = stringResource(R.string.ramadan_badge, 0).substringBefore("0").trim()
     val homeCountries = Labels.favouriteCountries
-    return remember(index, kind, kids, user.myList, user.ratings, homeCountries, genreKeys) {
+    val moodTitles = listOf(Discover.MOOD_SHORT_COMEDY, Discover.MOOD_FAMILY, Discover.MOOD_RAMADAN_CLASSICS)
+        .associateWith { stringResource(app.mosalsalat.ui.home.moodTitle(it)) }
+    val titleAlmost = stringResource(R.string.row_almost_done)
+    return remember(index, kind, kids, user.myList, user.ratings, user.watched, homeCountries, genreKeys) {
         val disliked = user.disliked
         val now = System.currentTimeMillis() / 1000
         val ok: (Series) -> Boolean = { (kind == null || it.kind == kind) && (!kids || it.isForKids()) && it.id !in disliked }
@@ -508,6 +513,8 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
         buildList {
             val mine = user.myList.keys.mapNotNull { index.byId[it] }.filter(ok)
             if (mine.isNotEmpty()) add(TvRow("mylist", titleMyList, mine.take(ROW)))
+            // Started series 70%+ of the way through.
+            add(TvRow("almost", titleAlmost, user.almostDone(index).map { it.first }.filter(ok)))
             Discover.topThisWeek(pool).takeIf { it.isNotEmpty() }?.let { add(TvRow("top10", titleTop10, it, ranked = true)) }
             if (lovedSeed != null && titleLoved != null) {
                 add(TvRow("loved", titleLoved,
@@ -536,7 +543,12 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
             genreKeys.forEach { g ->
                 add(TvRow("genre-$g", genreTitles.getValue(g), poster(index.browse(Filter(genres = setOf(g), kind = kind)))))
             }
-        }.filter { it.items.size >= 3 }
+            if (!kids && (kind == null || kind == Series.KIND_SERIES)) {
+                Discover.moods(pool.filter { it.kind == Series.KIND_SERIES }, ROW).forEach { (m, list) ->
+                    add(TvRow("mood-$m", moodTitles.getValue(m), list))
+                }
+            }
+        }.filter { it.items.size >= 3 || (it.key == "almost" && it.items.size >= 2) }
     }
 }
 

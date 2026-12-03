@@ -358,4 +358,16 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="often_with">Often works with</string>
     <string name="tv_light">Light mode (for slower TVs)</string>
     <string name="tv_light_help">No previews or moving artwork, less picture memory. On by itself on TVs with little memory. Fully applies after reopening the app.</string>
+    <string name="most_watched_episodes">Most watched episodes</string>
+    <string name="mood_short_comedy">Short comedies</string>
+    <string name="mood_family">For the whole family</string>
+    <string name="mood_ramadan_classics">Ramadan classics</string>
+    <string name="row_almost_done">Almost finished</string>
+    <plurals name="episodes_left">
+        <item quantity="one">%1$d left</item>
+        <item quantity="other">%1$d left</item>
+    </plurals>
+    <string name="report_episode">Report this episode</string>
+    <string name="episode_wrong">Wrong or misplaced episode</string>
+    <string name="report_episode_sent">Thanks! Finish the report on GitHub.</string>
 </resources>

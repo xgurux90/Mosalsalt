@@ -2,6 +2,10 @@
 
 package app.mosalsalat.ui.settings
 
+import androidx.compose.ui.semantics.heading
+
+import androidx.compose.ui.semantics.semantics
+
 import app.mosalsalat.ui.plural
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
@@ -341,7 +345,7 @@ private fun HiddenSeries() {
 @Composable
 private fun Section(title: String) {
     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary)
+        color = MaterialTheme.colorScheme.primary, modifier = Modifier.semantics { heading() })
 }
 
 @Composable

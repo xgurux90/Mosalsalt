@@ -139,6 +139,22 @@ object Discover {
             .sortedWith(compareByDescending<Series> { it.rating ?: 0.0 }.thenByDescending { it.episodeCount })
             .take(limit)
 
+    /** Rows by mood or occasion, from genres, length and Ramadan year: (key, series), only rows with 4+. */
+    fun moods(all: List<Series>, limit: Int = 20): List<Pair<String, List<Series>>> {
+        fun pick(list: List<Series>) = list
+            .sortedWith(compareByDescending<Series> { it.poster != null }.thenByDescending { it.views })
+            .take(limit)
+        return listOf(
+            MOOD_SHORT_COMEDY to pick(all.filter { "comedy" in it.genres && it.episodeCount in 1..15 }),
+            MOOD_FAMILY to pick(all.filter { "family" in it.genres || ("social" in it.genres && "comedy" in it.genres) }),
+            MOOD_RAMADAN_CLASSICS to pick(all.filter { (it.ramadan ?: Int.MAX_VALUE) <= 2010 }),
+        ).filter { it.second.size >= 4 }
+    }
+
+    const val MOOD_SHORT_COMEDY = "short-comedy"
+    const val MOOD_FAMILY = "family"
+    const val MOOD_RAMADAN_CLASSICS = "ramadan-classics"
+
     fun shortSeries(all: List<Series>, limit: Int = 20): List<Series> =
         all.filter { it.episodeCount in 5..15 }.sortedByDescending { it.updatedAt }.take(limit)
 

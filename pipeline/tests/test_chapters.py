@@ -17,3 +17,13 @@ def test_not_chapters():
     assert parse("0:00 a\n5:00 b\n3:00 c", 2600) is None                   # must rise
     assert parse("0:00 a\n50:00 النهاية", 2600) is None                    # beyond the video
     assert timestamps("الحلقة 3:20 من 40") == []
+
+
+def test_best_episodes_for_programmes_only():
+    from mosalsalat.build import best_episodes
+    eps = [{"v": f"v{i}"} for i in range(40)]
+    views = {f"v{i}": i * 10 for i in range(40)}
+    show = {"kind": "show", "seasons": [{"episodes": eps}]}
+    assert best_episodes(show, views)[:3] == ["v39", "v38", "v37"]
+    assert best_episodes({**show, "kind": "series"}, views) == []
+    assert best_episodes({"kind": "show", "seasons": [{"episodes": eps[:10]}]}, views) == []

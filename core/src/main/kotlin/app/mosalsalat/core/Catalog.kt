@@ -114,6 +114,8 @@ data class Series(
     val views: Long = 0,
     /** Views gained over the last week (0 until a week of counts exists). */
     val weekViews: Long = 0,
+    /** Programmes with many episodes: the most watched ones (video ids), a place to start. */
+    val best: List<String> = emptyList(),
     /** When new episodes usually appear (ongoing series only). */
     val airs: Airs? = null,
     /** TV programmes keep their newest episodes; this many older ones are on YouTube only. */
@@ -238,6 +240,10 @@ data class Episode(
     @SerialName("ch") val chapters: List<Int> = emptyList(),
 ) {
     val embeddable: Boolean get() = notEmbeddable == 0
+
+    /** "Title — story", from what is known about the episode (null if nothing). */
+    fun about(): String? = listOfNotNull(title?.takeIf { it.isNotBlank() }, summary?.takeIf { it.isNotBlank() })
+        .joinToString(" — ").ifBlank { null }
 
     /** The skippable part playing at [second], if any. */
     fun skipAt(second: Int): Skip? = skips.firstOrNull { it.size >= 3 && second >= it[0] && second < it[1] - 2 }
