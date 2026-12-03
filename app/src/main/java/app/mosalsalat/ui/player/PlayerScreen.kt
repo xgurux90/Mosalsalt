@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.player
 
+import app.mosalsalat.core.Skip
+
 import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -186,7 +188,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
         container.userData.markFinished(series.id, currentRef.episode.v)
         if (sleepAfterEpisode) {
             sleepAfterEpisode = false
-        } else if (container.settings.autoplayNext && (currentNext != null || currentNextElsewhere != null)) {
+        } else if (container.settings.autoplayNext && countdown == null && (currentNext != null || currentNextElsewhere != null)) {
             countdown = AUTOPLAY_SECONDS
         }
     }
@@ -201,11 +203,32 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
 
     val setSecond: (Int) -> Unit = { if (it != second) second = it }
     // The position changes every second; these only redraw the screen when their answer changes.
-    val showSkipIntro by remember(series.id) { derivedStateOf { introEnd > 5 && second in 2 until introEnd - 2 } }
+    // Recap / opening titles: from the video's own chapter times, else the intro length set for the series.
+    val skip by remember(series.id, ref.episode.v) {
+        derivedStateOf {
+            ref.episode.skipAt(second)
+                ?: if (introEnd > 5 && second in 2 until introEnd - 2) Skip(introEnd, Skip.Kind.INTRO) else null
+        }
+    }
+    val showSkipIntro by remember { derivedStateOf { skip != null } }
+    // The end credits have started (when the video's chapters say where).
+    val inCredits by remember(ref.episode.v) {
+        derivedStateOf { ref.episode.creditsAt > 0 && second >= ref.episode.creditsAt }
+    }
     val showNextButton by remember(series.id, next) {
-        derivedStateOf { next != null && countdown == null && duration > 60 && duration - second in 1..40 }
+        derivedStateOf { next != null && countdown == null && (inCredits || duration > 60 && duration - second in 1..40) }
+    }
+    // Credits: count down to the next episode now instead of after them.
+    LaunchedEffect(inCredits) {
+        if (inCredits && countdown == null && !sleepAfterEpisode && container.settings.autoplayNext &&
+            (next != null || nextElsewhere != null)) {
+            container.userData.markFinished(series.id, ref.episode.v)
+            countdown = AUTOPLAY_SECONDS
+        }
     }
     val setDuration: (Int) -> Unit = { duration = it }
+    PreloadNext({ second }, { duration }, next?.episode?.v ?: nextElsewhere?.second,
+        nextElsewhere?.first)
 
     // Kids profile: daily viewing limit (pauses and asks for the parent PIN when used up).
     val kids = container.profiles.current.collectAsStateWithLifecycle().value.kids
@@ -464,9 +487,9 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                     // Skip intro (first minutes, when an intro length is set for this series).
                     if (showSkipIntro) {
                         FilledTonalButton(
-                            onClick = { player?.seekTo(introEnd.toFloat()) },
+                            onClick = { skip?.let { player?.seekTo(it.end.toFloat()) } },
                             modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
-                        ) { Text(stringResource(R.string.skip_intro)) }
+                        ) { Text(stringResource(if (skip?.kind == Skip.Kind.RECAP) R.string.skip_recap else R.string.skip_intro)) }
                     }
                     // Next episode near the end.
                     if (showNextButton) {
@@ -537,7 +560,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                     val listState = rememberLazyListState(initialFirstVisibleItemIndex = ref.indexInSeason.coerceAtLeast(0))
                     LaunchedEffect(currentVid) { listState.animateScrollToItem(ref.indexInSeason.coerceAtLeast(0)) }
                     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
-                        itemsIndexed(ref.season.episodes, key = { _, e -> e.v }) { _, ep ->
+                        itemsIndexed(ref.season.episodes, key = { _, e -> e.v }, contentType = { _, _ -> "episode" }) { _, ep ->
                             val isCurrent = ep.v == ref.episode.v
                             Row(
                                 Modifier

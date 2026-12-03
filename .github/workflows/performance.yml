@@ -1,0 +1,102 @@
+name: Performance
+
+# Measures the release build on a phone and an Android TV emulator (baselineprofile module,
+# AppBenchmarks): cold start, Home scrolling and opening a series. The summary compares the
+# numbers with the last run on main and warns when something got more than 10% slower.
+# Emulators draw in software: compare runs with each other, not with a real device.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "app/**"
+      - "core/**"
+      - "baselineprofile/**"
+      - ".github/workflows/performance.yml"
+      - ".github/scripts/bench_summary.py"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [phone, tv]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bundle the latest catalog snapshot
+        run: |
+          mkdir -p app/src/main/assets
+          if git fetch --depth=1 origin catalog 2>/dev/null; then
+            if git show FETCH_HEAD:catalog-index.cbor.gz > app/src/main/assets/catalog-index.cbor.gz 2>/dev/null; then
+              mkdir -p app/src/main/assets/episodes
+              for f in $(git ls-tree --name-only FETCH_HEAD episodes/); do git show "FETCH_HEAD:$f" > "app/src/main/assets/$f"; done
+            fi
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build the release-like app and the benchmarks
+        run: ./gradlew --no-daemon -PselfUpdate=false :app:assembleBenchmark :baselineprofile:assembleBenchmark
+
+      - name: Measure
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: ${{ matrix.device == 'tv' && 'android-tv' || 'google_apis' }}
+          arch: ${{ matrix.device == 'tv' && 'x86' || 'x86_64' }}
+          profile: ${{ matrix.device == 'tv' && 'tv_1080p' || 'pixel_5' }}
+          disable-animations: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            ./gradlew --no-daemon -PselfUpdate=false :baselineprofile:connectedBenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.mosalsalat.baselineprofile.AppBenchmarks || echo "::warning::some measurements failed"
+            mkdir -p bench-out && adb pull /storage/emulated/0/Android/media/app.mosalsalat.baselineprofile/additional_test_output/. bench-out/ || true
+            find baselineprofile/build -name "*benchmarkData.json" -exec cp {} bench-out/ \; || true
+            ls -l bench-out || true
+
+      - name: Last run on main
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p before
+          run=$(gh api "repos/${{ github.repository }}/actions/workflows/performance.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id' || true)
+          [ -n "$run" ] && [ "$run" != "null" ] || exit 0
+          art=$(gh api "repos/${{ github.repository }}/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.name=="benchmark-${{ matrix.device }}") | .id' || true)
+          [ -n "$art" ] || exit 0
+          gh api "repos/${{ github.repository }}/actions/artifacts/$art/zip" > before.zip && unzip -q -o before.zip -d before || true
+
+      - name: Summary
+        if: always()
+        run: python3 .github/scripts/bench_summary.py "${{ matrix.device }}" bench-out before >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-${{ matrix.device }}
+          path: bench-out
+          if-no-files-found: ignore
+
+      - name: Measurements recorded
+        run: ls bench-out/*benchmarkData.json >/dev/null 2>&1 || { echo "::error::no measurements were recorded"; exit 1; }

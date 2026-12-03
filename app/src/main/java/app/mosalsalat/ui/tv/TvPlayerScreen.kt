@@ -1,5 +1,13 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.ui.draw.drawWithContent
+
+import app.mosalsalat.core.Skip
+
+import androidx.compose.ui.focus.onFocusChanged
+
+import app.mosalsalat.ui.player.PreloadNext
+
 import app.mosalsalat.ui.plural
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
@@ -172,6 +180,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     var duration by remember { mutableIntStateOf(0) }
     var countdown by remember { mutableStateOf<Int?>(null) }
     var overlay by remember { mutableStateOf(true) }
+    var controlsRowFocused by remember { mutableStateOf(false) }
     var lastInput by remember { mutableStateOf(System.currentTimeMillis()) }
     var speed by remember { mutableFloatStateOf(container.settings.playbackSpeed) }
     var sleep by remember { mutableStateOf<Int?>(null) }
@@ -203,6 +212,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         container.userData.markFinished(series.id, currentRef.episode.v)
         when {
             sleep == 0 -> { sleep = null; overlay = true }
+            countdown != null -> {}   // already counting down (from the end credits)
             container.settings.autoplayNext && (currentNext != null || currentNextElsewhere != null) -> {
                 if (autoplayStreak >= STILL_WATCHING_AFTER) stillWatching = true else countdown = AUTOPLAY_SECONDS
             }
@@ -344,14 +354,35 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         error == PlayerConstants.PlayerError.VIDEO_NOT_FOUND ||
         error == PlayerConstants.PlayerError.REQUEST_MISSING_HTTP_REFERER
     // The position changes every second; these only redraw the screen when their answer changes.
-    val showSkipIntro by remember(series.id, blocked) { derivedStateOf { !blocked && introEnd > 5 && second in 2 until introEnd - 2 } }
+    // Recap / opening titles: from the video's own chapter times, else the intro length set for the series.
+    val skip by remember(series.id, ref.episode.v, blocked) {
+        derivedStateOf {
+            if (blocked) null
+            else ref.episode.skipAt(second)
+                ?: if (introEnd > 5 && second in 2 until introEnd - 2) Skip(introEnd, Skip.Kind.INTRO) else null
+        }
+    }
+    val showSkipIntro by remember { derivedStateOf { skip != null } }
+    // The end credits have started (when the video's chapters say where).
+    val inCredits by remember(ref.episode.v) {
+        derivedStateOf { ref.episode.creditsAt > 0 && second >= ref.episode.creditsAt }
+    }
+    LaunchedEffect(inCredits) {
+        if (inCredits && countdown == null && sleep != 0 && container.settings.autoplayNext &&
+            (next != null || nextElsewhere != null) && autoplayStreak < STILL_WATCHING_AFTER) {
+            container.userData.markFinished(series.id, ref.episode.v)
+            countdown = AUTOPLAY_SECONDS
+        }
+    }
     val showNextCard by remember(series.id, blocked, next) {
         derivedStateOf {
-            !blocked && (next != null && (countdown != null || (duration > 60 && duration - second in 1..40)) ||
+            !blocked && (next != null && (countdown != null || inCredits || (duration > 60 && duration - second in 1..40)) ||
                 nextElsewhere != null && countdown != null)
         }
     }
     val started by remember { derivedStateOf { second > 0 } }
+    PreloadNext({ second }, { duration }, next?.episode?.v ?: nextElsewhere?.second,
+        nextElsewhere?.first)
 
     fun openInYouTube() {
         player?.pause()
@@ -433,12 +464,17 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                     Key.MediaNext -> { playNext(); return@onPreviewKeyEvent true }
                     Key.MediaPrevious -> { prev?.let { currentVid = it.episode.v }; return@onPreviewKeyEvent true }
                 }
+                // Up from the buttons (nothing above them): hide the controls, as on YouTube.
+                if (overlay && !blocked && controlsRowFocused && e.key == Key.DirectionUp) {
+                    overlay = false
+                    return@onPreviewKeyEvent true
+                }
                 if (overlay) return@onPreviewKeyEvent false
                 // Controls hidden: the D-pad drives playback directly.
                 when (e.key) {
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                         when {
-                            showSkipIntro -> player?.seekTo(introEnd.toFloat())
+                            showSkipIntro -> skip?.let { player?.seekTo(it.end.toFloat()) }
                             showNextCard -> playNext()
                             else -> { togglePlay(); overlay = true }
                         }
@@ -472,7 +508,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         AnimatedVisibility(showSkipIntro && !overlay, enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = TvPadH, bottom = 48.dp)) {
             Text(
-                stringResource(R.string.skip_intro) + "  ⏎",
+                stringResource(if (skip?.kind == Skip.Kind.RECAP) R.string.skip_recap else R.string.skip_intro) + "  ⏎",
                 color = Color.Black, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                 modifier = Modifier.background(Color.White, RoundedCornerShape(50)).padding(horizontal = 24.dp, vertical = 12.dp),
             )
@@ -503,8 +539,9 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                     Clock()
                 }
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 24.dp)) {
-                    if (duration > 0) TimeBar({ second }, duration)
+                    if (duration > 0) TimeBar({ second }, duration, ref.episode.chapters)
                     LazyRow(
+                        modifier = Modifier.onFocusChanged { controlsRowFocused = it.hasFocus },
                         contentPadding = PaddingValues(horizontal = TvPadH, vertical = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -729,13 +766,24 @@ private fun clock(seconds: Int): String {
 
 /** Position and progress bar: the only part redrawn every second while the controls show. */
 @Composable
-private fun TimeBar(second: () -> Int, duration: Int) {
+private fun TimeBar(second: () -> Int, duration: Int, chapters: List<Int> = emptyList()) {
     val now = second()
     Row(Modifier.padding(horizontal = TvPadH), verticalAlignment = Alignment.CenterVertically) {
         Text(clock(now), color = Color.White, style = MaterialTheme.typography.labelLarge)
         LinearProgressIndicator(
             progress = { (second().toFloat() / duration).coerceIn(0f, 1f) },
-            modifier = Modifier.weight(1f).padding(horizontal = 14.dp).height(5.dp),
+            modifier = Modifier.weight(1f).padding(horizontal = 14.dp).height(5.dp)
+                // Chapter starts (from the video's description): small gaps in the bar, as on YouTube.
+                .drawWithContent {
+                    drawContent()
+                    for (c in chapters) {
+                        if (c <= 0 || c >= duration) continue
+                        val x = size.width * c / duration
+                        val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - x else x
+                        drawRect(Color.Black, topLeft = androidx.compose.ui.geometry.Offset(left - 1.5f, 0f),
+                            size = androidx.compose.ui.geometry.Size(3f, size.height))
+                    }
+                },
             trackColor = Color(0x55FFFFFF),
         )
         Text("-" + clock((duration - now).coerceAtLeast(0)), color = Color.White,

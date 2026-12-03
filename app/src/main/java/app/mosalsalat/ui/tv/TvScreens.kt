@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.material.icons.filled.Visibility
+
 import app.mosalsalat.ui.plural
 import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -388,6 +390,21 @@ fun TvSettingsScreen(nav: TvNav) {
                         onClick = { settings.setTextScale(sc) })
                 }
             }
+            // "Not interested" series, each with a way back.
+            val user by container.userData.data.collectAsStateWithLifecycle()
+            val hidden = user.disliked.mapNotNull { state.index?.byId?.get(it) }.sortedBy { it.title }
+            if (hidden.isNotEmpty()) {
+                Section(stringResource(R.string.hidden_series))
+                androidx.compose.foundation.lazy.LazyRow(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = TvPadH, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(hidden.size, key = { hidden[it].id }) { i ->
+                        TvButton(hidden[i].title + " · " + stringResource(R.string.show_again), Icons.Filled.Visibility,
+                            onClick = { container.userData.rate(hidden[i].id, -1) })
+                    }
+                }
+            }
             Section(stringResource(R.string.settings_playback))
             Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 TvButton(stringResource(R.string.settings_autoplay), if (autoplay) Icons.Filled.Check else Icons.Filled.Close,
@@ -414,7 +431,19 @@ fun TvSettingsScreen(nav: TvNav) {
                     },
                 )
             }
+            var light by remember { mutableStateOf(settings.tvLight) }
             var previews by remember { mutableStateOf(settings.tvPreviews) }
+            Row(Modifier.padding(horizontal = TvPadH)) {
+                TvButton(stringResource(R.string.tv_light), if (light) Icons.Filled.Check else Icons.Filled.Close,
+                    primary = light, onClick = {
+                        light = !light
+                        settings.tvLight = light
+                        previews = !light
+                        settings.tvPreviews = previews
+                    })
+            }
+            Text(stringResource(R.string.tv_light_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = TvPadH))
             Row(Modifier.padding(horizontal = TvPadH)) {
                 TvButton(stringResource(R.string.tv_previews), if (previews) Icons.Filled.Check else Icons.Filled.Close,
                     primary = previews, onClick = { previews = !previews; settings.tvPreviews = previews })

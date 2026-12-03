@@ -17,12 +17,20 @@ android {
         minSdk = 23
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // CI measures on emulators: numbers are for comparing runs, not absolute.
+        testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR,LOW-BATTERY"
     }
 
     // Runs against the app's "profiling" build: release code, not shrunk, so the profile
     // has the real class names (R8 renames them when the release build uses the profile).
     buildTypes {
         create("profiling") {
+            isDebuggable = true
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
+        // Measures the release build (AppBenchmarks): start-up time and frame times.
+        create("benchmark") {
             isDebuggable = true
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
@@ -43,7 +51,7 @@ kotlin {
 }
 
 androidComponents {
-    beforeVariants(selector().all()) { it.enable = it.buildType == "profiling" }
+    beforeVariants(selector().all()) { it.enable = it.buildType == "profiling" || it.buildType == "benchmark" }
 }
 
 dependencies {

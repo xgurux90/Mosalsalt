@@ -1,5 +1,9 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.foundation.lazy.items
+
+import androidx.compose.material.icons.filled.Person
+
 import app.mosalsalat.ui.components.SafePinning
 import app.mosalsalat.ui.plural
 import app.mosalsalat.ui.components.LoadEpisodes
@@ -286,7 +290,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                     contentPadding = PaddingValues(horizontal = TvPadH, vertical = 10.dp),
                                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                                 ) {
-                                    itemsIndexed(season.episodes, key = { _, e -> e.v }) { i, ep ->
+                                    itemsIndexed(season.episodes, key = { _, e -> e.v }, contentType = { _, _ -> "episode" }) { i, ep ->
                                         val watched = ep.v in user.watched
                                         TvWideCard(
                                             image = YouTubeLinks.thumbnail(ep.v),
@@ -383,7 +387,21 @@ fun TvPersonScreen(nav: TvNav, name: String) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        TvGrid(works, nav, memory, "works", first, Modifier.padding(top = 16.dp))
+        val oftenWith = remember(works) { app.mosalsalat.core.Discover.oftenWith(name, works) }
+        if (oftenWith.isNotEmpty()) {
+            Text(stringResource(R.string.often_with), style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = TvPadH, end = TvPadH, top = 14.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = TvPadH, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                items(oftenWith, key = { it }) { other ->
+                    TvButton(other, Icons.Filled.Person, onClick = { nav.go(TvDest.Person(other)) })
+                }
+            }
+        }
+        TvGrid(works, nav, memory, "works", first, Modifier.padding(top = 8.dp))
     }
 }
 
@@ -407,7 +425,7 @@ fun TvGrid(
             verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = modifier.fillMaxWidth(),
         ) {
-            itemsIndexed(items, key = { _, it -> it.id }) { i, s ->
+            itemsIndexed(items, key = { _, it -> it.id }, contentType = { _, _ -> "card" }) { i, s ->
                 TvPosterCard(
                     s,
                     onFocus = { memory.onFocused(gridKey, s.id, i) },

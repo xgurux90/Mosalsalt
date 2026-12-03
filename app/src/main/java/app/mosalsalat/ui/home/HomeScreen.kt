@@ -110,6 +110,8 @@ fun HomeScreen(nav: Nav) {
     val user by container.userData.data.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val index = state.index
+    // "Fully drawn" for Android and the start-up measurements: Home with the catalog in it.
+    androidx.activity.compose.ReportDrawnWhen { !index?.catalog?.series.isNullOrEmpty() }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val kind = Labels.kinds[tab]
 
@@ -280,7 +282,7 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(continueItems, key = { it.series.id }) { item ->
+                    items(continueItems, key = { it.series.id }, contentType = { "continue" }) { item ->
                         ContinueCard(item) { nav.play(item.series.id, item.ref.episode.v) }
                     }
                 }
@@ -294,33 +296,33 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
             item(key = "top10") { Top10Row(stringResource(R.string.row_top10), top10, open) }
         }
         loved?.let { (seed, list) ->
-            item(key = "loved") {
+            item(key = "loved", contentType = "row") {
                 SeriesRow(stringResource(R.string.row_loved, seed.title), list, "loved", open)
             }
         }
         because?.let { (seed, list) ->
-            item(key = "because") {
+            item(key = "because", contentType = "row") {
                 SeriesRow(stringResource(R.string.row_because, seed.title), list, "because", open)
             }
         }
-        item(key = "new-week") {
+        item(key = "new-week", contentType = "row") {
             SeriesRow(stringResource(R.string.row_new_week), newThisWeek, "new", open,
                 onSeeAll = { nav.browse(Filter(sort = SortOrder.RECENT, kind = kind)) })
         }
         if (latestRamadan != null) {
-            item(key = "ramadan") {
+            item(key = "ramadan", contentType = "row") {
                 SeriesRow(stringResource(R.string.row_ramadan, latestRamadan), ramadan, "ramadan", open,
                     onSeeAll = { nav.browse(Filter(ramadan = latestRamadan, kind = kind)) })
             }
         }
         if (classics.isNotEmpty()) {
-            item(key = "classics") {
+            item(key = "classics", contentType = "row") {
                 SeriesRow(stringResource(R.string.row_cartoon_classics), classics, "classics", open,
                     onSeeAll = { nav.browse(Filter(sort = SortOrder.EPISODES, kind = kind)) })
             }
         }
         byCountry.keys.forEach { code ->
-            item(key = "country-$code") {
+            item(key = "country-$code", contentType = "row") {
                 val title = when (code) {
                     "SY" -> stringResource(R.string.row_country_SY)
                     "EG" -> stringResource(R.string.row_country_EG)
@@ -332,11 +334,11 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
                     onSeeAll = { nav.browse(Filter(countries = setOf(code), kind = kind)) })
             }
         }
-        item(key = "top") {
+        item(key = "top", contentType = "row") {
             SeriesRow(stringResource(R.string.row_top_rated), topRated, "top", open,
                 onSeeAll = { nav.browse(Filter(sort = SortOrder.RATING, kind = kind)) })
         }
-        item(key = "ongoing") {
+        item(key = "ongoing", contentType = "row") {
             SeriesRow(stringResource(R.string.row_ongoing), ongoing, "ongoing", open,
                 onSeeAll = { nav.browse(Filter(status = Series.STATUS_ONGOING, kind = kind)) })
         }
@@ -350,16 +352,16 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
             }
         }
         genreRows.forEach { (g, list) ->
-            item(key = "genre-$g") {
+            item(key = "genre-$g", contentType = "row") {
                 SeriesRow(genreLabel(g), list, "g$g", open, onSeeAll = { nav.browse(Filter(genres = setOf(g), kind = kind)) })
             }
         }
-        item(key = "short") {
+        item(key = "short", contentType = "row") {
             SeriesRow(stringResource(R.string.row_short), short, "short", open,
                 onSeeAll = { nav.browse(Filter(sort = SortOrder.EPISODES, kind = kind)) })
         }
         decades.forEach { (d, list) ->
-            item(key = "decade-$d") {
+            item(key = "decade-$d", contentType = "row") {
                 SeriesRow(stringResource(R.string.row_decade, d, d + 9), list, "d$d", open,
                     onSeeAll = { nav.browse(Filter(decade = d, kind = kind)) })
             }

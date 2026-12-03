@@ -136,7 +136,7 @@ fun EpisodesSheet(series: Series, current: EpisodeRef, watched: Set<String>, onP
             initialFirstVisibleItemIndex = if (season == current.season) current.indexInSeason.coerceAtLeast(0) else 0,
         )
         LazyColumn(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
-            itemsIndexed(season.episodes, key = { _, e -> e.v }) { _, ep ->
+            itemsIndexed(season.episodes, key = { _, e -> e.v }, contentType = { _, _ -> "episode" }) { _, ep ->
                 val isCurrent = ep.v == current.episode.v
                 Row(
                     Modifier.fillMaxWidth().clickable { onPick(ep.v) }

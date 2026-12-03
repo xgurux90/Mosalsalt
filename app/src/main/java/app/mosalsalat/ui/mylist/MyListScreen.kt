@@ -101,7 +101,7 @@ fun MyListScreen(nav: Nav) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        items(list, key = { it.id }) { s ->
+                        items(list, key = { it.id }, contentType = { "card" }) { s ->
                             val n = user.newEpisodes(s)
                             PosterCard(
                                 s,

@@ -11,6 +11,14 @@ import kotlinx.coroutines.flow.asStateFlow
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+    /** Small TVs (1–2 GB): on by itself. */
+    private val lowMemory = app.mosalsalat.util.DeviceClass.lowMemory(context)
+
+    /** TV light mode: no muted previews or moving artwork, less picture memory. */
+    var tvLight: Boolean
+        get() = prefs.getBoolean("tv_light", lowMemory)
+        set(v) = prefs.edit { putBoolean("tv_light", v) }
+
     var catalogUrlOverride: String
         get() = prefs.getString("catalog_url", "") ?: ""
         set(v) = prefs.edit { putString("catalog_url", v.trim()) }
@@ -77,7 +85,7 @@ class Settings(context: Context) {
 
     /** TV: a focused card's first episode plays muted behind Home after 2 seconds. */
     var tvPreviews: Boolean
-        get() = prefs.getBoolean("tv_previews", true)
+        get() = prefs.getBoolean("tv_previews", !tvLight)
         set(v) = prefs.edit { putBoolean("tv_previews", v) }
 
     /** TV screensaver weather: a country code from [WEATHER_CITIES] (its capital), or "off". Default: the first home country. */

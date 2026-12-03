@@ -25,7 +25,9 @@ import app.mosalsalat.data.UserDataRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 class MosalsalatApp : Application(), ImageLoaderFactory {
@@ -35,12 +37,35 @@ class MosalsalatApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
+        CrashLog.watchFreezes(this)
         container = AppContainer(this)
         app.mosalsalat.ui.Labels.favouriteCountries = container.settings.homeCountries
         app.mosalsalat.ui.Labels.favouriteGenres = container.settings.favouriteGenres
-        Notifications.createChannel(this)
-        CatalogRefreshWorker.schedule(this)
         container.catalog.start()
+        // Not needed for the first screen: off the main thread, so start-up doesn't wait for it.
+        container.scope.launch(Dispatchers.IO) {
+            runCatching { Notifications.createChannel(this@MosalsalatApp) }
+            runCatching { CatalogRefreshWorker.schedule(this@MosalsalatApp) }
+            preconnect()
+        }
+    }
+
+    /** Opens the connections to the artwork servers now (DNS + TLS, ~0.3–1 s on slow networks),
+     *  so the first posters on Home don't wait for them. Tiny requests; nothing is downloaded. */
+    private fun preconnect() {
+        for (url in PRECONNECT) {
+            runCatching {
+                container.http.newCall(Request.Builder().url(url).head().build()).execute().close()
+            }
+        }
+    }
+
+    /** Low on memory: give back image memory (the TV's idle player is released by its screen). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW && ::container.isInitialized) {
+            runCatching { coil.Coil.imageLoader(this).memoryCache?.clear() }
+        }
     }
 
     /** One image loader for the app: a large disk cache so artwork doesn't reload, short fade-ins,
@@ -49,7 +74,10 @@ class MosalsalatApp : Application(), ImageLoaderFactory {
         val tv = isTelevision(this)
         return ImageLoader.Builder(this)
             .crossfade(200)
-            .memoryCache { MemoryCache.Builder(this).maxSizePercent(if (tv) 0.20 else 0.25).build() }
+            .memoryCache {
+                val share = when { tv && container.settings.tvLight -> 0.12; tv -> 0.20; else -> 0.25 }
+                MemoryCache.Builder(this).maxSizePercent(share).build()
+            }
             .diskCache {
                 DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(300L * 1024 * 1024).build()
             }
@@ -60,6 +88,8 @@ class MosalsalatApp : Application(), ImageLoaderFactory {
             .build()
     }
 }
+
+private val PRECONNECT = listOf("https://i.ytimg.com/", "https://image.tmdb.org/")
 
 /** Manual dependency container — the app is small enough not to need a DI framework. */
 class AppContainer(app: Application) {

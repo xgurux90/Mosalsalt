@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import coil.imageLoader
+
 import app.mosalsalat.ui.components.LoadEpisodes
 import app.mosalsalat.ui.components.FirstLoad
 import androidx.compose.ui.draw.blur
@@ -57,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -131,9 +134,11 @@ fun TvArt(urls: List<String>, modifier: Modifier, contentScale: ContentScale = C
 /** Full-screen artwork that follows the focused title, slowly zooming. */
 @Composable
 fun TvBackdrop(series: Series?, strong: Boolean, previewing: Boolean = false) {
+    // Light mode (small TVs): still artwork, no redraw every frame.
+    val light = LocalContainer.current.settings.tvLight
     val zoom = rememberInfiniteTransition(label = "kenburns")
     // Read only inside graphicsLayer: the zoom redraws on the GPU without recomposing.
-    val scale = zoom.animateFloat(
+    val scale = if (light) remember { mutableFloatStateOf(1f) } else zoom.animateFloat(
         1f, 1.08f, infiniteRepeatable(tween(30_000, easing = LinearEasing), RepeatMode.Reverse), label = "zoom",
     )
     val dim = animateFloatAsState(if (strong) 1f else 0.45f, tween(500), label = "dim")
@@ -142,7 +147,7 @@ fun TvBackdrop(series: Series?, strong: Boolean, previewing: Boolean = false) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // While a muted preview plays (underneath), only the shading is drawn over it.
     Box(Modifier.fillMaxSize().then(if (previewing) Modifier else Modifier.background(bg))) {
-        if (!previewing) Crossfade(series, animationSpec = tween(600), label = "backdrop") { s ->
+        if (!previewing) Crossfade(series, animationSpec = tween(if (light) 200 else 600), label = "backdrop") { s ->
             if (s != null) {
                 if (s.backdrop != null) {
                     TvArt(
@@ -218,6 +223,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val user by container.userData.data.collectAsStateWithLifecycle()
     val index = state.index
+    androidx.activity.compose.ReportDrawnWhen { !index?.catalog?.series.isNullOrEmpty() }
     if (index == null || index.catalog.series.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (state.refreshing) FirstLoad(state.progress)
@@ -250,6 +256,22 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
     val bannerFocus = remember { FocusRequester() }
 
     LaunchedEffect(kind) { memory.restoreFocus(bannerFocus) }
+    // Moving down the page: the next two rows' posters are fetched now (to the disk cache), so
+    // they are there when the rows scroll in instead of loading one by one.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(focus.card, rows) {
+        val at = rows.indexOfFirst { it.key == memory.focusedRow }.takeIf { it >= 0 } ?: -1
+        delay(300)   // only once focus settles
+        for (row in rows.drop(at + 1).take(2)) {
+            for (s in row.items.take(8)) {
+                val url = s.poster ?: continue
+                context.imageLoader.enqueue(
+                    coil.request.ImageRequest.Builder(context).data(url)
+                        .memoryCachePolicy(coil.request.CachePolicy.DISABLED).build(),
+                )
+            }
+        }
+    }
     // A card that keeps focus for 2 s: its first episode plays muted behind the page.
     TvPreview(if (focus.bannerFocused) null else focus.card)
     // Back: start of row → top of page → side menu.
@@ -318,7 +340,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
                                         contentPadding = PaddingValues(horizontal = TvPadH, vertical = 10.dp),
                                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                                     ) {
-                                        itemsIndexed(continueItems, key = { _, it -> it.series.id }) { i, item ->
+                                        itemsIndexed(continueItems, key = { _, it -> it.series.id }, contentType = { _, _ -> "continue" }) { i, item ->
                                             TvWideCard(
                                                 image = YouTubeLinks.thumbnail(item.ref.episode.v, "hqdefault"),
                                                 title = item.series.title,
@@ -340,7 +362,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
                             }
                         }
                         rows.forEach { row ->
-                            item(key = row.key) {
+                            item(key = row.key, contentType = "row") {
                                 TvSeriesRow(
                                     row.title, row.key, row.items, memory,
                                     onFocus = { focus.card = it },

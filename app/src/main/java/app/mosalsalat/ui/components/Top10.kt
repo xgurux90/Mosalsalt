@@ -56,7 +56,7 @@ fun Top10Row(title: String, series: List<Series>, onOpen: (Series, String) -> Un
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        itemsIndexed(series, key = { _, s -> s.id }) { i, s ->
+        itemsIndexed(series, key = { _, s -> s.id }, contentType = { _, _ -> "top10" }) { i, s ->
             val key = "top10/${s.id}"
             Row(verticalAlignment = Alignment.Bottom) {
                 RankNumber(i + 1, modifier = Modifier.offset(x = 10.dp).padding(bottom = 30.dp))

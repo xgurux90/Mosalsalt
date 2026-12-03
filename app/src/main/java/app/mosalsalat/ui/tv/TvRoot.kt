@@ -52,6 +52,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.key
@@ -259,16 +260,50 @@ fun TvRoot(openPlay: Pair<String, String>? = null, openSeries: String? = null, o
     }
     // Made again when quality or subtitles change in Settings (they are fixed when the player starts).
     val playerConfig by container.settings.playerConfig.collectAsStateWithLifecycle()
-    val host = remember(playerConfig) { TvPlayerHost(context, container.settings) }
+    var splash by rememberSaveable { mutableStateOf(true) }
+    val current = nav.current
+    // The player is a whole web browser (100+ MB on some TVs). When Android runs short of
+    // memory and no episode is playing, it is let go, and made again when one is opened or
+    // the app comes back to the front.
+    var playerDropped by remember { mutableStateOf(false) }
+    val inPlayer by rememberUpdatedState(current is TvDest.Play)
+    DisposableEffect(context) {
+        val callbacks = object : android.content.ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) {
+                val background = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
+                val critical = level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+                if ((background || critical) && !inPlayer) {
+                    chrome.preview = null
+                    playerDropped = true
+                }
+            }
+            override fun onConfigurationChanged(newConfig: Configuration) {}
+            @Deprecated("Deprecated in Java") override fun onLowMemory() {
+                if (!inPlayer) { chrome.preview = null; playerDropped = true }
+            }
+        }
+        context.applicationContext.registerComponentCallbacks(callbacks)
+        onDispose { context.applicationContext.unregisterComponentCallbacks(callbacks) }
+    }
+    LaunchedEffect(current) { if (current is TvDest.Play) playerDropped = false }
+    DisposableEffect(lifecycleOwner) {
+        val o = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_START) playerDropped = false
+        }
+        lifecycleOwner.lifecycle.addObserver(o)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(o) }
+    }
+    val host = remember(playerConfig, playerDropped) {
+        if (playerDropped) null else TvPlayerHost(context, container.settings)
+    }
     DisposableEffect(lifecycleOwner, host) {
+        if (host == null) return@DisposableEffect onDispose {}
         lifecycleOwner.lifecycle.addObserver(host.view)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(host.view)
             host.view.release()
         }
     }
-    var splash by rememberSaveable { mutableStateOf(true) }
-    val current = nav.current
 
     // "Play on TV" from the phone: open the episode it asked for.
     LaunchedEffect(Unit) {
@@ -382,8 +417,8 @@ fun TvRoot(openPlay: Pair<String, String>? = null, openSeries: String? = null, o
             ) {
                 // The video sits underneath everything; it only takes the screen while playing.
                 val playing = current is TvDest.Play
-                LaunchedEffect(playing) { if (!playing) host.player?.pause() }
-                key(host) {
+                LaunchedEffect(playing) { if (!playing) host?.player?.pause() }
+                if (host != null) key(host) {
                     AndroidView(
                         factory = {
                             (host.view.parent as? android.view.ViewGroup)?.removeView(host.view)

@@ -52,6 +52,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            // Drops pictures and layouts nothing uses (mostly from libraries).
+            isShrinkResources = true
             // F-Droid signs with its own key: -Punsigned=true leaves the APK unsigned.
             signingConfig = if (findProperty("unsigned")?.toString() == "true") null else signingConfigs.getByName("shared")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -59,13 +61,26 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("shared")
         }
+        // For measuring (baselineprofile module, "Performance" workflow): exactly the release
+        // build (shrunk, optimised, startup profile included), installable next to nothing else.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("shared")
+            matchingFallbacks += listOf("release")
+        }
         // For recording the startup profile (baselineprofile module): release code, not shrunk.
         create("profiling") {
             initWith(getByName("release"))
             isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = signingConfigs.getByName("shared")
             matchingFallbacks += listOf("release")
         }
+    }
+
+    // Only the app's two languages: the libraries' translations into ~80 others are left out.
+    androidResources {
+        localeFilters += listOf("ar", "en")
     }
 
     compileOptions {
@@ -147,4 +162,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.uiautomator)
     debugImplementation(libs.compose.ui.test.manifest)
+    // Memory leaks: the debug build watches destroyed screens; LeakTest fails if one is kept.
+    debugImplementation(libs.leakcanary.android)
+    androidTestImplementation(libs.leakcanary.instrumentation)
 }

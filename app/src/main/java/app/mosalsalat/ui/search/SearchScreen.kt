@@ -230,7 +230,7 @@ fun SearchScreen(nav: Nav) {
                     item {
                         SectionHeader(plural(R.plurals.series_count, result.series.size, result.series.size))
                     }
-                    items(result.series, key = { it.series.id }) { hit ->
+                    items(result.series, key = { it.series.id }, contentType = { "hit" }) { hit ->
                         SeriesListItem(
                             hit.series,
                             onClick = {

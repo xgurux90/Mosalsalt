@@ -149,6 +149,7 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="theme_dynamic">Device colours</string>
     <string name="share">Share</string>
     <string name="skip_intro">Skip intro</string>
+    <string name="skip_recap">Skip recap</string>
     <string name="sleep_timer">Sleep timer</string>
     <string name="sleep_end_of_episode">At the end of this episode</string>
     <string name="sleep_off">Turn off timer</string>
@@ -349,4 +350,12 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="pair_prompt_title">Mosalsalat found on %1$s</string>
     <string name="pair_prompt_body">Pair the phone with this TV to keep My List and your place in sync between them. You only need the code shown on the TV.</string>
     <string name="pair_prompt_later">Later</string>
+    <string name="not_interested">Not interested</string>
+    <string name="show_again">Show again</string>
+    <string name="hidden_series">Hidden series</string>
+    <string name="hidden_series_help">Kept off Home and suggestions. Search still finds them.</string>
+    <string name="hidden_none">Nothing hidden</string>
+    <string name="often_with">Often works with</string>
+    <string name="tv_light">Light mode (for slower TVs)</string>
+    <string name="tv_light_help">No previews or moving artwork, less picture memory. On by itself on TVs with little memory. Fully applies after reopening the app.</string>
 </resources>

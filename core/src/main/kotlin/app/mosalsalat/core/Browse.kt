@@ -84,6 +84,15 @@ class CatalogIndex(val catalog: Catalog) {
 
 /** Recommendations and extra home rows. */
 object Discover {
+    /** People who appear with [name] in at least two of [works], most shared first. */
+    fun oftenWith(name: String, works: List<Series>, limit: Int = 12): List<String> =
+        works.flatMap { (it.cast + it.directors).distinct() }
+            .filter { it != name }
+            .groupingBy { it }.eachCount()
+            .filterValues { it >= 2 }
+            .entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .take(limit).map { it.key }
+
     /** How alike two series are: shared cast counts most, then genre, country, channel and era. */
     fun similarity(a: Series, b: Series): Double {
         if (a.id == b.id) return 0.0
