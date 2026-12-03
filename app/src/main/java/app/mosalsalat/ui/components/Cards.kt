@@ -154,7 +154,8 @@ fun PosterImage(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 series.ramadan?.let {
-                    AppBadge("☾ $it", BadgeStyle.RAMADAN)
+                    // with big text the poster is too narrow for both: the Ramadan year gives way
+                    AppBadge("☾ $it", BadgeStyle.RAMADAN, Modifier.weight(1f, fill = false).padding(end = 4.dp))
                 } ?: Spacer(Modifier.size(1.dp))
                 AppBadge(stringResource(R.string.episodes_short, series.episodeCount), BadgeStyle.NEUTRAL)
             }
