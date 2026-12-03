@@ -102,7 +102,7 @@ fun PersonScreen(nav: Nav, name: String) {
                     }
                 }
             }
-            items(works, key = { it.id }) { s ->
+            items(works, key = { it.id }, contentType = { "card" }) { s ->
                 val key = "person/${s.id}"
                 PosterCard(s, onClick = { nav.openSeries(s.id, key) }, width = null, sharedKey = key)
             }

@@ -449,7 +449,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
             if (season != null) {
                 val eps = season.episodes.withIndex().toList().let { if (descending) it.reversed() else it }
                 eps.forEach { (i, ep) ->
-                    item(key = "ep-${ep.v}") {
+                    item(key = "ep-${ep.v}", contentType = "episode") {
                         EpisodeRow(
                             episode = ep,
                             dated = series.isShow,

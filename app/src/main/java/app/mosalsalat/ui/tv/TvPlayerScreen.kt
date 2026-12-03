@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.player.PreloadNext
+
 import app.mosalsalat.ui.plural
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
@@ -352,6 +354,8 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         }
     }
     val started by remember { derivedStateOf { second > 0 } }
+    PreloadNext({ second }, { duration }, next?.episode?.v ?: nextElsewhere?.second,
+        nextElsewhere?.first)
 
     fun openInYouTube() {
         player?.pause()

@@ -283,7 +283,7 @@ fun TvSeriesRow(
             contentPadding = PaddingValues(horizontal = TvPadH, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            itemsIndexed(items, key = { _, it -> it.id }) { i, s ->
+            itemsIndexed(items, key = { _, it -> it.id }, contentType = { _, _ -> "card" }) { i, s ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (ranked) {
                         app.mosalsalat.ui.components.RankNumber(

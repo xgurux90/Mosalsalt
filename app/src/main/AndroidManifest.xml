@@ -37,6 +37,10 @@
         android:theme="@style/Theme.Mosalsalat"
         tools:targetApi="33">
 
+        <!-- Lets performance tools (Macrobenchmark, Perfetto) measure the release build;
+             it does not make the app debuggable. -->
+        <profileable android:shell="true" tools:targetApi="29" />
+
         <!-- Hands the downloaded update to Android's installer. -->
         <provider
             android:name="androidx.core.content.FileProvider"

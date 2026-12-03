@@ -286,7 +286,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                     contentPadding = PaddingValues(horizontal = TvPadH, vertical = 10.dp),
                                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                                 ) {
-                                    itemsIndexed(season.episodes, key = { _, e -> e.v }) { i, ep ->
+                                    itemsIndexed(season.episodes, key = { _, e -> e.v }, contentType = { _, _ -> "episode" }) { i, ep ->
                                         val watched = ep.v in user.watched
                                         TvWideCard(
                                             image = YouTubeLinks.thumbnail(ep.v),
@@ -407,7 +407,7 @@ fun TvGrid(
             verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = modifier.fillMaxWidth(),
         ) {
-            itemsIndexed(items, key = { _, it -> it.id }) { i, s ->
+            itemsIndexed(items, key = { _, it -> it.id }, contentType = { _, _ -> "card" }) { i, s ->
                 TvPosterCard(
                     s,
                     onFocus = { memory.onFocused(gridKey, s.id, i) },

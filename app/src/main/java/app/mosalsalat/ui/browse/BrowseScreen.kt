@@ -78,7 +78,7 @@ fun BrowseScreen(nav: Nav, initial: Filter) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(results, key = { it.id }) { s ->
+                    items(results, key = { it.id }, contentType = { "card" }) { s ->
                         PosterCard(s, onClick = { nav.openSeries(s.id) }, width = null)
                     }
                 }

@@ -59,6 +59,13 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("shared")
         }
+        // For measuring (baselineprofile module, "Performance" workflow): exactly the release
+        // build (shrunk, optimised, startup profile included), installable next to nothing else.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("shared")
+            matchingFallbacks += listOf("release")
+        }
         // For recording the startup profile (baselineprofile module): release code, not shrunk.
         create("profiling") {
             initWith(getByName("release"))

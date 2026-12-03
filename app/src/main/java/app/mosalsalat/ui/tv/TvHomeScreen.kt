@@ -218,6 +218,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val user by container.userData.data.collectAsStateWithLifecycle()
     val index = state.index
+    androidx.activity.compose.ReportDrawnWhen { !index?.catalog?.series.isNullOrEmpty() }
     if (index == null || index.catalog.series.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (state.refreshing) FirstLoad(state.progress)
@@ -318,7 +319,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
                                         contentPadding = PaddingValues(horizontal = TvPadH, vertical = 10.dp),
                                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                                     ) {
-                                        itemsIndexed(continueItems, key = { _, it -> it.series.id }) { i, item ->
+                                        itemsIndexed(continueItems, key = { _, it -> it.series.id }, contentType = { _, _ -> "continue" }) { i, item ->
                                             TvWideCard(
                                                 image = YouTubeLinks.thumbnail(item.ref.episode.v, "hqdefault"),
                                                 title = item.series.title,
@@ -340,7 +341,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
                             }
                         }
                         rows.forEach { row ->
-                            item(key = row.key) {
+                            item(key = row.key, contentType = "row") {
                                 TvSeriesRow(
                                     row.title, row.key, row.items, memory,
                                     onFocus = { focus.card = it },

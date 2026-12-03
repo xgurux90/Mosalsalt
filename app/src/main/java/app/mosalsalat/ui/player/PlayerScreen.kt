@@ -206,6 +206,8 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
         derivedStateOf { next != null && countdown == null && duration > 60 && duration - second in 1..40 }
     }
     val setDuration: (Int) -> Unit = { duration = it }
+    PreloadNext({ second }, { duration }, next?.episode?.v ?: nextElsewhere?.second,
+        nextElsewhere?.first)
 
     // Kids profile: daily viewing limit (pauses and asks for the parent PIN when used up).
     val kids = container.profiles.current.collectAsStateWithLifecycle().value.kids
@@ -537,7 +539,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                     val listState = rememberLazyListState(initialFirstVisibleItemIndex = ref.indexInSeason.coerceAtLeast(0))
                     LaunchedEffect(currentVid) { listState.animateScrollToItem(ref.indexInSeason.coerceAtLeast(0)) }
                     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
-                        itemsIndexed(ref.season.episodes, key = { _, e -> e.v }) { _, ep ->
+                        itemsIndexed(ref.season.episodes, key = { _, e -> e.v }, contentType = { _, _ -> "episode" }) { _, ep ->
                             val isCurrent = ep.v == ref.episode.v
                             Row(
                                 Modifier

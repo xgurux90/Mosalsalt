@@ -394,7 +394,7 @@ fun SeriesRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(series, key = { it.id }) { s ->
+        items(series, key = { it.id }, contentType = { "card" }) { s ->
             val key = "$rowKey/${s.id}"
             PosterCard(s, onClick = { onOpen(s, key) }, badge = badge(s), sharedKey = key)
         }
