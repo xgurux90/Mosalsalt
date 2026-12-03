@@ -165,6 +165,7 @@ crash-reports/  crash reports to decode (see below)
 | **Android APK** | Unit tests, release build, Lint report, GitHub release with the APK and its code map. |
 | **UI tests** | Runs the app on a phone and an Android TV emulator: screens, Back and focus, page flow, features, memory leaks (LeakCanary), accessibility (every button labelled, pages have headings), the largest text size in Arabic and English with cut-off text checks and screenshots, and performance numbers. |
 | **Screenshots** | Store screenshots (phone and TV, Arabic and English), icon and feature graphic. |
+| **Catalog quality** | Once a week checks the published catalog for series whose data looks wrong (year, titles that look like video titles, the same title twice, very short series, a playlist in two series) and keeps one open issue labelled `catalog-quality` up to date. Nothing is changed. |
 | **Visual baselines** | Records the reference pictures the UI tests compare the building blocks against (TV menu, cards, buttons). Run it after an intended change in looks. |
 | **Performance** | Measures the release build on a phone and a TV emulator (start-up time, frame times while scrolling Home and opening a series) and compares them with the last run on main; slower by more than 10% shows a warning. |
 | **Startup profile** | Records which code runs when the app starts and opens its main screens; Android compiles it ahead of time on install (faster first start). |

@@ -88,6 +88,12 @@ fun PersonScreen(nav: Nav, name: String) {
         val years = remember(works) { works.mapNotNull { it.year } }
         val oftenWith = remember(works) { Discover.oftenWith(name, works) }
         val info = app.mosalsalat.ui.components.rememberPersonInfo(name)
+        val mostWatched = remember(works) { works.takeIf { it.size >= 3 }?.filter { it.views > 0 }?.maxByOrNull { it.views } }
+        val timeline: List<Pair<Int?, List<app.mosalsalat.core.Series>>> = remember(works) {
+            val groups = works.groupBy { s -> s.year?.let { it / 10 * 10 } }
+            if (works.size < 6 || groups.size < 2) listOf(null to works)
+            else groups.entries.sortedByDescending { it.key ?: Int.MIN_VALUE }.map { it.key to it.value }
+        }
 
         LazyVerticalGrid(
             columns = GridCells.Adaptive(108.dp),
@@ -160,9 +166,23 @@ fun PersonScreen(nav: Nav, name: String) {
                     app.mosalsalat.ui.components.PeopleRow(oftenWith, index.catalog.people) { nav.openPerson(it) }
                 }
             }
-            items(works, key = { it.id }, contentType = { "card" }) { s ->
-                val key = "person/${s.id}"
-                PosterCard(s, onClick = { nav.openSeries(s.id, key) }, width = null, sharedKey = key)
+            // Career timeline: by decade, newest first (when there are enough works to group);
+            // their most-watched series is marked.
+            val mostWatchedBadge = stringResource(R.string.most_watched_badge)
+            timeline.forEach { (decade, list) ->
+                if (timeline.size > 1) item(key = "decade-$decade", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+                    Text(
+                        if (decade == null) stringResource(R.string.unknown_year)
+                        else stringResource(R.string.person_lifespan, decade.toString(), (decade + 9).toString()),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 6.dp).semantics { heading() },
+                    )
+                }
+                items(list, key = { it.id }, contentType = { "card" }) { s ->
+                    val key = "person/${s.id}"
+                    PosterCard(s, onClick = { nav.openSeries(s.id, key) }, width = null, sharedKey = key,
+                        badge = if (s.id == mostWatched?.id) mostWatchedBadge else null)
+                }
             }
         }
     }

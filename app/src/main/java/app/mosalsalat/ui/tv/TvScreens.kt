@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -392,6 +393,38 @@ fun TvSettingsScreen(nav: TvNav) {
                     TvButton(stringResource(app.mosalsalat.ui.settings.TEXT_SIZE_LABELS[i]),
                         if (textScale == sc) Icons.Filled.Check else null, primary = textScale == sc,
                         onClick = { settings.setTextScale(sc) })
+                }
+            }
+            // Arrange Home: Select shows / hides a part; the button under it moves it up (earlier on Home).
+            run {
+                val S = app.mosalsalat.ui.home.HomeSections
+                val order = S.order.filter { it in S.TV }
+                Section(stringResource(R.string.arrange_home))
+                androidx.compose.foundation.lazy.LazyRow(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = TvPadH, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(order.size, key = { order[it] }) { i ->
+                        val key = order[i]
+                        val shown = key !in S.hidden
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TvButton(stringResource(S.title(key)), if (shown) Icons.Filled.Check else Icons.Filled.Close,
+                                primary = shown,
+                                onClick = { settings.homeHidden = if (shown) S.hidden + key else S.hidden - key })
+                            if (i > 0) {
+                                TvButton(stringResource(R.string.move_up), Icons.Filled.KeyboardArrowUp, onClick = {
+                                    val all = S.order.toMutableList()
+                                    val a = all.indexOf(key); val b = all.indexOf(order[i - 1])
+                                    all[a] = order[i - 1]; all[b] = key
+                                    settings.homeOrder = all
+                                })
+                            }
+                        }
+                    }
+                    if (S.order != S.DEFAULT || S.hidden.isNotEmpty()) item(key = "reset") {
+                        TvButton(stringResource(R.string.reset_order), Icons.Filled.Refresh,
+                            onClick = { settings.homeOrder = emptyList(); settings.homeHidden = emptySet() })
+                    }
                 }
             }
             // "Not interested" series, each with a way back.

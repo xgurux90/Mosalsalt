@@ -452,7 +452,13 @@ fun TvPersonScreen(nav: TvNav, name: String) {
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(oftenWith, key = { it }) { other ->
-                    TvButton(other, Icons.Filled.Person, onClick = { nav.go(TvDest.Person(other)) })
+                    Column(Modifier.width(104.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.tvFocus(CircleShape, onClick = { nav.go(TvDest.Person(other)) })) {
+                            PersonAvatar(other, index.catalog.people[other], 72.dp)
+                        }
+                        Text(other, style = MaterialTheme.typography.labelLarge, maxLines = 2, textAlign = TextAlign.Center,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                    }
                 }
             }
         }

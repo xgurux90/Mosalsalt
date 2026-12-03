@@ -41,6 +41,8 @@ class MosalsalatApp : Application(), ImageLoaderFactory {
         container = AppContainer(this)
         app.mosalsalat.ui.Labels.favouriteCountries = container.settings.homeCountries
         app.mosalsalat.ui.Labels.favouriteGenres = container.settings.favouriteGenres
+        app.mosalsalat.ui.home.HomeSections.order = app.mosalsalat.ui.home.HomeSections.ordered(container.settings.homeOrder)
+        app.mosalsalat.ui.home.HomeSections.hidden = container.settings.homeHidden
         container.catalog.start()
         // Not needed for the first screen: off the main thread, so start-up doesn't wait for it.
         container.scope.launch(Dispatchers.IO) {

@@ -131,6 +131,22 @@ class Settings(context: Context) {
             app.mosalsalat.ui.Labels.favouriteCountries = v
         }
 
+    /** Order of the parts of Home (Settings > Arrange Home); empty = the default order. */
+    var homeOrder: List<String>
+        get() = (prefs.getString("home_order", "") ?: "").split(',').filter { it.isNotBlank() }
+        set(v) {
+            prefs.edit { putString("home_order", v.joinToString(",")) }
+            app.mosalsalat.ui.home.HomeSections.order = app.mosalsalat.ui.home.HomeSections.ordered(v)
+        }
+
+    /** Parts of Home the user hid. */
+    var homeHidden: Set<String>
+        get() = (prefs.getString("home_hidden", "") ?: "").split(',').filter { it.isNotBlank() }.toSet()
+        set(v) {
+            prefs.edit { putString("home_hidden", v.joinToString(",")) }
+            app.mosalsalat.ui.home.HomeSections.hidden = v
+        }
+
     /** Genres whose home rows come first (chosen at first start or in Settings). */
     var favouriteGenres: List<String>
         get() = (prefs.getString("fav_genres", "") ?: "").split(',').filter { it.isNotBlank() }

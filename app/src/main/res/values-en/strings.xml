@@ -372,4 +372,20 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="person_more">More</string>
     <string name="person_less">Less</string>
     <string name="person_source">Source: elCinema</string>
+    <string name="section_mylist">My List (new episodes)</string>
+    <string name="section_for_you">Suggestions for you</string>
+    <string name="section_kinds">Sections</string>
+    <string name="section_ramadan">Latest Ramadan</string>
+    <string name="section_countries">By country</string>
+    <string name="section_moods">By mood</string>
+    <string name="section_decades">By decade</string>
+    <string name="arrange_home">Arrange Home</string>
+    <string name="arrange_home_help">Hide what you don\'t want and change the order. The banner stays at the top.</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="reset_order">Original order</string>
+    <string name="home_shown">Shown</string>
+    <string name="home_hidden">Hidden</string>
+    <string name="most_watched_badge">Most watched</string>
+    <string name="unknown_year">No year</string>
 </resources>

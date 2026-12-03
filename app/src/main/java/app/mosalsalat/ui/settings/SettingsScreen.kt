@@ -260,6 +260,7 @@ fun SettingsScreen(nav: Nav) {
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            ArrangeHome()
             HiddenSeries()
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -322,6 +323,50 @@ fun SettingsScreen(nav: Nav) {
 }
 
 /** Series marked "Not interested", each with a way back. */
+/** Settings > Arrange Home: show / hide each part of Home and move it up or down. */
+@Composable
+private fun ArrangeHome() {
+    val settings = LocalContainer.current.settings
+    val S = app.mosalsalat.ui.home.HomeSections
+    val order = S.order.filter { it in S.PHONE }
+    val hidden = S.hidden
+    Section(stringResource(R.string.arrange_home))
+    Text(stringResource(R.string.arrange_home_help), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    order.forEachIndexed { i, key ->
+        val shown = key !in hidden
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(
+                checked = shown,
+                onCheckedChange = { settings.homeHidden = if (it) hidden - key else hidden + key },
+            )
+            Text(stringResource(S.title(key)), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                color = if (shown) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            fun move(by: Int) {
+                // moves within the whole list (TV-only parts keep their place)
+                val all = S.order.toMutableList()
+                val target = order.getOrNull(i + by) ?: return
+                val a = all.indexOf(key); val b = all.indexOf(target)
+                all[a] = target; all[b] = key
+                settings.homeOrder = all
+            }
+            androidx.compose.material3.IconButton(onClick = { move(-1) }, enabled = i > 0) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowUp,
+                    stringResource(R.string.move_up))
+            }
+            androidx.compose.material3.IconButton(onClick = { move(1) }, enabled = i < order.lastIndex) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowDown,
+                    stringResource(R.string.move_down))
+            }
+        }
+    }
+    if (S.order != S.DEFAULT || hidden.isNotEmpty()) {
+        TextButton(onClick = { settings.homeOrder = emptyList(); settings.homeHidden = emptySet() }) {
+            Text(stringResource(R.string.reset_order))
+        }
+    }
+}
+
 @Composable
 private fun HiddenSeries() {
     val container = LocalContainer.current

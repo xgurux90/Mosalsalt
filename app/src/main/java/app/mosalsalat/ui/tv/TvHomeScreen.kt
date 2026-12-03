@@ -334,7 +334,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
                                 }
                             }
                         }
-                        if (continueItems.isNotEmpty()) {
+                        if (continueItems.isNotEmpty() && app.mosalsalat.ui.home.HomeSections.CONTINUE !in app.mosalsalat.ui.home.HomeSections.hidden) {
                             item(key = "continue") {
                                 TvRowFrame(stringResource(R.string.row_continue)) {
                                     LazyRow(
@@ -504,7 +504,9 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
     val moodTitles = listOf(Discover.MOOD_SHORT_COMEDY, Discover.MOOD_FAMILY, Discover.MOOD_RAMADAN_CLASSICS)
         .associateWith { stringResource(app.mosalsalat.ui.home.moodTitle(it)) }
     val titleAlmost = stringResource(R.string.row_almost_done)
-    return remember(index, kind, kids, user.myList, user.ratings, user.watched, homeCountries, genreKeys) {
+    val order = app.mosalsalat.ui.home.HomeSections.order
+    val hidden = app.mosalsalat.ui.home.HomeSections.hidden
+    return remember(index, kind, kids, user.myList, user.ratings, user.watched, homeCountries, genreKeys, order, hidden) {
         val disliked = user.disliked
         val now = System.currentTimeMillis() / 1000
         val ok: (Series) -> Boolean = { (kind == null || it.kind == kind) && (!kids || it.isForKids()) && it.id !in disliked }
@@ -549,6 +551,9 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
                 }
             }
         }.filter { it.items.size >= 3 || (it.key == "almost" && it.items.size >= 2) }
+            // Settings > Arrange Home: hidden parts out, the rest in the chosen order (rows of a part keep theirs).
+            .filter { app.mosalsalat.ui.home.HomeSections.ofTvRow(it.key) !in hidden }
+            .sortedBy { order.indexOf(app.mosalsalat.ui.home.HomeSections.ofTvRow(it.key)).let { i -> if (i < 0) Int.MAX_VALUE else i } }
     }
 }
 
