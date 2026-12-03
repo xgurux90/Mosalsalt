@@ -83,6 +83,11 @@ class Updater(context: Context, private val http: OkHttpClient) {
         val dir = File(app.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "Mosalsalat-${update.version}.apk")
+        // Only this app's own GitHub releases, and nothing bigger than an APK could be.
+        if (!update.apkUrl.startsWith(BuildConfig.REPO_URL + "/releases/download/")) {
+            Log.w(TAG, "update link is not one of this app's releases: ${update.apkUrl}")
+            return@withContext false
+        }
         val ok = runCatching {
             http.newCall(Request.Builder().url(update.apkUrl).build()).execute().use { resp ->
                 if (!resp.isSuccessful) return@runCatching false
@@ -97,6 +102,7 @@ class Updater(context: Context, private val http: OkHttpClient) {
                             if (n < 0) break
                             out.write(buf, 0, n)
                             done += n
+                            if (done > MAX_APK_BYTES) return@runCatching false
                             if (total > 0) _progress.value = (done.toFloat() / total).coerceIn(0f, 1f)
                         }
                     }
@@ -134,6 +140,7 @@ class Updater(context: Context, private val http: OkHttpClient) {
         val enabled: Boolean get() = BuildConfig.SELF_UPDATE
         private const val TAG = "Updater"
         private const val CHECK_EVERY_MS = 12L * 60 * 60 * 1000
+        private const val MAX_APK_BYTES = 200L * 1024 * 1024
 
         /** Reads GitHub's "latest release" answer; the version code is the last number of the tag (v1.0.45 -> 45). */
         fun parseRelease(json: String): AppUpdate? {

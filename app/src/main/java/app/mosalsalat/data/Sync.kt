@@ -106,8 +106,11 @@ class SyncServer(context: Context, private val userData: UserDataRepository, pri
     private var socket: ServerSocket? = null
     private var job: Job? = null
     private var registration: NsdManager.RegistrationListener? = null
+    private val busy = java.util.concurrent.Semaphore(MAX_CLIENTS)
+    private val guard = Any()
     private var wrongCodes = 0
     private var lockedUntil = 0L
+    private var lockMs = 60_000L
 
     fun start() {
         if (job != null) return
@@ -116,7 +119,12 @@ class SyncServer(context: Context, private val userData: UserDataRepository, pri
         job = scope.launch(Dispatchers.IO) {
             while (isActive && !server.isClosed) {
                 val client = runCatching { server.accept() }.getOrNull() ?: break
-                launch { runCatching { handle(client) }.onFailure { Log.w(TAG, "sync request failed", it) } }
+                // A few at a time: a phone makes one request at once; more is someone trying codes.
+                if (!busy.tryAcquire()) { runCatching { client.close() }; continue }
+                launch {
+                    try { runCatching { handle(client) }.onFailure { Log.w(TAG, "sync request failed", it) } }
+                    finally { busy.release() }
+                }
             }
         }
         register(server.localPort)
@@ -162,12 +170,24 @@ class SyncServer(context: Context, private val userData: UserDataRepository, pri
             out.flush()
         }
         val now = System.currentTimeMillis()
-        if (now < lockedUntil) return reply(429, "\"too many wrong codes, wait a minute\"")
-        if (req.headers["x-sync-code"] != code) {
-            if (++wrongCodes >= 5) { wrongCodes = 0; lockedUntil = now + 60_000 }
-            return reply(403, "\"wrong code\"")
+        // 5 wrong codes lock pairing for a minute, then twice as long each time (up to a day):
+        // guessing the 6-digit code would take years. One lock for all connections together.
+        val verdict = synchronized(guard) {
+            when {
+                now < lockedUntil -> 429
+                !sameCode(req.headers["x-sync-code"], code) -> {
+                    if (++wrongCodes >= 5) {
+                        wrongCodes = 0
+                        lockedUntil = now + lockMs
+                        lockMs = (lockMs * 2).coerceAtMost(24 * 60 * 60_000L)
+                    }
+                    403
+                }
+                else -> { wrongCodes = 0; lockMs = 60_000L; 200 }
+            }
         }
-        wrongCodes = 0
+        if (verdict == 429) return reply(429, "\"too many wrong codes, wait a while\"")
+        if (verdict == 403) return reply(403, "\"wrong code\"")
         when {
             req.method == "GET" && req.path == "/hello" -> reply(200, "\"ok\"")
             // "Play on TV": open this episode in the TV app, at the phone's position.
@@ -211,6 +231,15 @@ class SyncServer(context: Context, private val userData: UserDataRepository, pri
     }
 }
 
+private const val MAX_CLIENTS = 4
+
+/** Largest request accepted: a big watch history is a few hundred KB. */
+private const val MAX_BODY = 4_000_000
+
+/** Compares codes in constant time (how long it takes says nothing about how many digits matched). */
+private fun sameCode(given: String?, expected: String): Boolean =
+    given != null && java.security.MessageDigest.isEqual(given.toByteArray(), expected.toByteArray())
+
 private class HttpRequest(val method: String, val path: String, val headers: Map<String, String>, val body: String)
 
 /** Reads one small HTTP request (bytes, so Content-Length matches Arabic text too). */
@@ -234,7 +263,7 @@ private fun readRequest(input: BufferedInputStream): HttpRequest? {
         headers[l.substringBefore(':').trim().lowercase()] = l.substringAfter(':', "").trim()
     }
     val length = headers["content-length"]?.toIntOrNull() ?: 0
-    val body = if (length in 1..10_000_000) {
+    val body = if (length in 1..MAX_BODY) {
         val buf = ByteArray(length)
         var read = 0
         while (read < length) {
