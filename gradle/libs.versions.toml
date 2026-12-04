@@ -24,7 +24,7 @@ zxing = "3.5.3"
 webkit = "1.14.0"
 tvprovider = "1.0.0"
 profileinstaller = "1.4.1"
-benchmark = "1.4.0"
+benchmark = "1.5.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
