@@ -22,7 +22,9 @@ val repoSlug = env("GITHUB_REPOSITORY") ?: "xgurux90/Mosalsalt"
 
 android {
     namespace = "app.mosalsalat"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }   // Compose 1.13 needs 37.1
+    }
 
     defaultConfig {
         applicationId = "app.mosalsalat"

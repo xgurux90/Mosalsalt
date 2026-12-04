@@ -10,7 +10,9 @@ plugins {
  */
 android {
     namespace = "app.mosalsalat.baselineprofile"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }   // Compose 1.13 needs 37.1
+    }
 
     defaultConfig {
         minSdk = 23

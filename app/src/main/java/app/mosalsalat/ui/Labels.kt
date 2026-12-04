@@ -79,7 +79,8 @@ fun genreLabel(key: String): String = Labels.genreRes(key)?.let { stringResource
 
 @Composable
 fun countryLabel(code: String): String {
-    val name = runCatching { Locale.Builder().setRegion(code).build().getDisplayCountry(currentLocale()) }.getOrDefault("")
+    val locale = currentLocale()
+    val name = runCatching { Locale.Builder().setRegion(code).build().getDisplayCountry(locale) }.getOrDefault("")
     return name.ifBlank { code }
 }
 
