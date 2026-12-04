@@ -4,8 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -33,8 +31,10 @@ interface MediaActions {
  * Media controls for the phone player while its screen is open:
  * - headphone, Bluetooth and car buttons (play / pause / next / previous), and the same
  *   buttons in the picture-in-picture window (Android draws them from this session);
- * - pauses when a call comes in or another app starts playing sound, and when
- *   headphones are unplugged.
+ * - pauses when headphones are unplugged.
+ * Audio focus (calls, other apps playing sound) is left to YouTube's player in the WebView:
+ * it takes focus itself when it plays. Asking for focus here as well made the two take it
+ * from each other, and each time the video paused.
  * Playback itself stops when the screen turns off: YouTube's player doesn't allow
  * playing in the background.
  */
@@ -51,7 +51,6 @@ fun PlayerMediaSession(
 ) {
     val context = LocalContext.current.applicationContext
     val current by rememberUpdatedState(actions)
-    val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val session = remember {
         MediaSession(context, "Mosalsalat").apply {
             setCallback(object : MediaSession.Callback() {
@@ -65,31 +64,6 @@ fun PlayerMediaSession(
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) legacyFlags(this)
         }
     }
-    // Another app's sound or a phone call: pause (and carry on after a short interruption).
-    val focus = remember {
-        object : AudioManager.OnAudioFocusChangeListener {
-            var pausedByLoss = false
-            override fun onAudioFocusChange(change: Int) {
-                when (change) {
-                    AudioManager.AUDIOFOCUS_LOSS -> { pausedByLoss = false; current.pause() }
-                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> { pausedByLoss = true; current.pause() }
-                    AudioManager.AUDIOFOCUS_GAIN -> if (pausedByLoss) { pausedByLoss = false; current.play() }
-                }
-            }
-        }
-    }
-    val focusRequest = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(
-                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build(),
-                )
-                .setOnAudioFocusChangeListener(focus)
-                .build()
-        } else null
-    }
-
     DisposableEffect(session) {
         session.isActive = true
         // Headphones unplugged: pause instead of playing out loud.
@@ -103,7 +77,6 @@ fun PlayerMediaSession(
         )
         onDispose {
             runCatching { context.unregisterReceiver(noisy) }
-            abandonFocus(audio, focusRequest, focus)
             session.isActive = false
             session.release()
         }
@@ -134,23 +107,10 @@ fun PlayerMediaSession(
                 )
                 .build(),
         )
-        if (playing) requestFocus(audio, focusRequest, focus)
     }
 }
 
 @Suppress("DEPRECATION")   // Android 5-7 need these flags; later versions ignore them
 private fun legacyFlags(session: MediaSession) {
     session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
-}
-
-@Suppress("DEPRECATION")   // the older call, for Android 5-7
-private fun requestFocus(audio: AudioManager, request: AudioFocusRequest?, listener: AudioManager.OnAudioFocusChangeListener) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && request != null) audio.requestAudioFocus(request)
-    else audio.requestAudioFocus(listener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-}
-
-@Suppress("DEPRECATION")
-private fun abandonFocus(audio: AudioManager, request: AudioFocusRequest?, listener: AudioManager.OnAudioFocusChangeListener) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && request != null) audio.abandonAudioFocusRequest(request)
-    else audio.abandonAudioFocus(listener)
 }
