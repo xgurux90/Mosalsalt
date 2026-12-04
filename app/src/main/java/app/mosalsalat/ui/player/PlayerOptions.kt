@@ -22,12 +22,29 @@ object Captions {
     private const val OFF_JS =
         "try{player.unloadModule('captions');player.unloadModule('cc');}catch(e){}"
 
-    fun onPlaying(root: ViewGroup, settings: Settings) {
-        if (settings.subtitles != Settings.SUBS_OFF) return
+    private fun onJs(lang: String) =
+        "try{player.loadModule('captions');player.setOption('captions','track',{'languageCode':'$lang'});}catch(e){}"
+
+    /**
+     * A video started. [override]: this episode's choice from the player's CC button
+     * (null = the Settings choice, which YouTube already follows when it is on).
+     */
+    fun onPlaying(root: ViewGroup, settings: Settings, override: Boolean?) {
+        val fromSettings = settings.subtitles != Settings.SUBS_OFF
+        when {
+            override == null && fromSettings -> return
+            override ?: fromSettings -> set(root, true, settings)
+            else -> set(root, false, settings)
+        }
+    }
+
+    /** Shows or hides YouTube's captions now (shown in the Settings language, else Arabic). */
+    fun set(root: ViewGroup, on: Boolean, settings: Settings) {
         val web = root.findWebView() ?: return
-        web.evaluateJavascript(OFF_JS, null)
+        val js = if (on) onJs(settings.subtitles.takeIf { it != Settings.SUBS_OFF } ?: "ar") else OFF_JS
+        web.evaluateJavascript(js, null)
         // The captions module can load a moment after playback starts: once more shortly after.
-        web.postDelayed({ web.evaluateJavascript(OFF_JS, null) }, 1_500)
+        web.postDelayed({ web.evaluateJavascript(js, null) }, 1_500)
     }
 }
 

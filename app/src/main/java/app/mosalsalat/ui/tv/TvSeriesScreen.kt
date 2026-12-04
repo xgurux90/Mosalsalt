@@ -81,6 +81,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
@@ -154,7 +155,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                         Text(seriesMeta(series), style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
                         app.mosalsalat.ui.detail.completenessLine(series)?.let {
-                            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp))
                         }
                         if (series.genres.isNotEmpty()) {
@@ -167,7 +168,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                             }
                         }
                         series.overview?.let {
-                            Text(it, style = MaterialTheme.typography.bodyLarge.copy(shadow = TextOnArt), maxLines = 4, overflow = TextOverflow.Ellipsis,
+                            Text(it, style = tvReading().copy(shadow = TextOnArt), maxLines = 4, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 14.dp))
                         }
                         series.airs?.takeIf { series.isOngoing && it.days.isNotEmpty() }?.let {
@@ -175,7 +176,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                 color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 10.dp))
                         }
                         popularityText(series)?.let {
-                            Text(it, style = MaterialTheme.typography.bodyMedium.copy(shadow = TextOnArt), modifier = Modifier.padding(top = 4.dp))
+                            Text(it, style = MaterialTheme.typography.bodyLarge.copy(shadow = TextOnArt), modifier = Modifier.padding(top = 4.dp))
                         }
                         Row(
                             Modifier.padding(top = 26.dp).horizontalScroll(rememberScrollState()),
@@ -322,7 +323,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                             }
                         }
                         focusedSummary?.let {
-                            Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Text(it, style = tvReading(), color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = TvPadH).widthIn(max = 900.dp))
                         }
@@ -370,7 +371,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                                     onClick = { nav.go(TvDest.Person(name)) },
                                                 ),
                                             ) { PersonAvatar(name, index.catalog.people[name], 96.dp) }
-                                            Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 2, textAlign = TextAlign.Center,
+                                            Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2, textAlign = TextAlign.Center,
                                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                                         }
                                     }
@@ -436,7 +437,7 @@ fun TvPersonScreen(nav: TvNav, name: String) {
                                 .tvFocus(onClick = { expanded = !expanded }, shape = RoundedCornerShape(12.dp), scale = 1.02f, glow = false)
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
-                            Text(bio, style = MaterialTheme.typography.bodyLarge,
+                            Text(bio, style = tvReading(),
                                 maxLines = if (expanded) 14 else 3, overflow = TextOverflow.Ellipsis)
                             Text(
                                 stringResource(if (expanded) R.string.person_less else R.string.person_more) +
@@ -463,7 +464,7 @@ fun TvPersonScreen(nav: TvNav, name: String) {
                             Box(Modifier.tvFocus(CircleShape, onClick = { nav.go(TvDest.Person(other)) })) {
                                 PersonAvatar(other, index.catalog.people[other], 72.dp)
                             }
-                            Text(other, style = MaterialTheme.typography.labelLarge, maxLines = 2, textAlign = TextAlign.Center,
+                            Text(other, style = MaterialTheme.typography.titleSmall, maxLines = 2, textAlign = TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                         }
                     }
@@ -508,3 +509,7 @@ fun TvGrid(
         }
     }
 }
+
+/** Longer text on the TV (story, biography, episode summary): read from the sofa, so bigger and airier. */
+@Composable
+private fun tvReading() = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp, lineHeight = 30.sp)

@@ -30,6 +30,9 @@ class PhonePlayerHost(context: Context, settings: Settings, saveData: Boolean = 
     var player by mutableStateOf<YouTubePlayer?>(null)
         private set
 
+    /** This episode's subtitles choice from the player (null: as in Settings). */
+    var captionsOn: Boolean? = null
+
     /** The screen currently using the player; it receives the player's events. */
     var listener: AbstractYouTubePlayerListener? = null
 
@@ -61,7 +64,7 @@ class PhonePlayerHost(context: Context, settings: Settings, saveData: Boolean = 
 
                 override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
                     if (state == PlayerConstants.PlayerState.PLAYING) {
-                        app.mosalsalat.ui.player.Captions.onPlaying(this@apply, settings)
+                        app.mosalsalat.ui.player.Captions.onPlaying(this@apply, settings, captionsOn)
                     }
                     listener?.onStateChange(youTubePlayer, state)
                 }

@@ -388,4 +388,9 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="home_hidden">Hidden</string>
     <string name="most_watched_badge">Most watched</string>
     <string name="unknown_year">No year</string>
+    <string name="captions_show">Show subtitles for this episode</string>
+    <string name="captions_hide">Hide subtitles for this episode</string>
+    <string name="pause_headphones">Paused: headphones unplugged</string>
+    <string name="pause_button">Paused by a headset, Bluetooth or notification button</string>
+    <string name="pause_sleep">Paused by the sleep timer</string>
 </resources>

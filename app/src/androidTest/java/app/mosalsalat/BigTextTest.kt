@@ -86,6 +86,17 @@ class BigTextTest {
                 clipped += check("$lang series")
                 shell("screencap -p $out/${lang}_${kind}_series.png")
             }
+            if (kind == "tv") {
+                // The busiest actor's page: name, facts, biography, "often with" and their series.
+                val person = series.cast.firstOrNull()
+                if (person != null) {
+                    ActivityScenario.launch<MainActivity>(Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_PERSON, person)).use {
+                        Thread.sleep(4_000)
+                        clipped += check("$lang person")
+                        shell("screencap -p $out/${lang}_${kind}_person.png")
+                    }
+                }
+            }
             if (kind == "phone") {
                 ActivityScenario.launch<MainActivity>(Intent(ctx, MainActivity::class.java).setAction(MainActivity.ACTION_MY_LIST)).use {
                     Thread.sleep(3_000)

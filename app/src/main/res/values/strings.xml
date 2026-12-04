@@ -390,4 +390,9 @@
     <string name="home_hidden">مخفي</string>
     <string name="most_watched_badge">الأكثر مشاهدة</string>
     <string name="unknown_year">بلا سنة</string>
+    <string name="captions_show">إظهار الترجمة لهذه الحلقة</string>
+    <string name="captions_hide">إخفاء الترجمة لهذه الحلقة</string>
+    <string name="pause_headphones">توقّف لأن السماعة فُصلت</string>
+    <string name="pause_button">توقّف من زر السماعة أو البلوتوث أو الإشعار</string>
+    <string name="pause_sleep">توقّف بمؤقّت النوم</string>
 </resources>
