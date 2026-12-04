@@ -26,7 +26,7 @@ import app.mosalsalat.R
 import app.mosalsalat.core.Discover
 import app.mosalsalat.core.Series
 import app.mosalsalat.ui.tv.backdropsOf
-import coil.load
+import coil3.load
 
 /**
  * Screensaver: slowly zooming artwork of the series in My List (and featured
@@ -186,7 +186,7 @@ class BackdropDream : DreamService() {
             listener(
                 onError = { _, _ -> loadFirstWorking(view, urls, i + 1, onReady) },
                 onSuccess = { _, result ->
-                    if (result.drawable.intrinsicWidth in 1..130 && i < urls.lastIndex) loadFirstWorking(view, urls, i + 1, onReady)
+                    if (result.image.width in 1..130 && i < urls.lastIndex) loadFirstWorking(view, urls, i + 1, onReady)
                     else onReady()
                 },
             )

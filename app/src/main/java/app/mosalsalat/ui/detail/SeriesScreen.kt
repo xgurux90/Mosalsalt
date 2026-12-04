@@ -15,6 +15,7 @@ import app.mosalsalat.ui.theme.titleLettering
 import app.mosalsalat.ui.components.BadgeStyle
 import app.mosalsalat.ui.components.AppBadge
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import android.Manifest
@@ -131,7 +132,7 @@ import app.mosalsalat.ui.player.TvHintDialog
 import app.mosalsalat.ui.seriesMeta
 import app.mosalsalat.ui.statusLabel
 import app.mosalsalat.util.YouTubeLinks
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 
 @Composable
 fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
@@ -174,7 +175,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
     val markedText = { n: Int -> resources.getQuantityString(R.plurals.marked_watched, n, n) }
     val haptic = LocalHapticFeedback.current
     val background = MaterialTheme.colorScheme.background
-    val tint = rememberImageColor(series.poster ?: series.backdrop ?: series.thumb, background)
+    val tint = rememberImageColor(series.poster ?: series.backdrop ?: series.thumb, background, known = series.color)
     val resume = remember(series, user.lastWatched, user.watched) { user.resumePoint(series) }
     var seasonIdx by rememberSaveable(series.id) {
         mutableIntStateOf(resume?.let { r -> series.seasons.indexOf(r.ref.season).coerceAtLeast(0) } ?: 0)
@@ -233,11 +234,15 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
         val detailItems: LazyListScope.() -> Unit = {
             item(key = "header") {
                 Box(Modifier.fillMaxWidth()) {
+                    // A wide picture: TMDB's backdrop or the first episode's HD thumbnail; else the
+                    // clearest frame, softened so its low resolution doesn't show (Android 12+).
                     AsyncImage(
-                        model = series.backdrop ?: series.thumb,
+                        model = series.backdrop ?: series.art ?: series.thumb,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).shimmer(),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                            .then(series.color?.let { Modifier.background(Color(0xFF000000.toInt() or it)) } ?: Modifier.shimmer())
+                            .then(if (series.backdrop == null) Modifier.blur(3.dp) else Modifier),
                     )
                     Box(
                         Modifier

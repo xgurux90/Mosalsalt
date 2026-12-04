@@ -2,12 +2,16 @@ package app.mosalsalat.ui.tv
 
 import app.mosalsalat.data.almostDone
 
-import coil.imageLoader
+import coil3.imageLoader
 
 import app.mosalsalat.ui.components.LoadEpisodes
 import app.mosalsalat.ui.components.FirstLoad
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.MutableState
@@ -107,7 +111,7 @@ import app.mosalsalat.ui.countryLabel
 import app.mosalsalat.ui.genreLabel
 import app.mosalsalat.ui.seriesMeta
 import app.mosalsalat.util.YouTubeLinks
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -125,7 +129,7 @@ fun backdropsOf(s: Series): List<String> {
     val frames = if (v == null) emptyList() else listOf("maxresdefault", "sddefault", "hqdefault").map { YouTubeLinks.thumbnail(v, it) }
     // TMDB backdrops come as 780 px wide; full-screen on a TV the 1280 px size looks sharper.
     val tmdb = listOfNotNull(s.backdrop?.replace("/w780/", "/w1280/"), s.backdrop).distinct()
-    return tmdb + frames + listOfNotNull(s.poster ?: s.thumb)
+    return (tmdb + frames + listOfNotNull(s.art, s.poster ?: s.thumb)).distinct()
 }
 
 /** Shows the first image of [urls] that loads (see [FallbackImage]). */
@@ -145,7 +149,7 @@ fun TvBackdrop(series: Series?, strong: Boolean, previewing: Boolean = false) {
     )
     val dim = animateFloatAsState(if (strong) 1f else 0.45f, tween(500), label = "dim")
     val bg = MaterialTheme.colorScheme.background
-    val tint = rememberImageColor(series?.let { it.poster ?: it.thumb }, bg)
+    val tint = rememberImageColor(series?.let { it.poster ?: it.thumb }, bg, known = series?.color)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // While a muted preview plays (underneath), only the shading is drawn over it.
     Box(Modifier.fillMaxSize().then(if (previewing) Modifier else Modifier.background(bg))) {
@@ -268,8 +272,8 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
             for (s in row.items.take(8)) {
                 val url = s.poster ?: continue
                 context.imageLoader.enqueue(
-                    coil.request.ImageRequest.Builder(context).data(url)
-                        .memoryCachePolicy(coil.request.CachePolicy.DISABLED).build(),
+                    coil3.request.ImageRequest.Builder(context).data(url)
+                        .memoryCachePolicy(coil3.request.CachePolicy.DISABLED).build(),
                 )
             }
         }
@@ -297,10 +301,31 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
     CompositionLocalProvider(LocalTvAccent provides accent) {
         Box(Modifier.fillMaxSize()) {
             HomeBackdrop(focus, featured, accent)
+            // Browsing the rows: the focused title's name and story at the top (over its artwork),
+            // the focused row lower down, and the rows above it fade away. Light mode keeps the plain list.
+            val light = container.settings.tvLight
+            val browsing by remember(focus) { derivedStateOf { !focus.bannerFocused && focus.card != null } }
+            val fade = animateFloatAsState(if (browsing && !light) 1f else 0f, tween(350), label = "rows-fade")
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val bannerHeight = maxHeight * 0.62f
-                TvPivot(fraction = 0.12f) {
-                    LazyColumn(state = memory.column, contentPadding = PaddingValues(bottom = 60.dp)) {
+                TvPivot(fraction = if (browsing && !light) 0.40f else 0.12f) {
+                    LazyColumn(
+                        state = memory.column,
+                        contentPadding = PaddingValues(bottom = 60.dp),
+                        modifier = Modifier
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                val f = fade.value
+                                if (f > 0f) {
+                                    val hidden = Color.Black.copy(alpha = 1f - f)
+                                    drawRect(
+                                        Brush.verticalGradient(0f to hidden, 0.30f to hidden, 0.38f to Color.Black),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                }
+                            },
+                    ) {
                         item(key = "banner") {
                             FeaturedBanner(
                                 items = featured,
@@ -376,6 +401,39 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
                         }
                     }
                 }
+            }
+            if (!light) FocusedTitle(focus, Modifier.align(Alignment.TopStart))
+        }
+    }
+}
+
+/** The focused card's title, details and story, once focus rests on it. */
+@Composable
+private fun FocusedTitle(focus: HomeFocus, modifier: Modifier) {
+    val target = if (focus.bannerFocused) null else focus.card
+    var shown by remember { mutableStateOf<Series?>(null) }
+    LaunchedEffect(target) {
+        if (target == null) shown = null
+        else {
+            delay(250)
+            shown = target
+        }
+    }
+    AnimatedContent(
+        targetState = shown,
+        transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) },
+        label = "focused-title",
+        modifier = modifier,
+    ) { s ->
+        if (s == null) Box(Modifier)
+        else Column(Modifier.padding(start = TvPadH, end = TvPadH, top = 36.dp).widthIn(max = 640.dp)) {
+            Text(s.title, style = titleLettering(if (s.title.length > 18) 34f else 44f), maxLines = 2,
+                overflow = TextOverflow.Ellipsis)
+            Text(seriesMeta(s), style = MaterialTheme.typography.titleMedium.copy(shadow = TextOnArt),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            s.overview?.let {
+                Text(it, style = MaterialTheme.typography.bodyLarge.copy(shadow = TextOnArt), maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }

@@ -7,10 +7,15 @@ import app.mosalsalat.data.SyncServer
 import app.mosalsalat.data.Updater
 import app.mosalsalat.data.KidsTime
 import app.mosalsalat.ui.tv.isTelevision
-import coil.memory.MemoryCache
-import coil.disk.DiskCache
-import coil.ImageLoaderFactory
-import coil.ImageLoader
+import coil3.memory.MemoryCache
+import coil3.disk.DiskCache
+import coil3.disk.directory
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.allowRgb565
+import coil3.request.crossfade
 import android.app.Application
 import androidx.compose.runtime.staticCompositionLocalOf
 import app.mosalsalat.data.CatalogRefreshWorker
@@ -30,7 +35,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
-class MosalsalatApp : Application(), ImageLoaderFactory {
+class MosalsalatApp : Application(), SingletonImageLoader.Factory {
     lateinit var container: AppContainer
         private set
 
@@ -66,27 +71,30 @@ class MosalsalatApp : Application(), ImageLoaderFactory {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= TRIM_MEMORY_RUNNING_LOW && ::container.isInitialized) {
-            runCatching { coil.Coil.imageLoader(this).memoryCache?.clear() }
+            runCatching { SingletonImageLoader.get(this).memoryCache?.clear() }
         }
     }
 
     /** One image loader for the app: a large disk cache so artwork doesn't reload, short fade-ins,
      *  and on TVs a lighter pixel format for posters (half the memory). */
-    override fun newImageLoader(): ImageLoader {
+    override fun newImageLoader(context: PlatformContext): ImageLoader {
         val tv = isTelevision(this)
+        // (Coil 3 keeps downloaded artwork without asking the servers' cache headers: YouTube
+        // thumbnails say "cache briefly", but artwork rarely changes.)
         return ImageLoader.Builder(this)
             .crossfade(200)
             .memoryCache {
                 val share = when { tv && container.settings.tvLight -> 0.12; tv -> 0.20; else -> 0.25 }
-                MemoryCache.Builder(this).maxSizePercent(share).build()
+                MemoryCache.Builder().maxSizePercent(this, share).build()
             }
             .diskCache {
                 DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(300L * 1024 * 1024).build()
             }
-            .okHttpClient { container.http }   // same connections and certificates as the catalog
-            .respectCacheHeaders(false)   // YouTube thumbnails say "cache briefly"; artwork rarely changes
             .allowRgb565(tv)
-            .components { add(DataSaverInterceptor { container.dataSaverActive() }) }
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = container.http))   // same connections and certificates as the catalog
+                add(DataSaverInterceptor { container.dataSaverActive() })
+            }
             .build()
     }
 }

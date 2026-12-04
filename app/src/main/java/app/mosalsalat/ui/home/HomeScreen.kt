@@ -101,7 +101,7 @@ import app.mosalsalat.ui.components.sharedPoster
 import app.mosalsalat.ui.components.shimmer
 import app.mosalsalat.ui.countryLabel
 import app.mosalsalat.ui.genreLabel
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 
 private const val ROW_SIZE = 20

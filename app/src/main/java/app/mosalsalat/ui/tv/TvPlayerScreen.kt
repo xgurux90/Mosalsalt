@@ -101,7 +101,7 @@ import app.mosalsalat.core.Series
 import app.mosalsalat.data.startSecondsFor
 import app.mosalsalat.ui.components.episodeLabel
 import app.mosalsalat.util.YouTubeLinks
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener

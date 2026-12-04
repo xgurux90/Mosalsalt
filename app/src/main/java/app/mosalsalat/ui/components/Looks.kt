@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.mosalsalat.core.Series
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -70,7 +70,7 @@ fun FallbackImage(urls: List<String>, modifier: Modifier, contentScale: ContentS
         modifier = modifier,
         onError = { if (i < urls.lastIndex) i++ },
         onSuccess = { st ->
-            if (st.result.drawable.intrinsicWidth in 1..130 && i < urls.lastIndex) i++
+            if (st.result.image.width in 1..130 && i < urls.lastIndex) i++
         },
     )
 }

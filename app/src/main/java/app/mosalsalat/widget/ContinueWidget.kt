@@ -4,7 +4,6 @@ import androidx.core.net.toUri
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -44,8 +43,10 @@ import app.mosalsalat.R
 import app.mosalsalat.data.ContinueItem
 import app.mosalsalat.data.continueWatching
 import app.mosalsalat.util.YouTubeLinks
-import coil.imageLoader
-import coil.request.ImageRequest
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -68,7 +69,7 @@ class ContinueWidget : GlanceAppWidget() {
 
     private suspend fun loadPicture(context: Context, url: String): Bitmap? = withTimeoutOrNull(5_000) {
         val request = ImageRequest.Builder(context).data(url).size(320, 180).allowHardware(false).build()
-        (context.imageLoader.execute(request).drawable as? BitmapDrawable)?.bitmap
+        context.imageLoader.execute(request).image?.toBitmap()
     }
 
     @Composable

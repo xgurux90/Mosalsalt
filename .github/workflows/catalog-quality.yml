@@ -23,8 +23,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Get the published catalog
+      - name: Get the latest full catalog
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # kept with the builder's state (older runs published it in the catalog branch)
+          if gh release download catalog-state -p catalog-base.json.gz -O "$RUNNER_TEMP/catalog.json.gz"; then exit 0; fi
           git fetch --depth=1 origin catalog
           git show FETCH_HEAD:catalog.json.gz > "$RUNNER_TEMP/catalog.json.gz"
 

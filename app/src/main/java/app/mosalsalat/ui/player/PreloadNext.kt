@@ -8,8 +8,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import app.mosalsalat.LocalContainer
 import app.mosalsalat.util.YouTubeLinks
-import coil.imageLoader
-import coil.request.ImageRequest
+import coil3.imageLoader
+import coil3.request.ImageRequest
 
 /**
  * In the last 90 seconds of an episode, gets ready what the next one needs, so "Up next"

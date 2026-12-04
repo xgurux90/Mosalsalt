@@ -96,6 +96,10 @@ data class Series(
     val poster: String? = null,
     val backdrop: String? = null,
     val thumb: String? = null,
+    /** No poster: the clearest frame of the first episode, behind the drawn poster. */
+    val art: String? = null,
+    /** The main colour of the card's picture (0xRRGGBB), shown while it loads. */
+    val color: Int? = null,
     val year: Int? = null,
     val countries: List<String> = emptyList(),
     val genres: List<String> = emptyList(),
