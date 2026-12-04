@@ -60,7 +60,9 @@ private fun onScreen(rule: ComposeTestRule): List<String> {
     return rule.onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsProperties.Text) != null })
         .fetchSemanticsNodes()
         .filter { it.boundsInRoot.top >= top && it.boundsInRoot.bottom <= bottom }
-        .sortedBy { it.boundsInRoot.top }
+        // Row by row, then left to right: a heading and its "See all" share a row with tops a
+        // pixel apart, so sorting by top alone puts them in either order.
+        .sortedWith(compareBy({ (it.boundsInRoot.top / 24f).toInt() }, { it.boundsInRoot.left }))
         .mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { t -> t.text } }
 }
 
