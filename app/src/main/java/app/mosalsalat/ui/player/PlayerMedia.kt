@@ -18,10 +18,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 
+/** Why the player paused by itself (shown under the video). */
+enum class PauseReason { HEADPHONES, BUTTON, SLEEP }
+
 /** What the media controls can ask the player to do. */
 interface MediaActions {
     fun play()
     fun pause()
+    /** A pause that didn't come from the screen: says why. */
+    fun pauseFor(reason: PauseReason) = pause()
     fun next()
     fun previous()
     fun seekTo(seconds: Int)
@@ -55,11 +60,11 @@ fun PlayerMediaSession(
         MediaSession(context, "Mosalsalat").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() = current.play()
-                override fun onPause() = current.pause()
+                override fun onPause() = current.pauseFor(PauseReason.BUTTON)
                 override fun onSkipToNext() = current.next()
                 override fun onSkipToPrevious() = current.previous()
                 override fun onSeekTo(pos: Long) = current.seekTo((pos / 1000).toInt())
-                override fun onStop() = current.pause()
+                override fun onStop() = current.pauseFor(PauseReason.BUTTON)
             })
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) legacyFlags(this)
         }
@@ -69,7 +74,7 @@ fun PlayerMediaSession(
         // Headphones unplugged: pause instead of playing out loud.
         val noisy = object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) {
-                if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) current.pause()
+                if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) current.pauseFor(PauseReason.HEADPHONES)
             }
         }
         ContextCompat.registerReceiver(

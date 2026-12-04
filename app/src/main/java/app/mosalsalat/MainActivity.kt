@@ -38,6 +38,7 @@ import app.mosalsalat.ui.theme.MosalsalatTheme
 class MainActivity : AppCompatActivity() {
 
     private var openSeriesId by mutableStateOf<String?>(null)
+    private var openPerson by mutableStateOf<String?>(null)
     private var openMyList by mutableStateOf(false)
     private var openPlay by mutableStateOf<Pair<String, String>?>(null)
     /** App icon shortcuts: Search, or the episode to continue. */
@@ -148,9 +149,10 @@ class MainActivity : AppCompatActivity() {
                     LocalDensity provides Density(density.density, density.fontScale * textScale),
                 ) {
                     if (television) {
-                        TvRoot(openPlay, openSeriesId, if (openSearch) searchQuery.orEmpty() else null) {
+                        TvRoot(openPlay, openSeriesId, if (openSearch) searchQuery.orEmpty() else null, openPerson) {
                             openPlay = null
                             openSeriesId = null
+                            openPerson = null
                             openSearch = false
                             searchQuery = null
                         }
@@ -176,6 +178,7 @@ class MainActivity : AppCompatActivity() {
     private fun readIntent(intent: Intent?) {
         intent ?: return
         openSeriesId = intent.getStringExtra(EXTRA_SERIES_ID)
+        openPerson = intent.getStringExtra(EXTRA_PERSON)
         openMyList = intent.getBooleanExtra(EXTRA_OPEN_MY_LIST, false)
         val playSeries = intent.getStringExtra(EXTRA_PLAY_SERIES)
         val playVideo = intent.getStringExtra(EXTRA_PLAY_VIDEO)
@@ -227,6 +230,8 @@ class MainActivity : AppCompatActivity() {
         const val ACTION_MY_LIST = "app.mosalsalat.action.MY_LIST"
         const val ACTION_CONTINUE = "app.mosalsalat.action.CONTINUE"
         const val EXTRA_SERIES_ID = "series_id"
+        /** An actor's or director's page (TV; used by the big-text test). */
+        const val EXTRA_PERSON = "person"
         const val EXTRA_OPEN_MY_LIST = "open_my_list"
         const val EXTRA_PLAY_SERIES = "play_series"
         const val EXTRA_PLAY_VIDEO = "play_video"

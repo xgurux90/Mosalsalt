@@ -238,7 +238,13 @@ private fun tvTypography(base: Typography): Typography {
 
 /** The whole TV app: a side menu (top-level screens) and full-screen detail / player. */
 @Composable
-fun TvRoot(openPlay: Pair<String, String>? = null, openSeries: String? = null, openSearch: String? = null, onDeepLinkHandled: () -> Unit = {}) {
+fun TvRoot(
+    openPlay: Pair<String, String>? = null,
+    openSeries: String? = null,
+    openSearch: String? = null,
+    openPerson: String? = null,
+    onDeepLinkHandled: () -> Unit = {},
+) {
     val container = LocalContainer.current
     val profiles by container.profiles.profiles.collectAsStateWithLifecycle()
     val profile by container.profiles.current.collectAsStateWithLifecycle()
@@ -327,9 +333,14 @@ fun TvRoot(openPlay: Pair<String, String>? = null, openSeries: String? = null, o
     }
 
     // From the Google TV home row or the TV's own search: open that series (or Search).
-    LaunchedEffect(openSeries, openSearch) {
-        if (openSeries == null && openSearch == null) return@LaunchedEffect
+    LaunchedEffect(openSeries, openSearch, openPerson) {
+        if (openSeries == null && openSearch == null && openPerson == null) return@LaunchedEffect
         onDeepLinkHandled()
+        if (openPerson != null) {
+            nav.top(TvDest.Section(null))
+            nav.go(TvDest.Person(openPerson))
+            return@LaunchedEffect
+        }
         if (openSearch != null) {
             if (openSearch.isNotBlank()) nav.memoryFor(TvDest.Search).text = openSearch
             nav.top(TvDest.Search)

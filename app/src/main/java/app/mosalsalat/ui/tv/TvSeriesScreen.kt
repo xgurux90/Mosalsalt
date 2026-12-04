@@ -40,6 +40,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -79,6 +81,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
@@ -152,7 +155,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                         Text(seriesMeta(series), style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
                         app.mosalsalat.ui.detail.completenessLine(series)?.let {
-                            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp))
                         }
                         if (series.genres.isNotEmpty()) {
@@ -165,7 +168,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                             }
                         }
                         series.overview?.let {
-                            Text(it, style = MaterialTheme.typography.bodyLarge.copy(shadow = TextOnArt), maxLines = 4, overflow = TextOverflow.Ellipsis,
+                            Text(it, style = tvReading().copy(shadow = TextOnArt), maxLines = 4, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 14.dp))
                         }
                         series.airs?.takeIf { series.isOngoing && it.days.isNotEmpty() }?.let {
@@ -173,7 +176,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                 color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 10.dp))
                         }
                         popularityText(series)?.let {
-                            Text(it, style = MaterialTheme.typography.bodyMedium.copy(shadow = TextOnArt), modifier = Modifier.padding(top = 4.dp))
+                            Text(it, style = MaterialTheme.typography.bodyLarge.copy(shadow = TextOnArt), modifier = Modifier.padding(top = 4.dp))
                         }
                         Row(
                             Modifier.padding(top = 26.dp).horizontalScroll(rememberScrollState()),
@@ -320,7 +323,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                             }
                         }
                         focusedSummary?.let {
-                            Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Text(it, style = tvReading(), color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = TvPadH).widthIn(max = 900.dp))
                         }
@@ -368,7 +371,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                                     onClick = { nav.go(TvDest.Person(name)) },
                                                 ),
                                             ) { PersonAvatar(name, index.catalog.people[name], 96.dp) }
-                                            Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 2, textAlign = TextAlign.Center,
+                                            Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2, textAlign = TextAlign.Center,
                                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                                         }
                                     }
@@ -404,65 +407,70 @@ fun TvPersonScreen(nav: TvNav, name: String) {
     val info = app.mosalsalat.ui.components.rememberPersonInfo(name)
     val first = remember { FocusRequester() }
     LaunchedEffect(name) { memory.restoreFocus(first) }
-    Column(Modifier.fillMaxSize().padding(top = TvPadV + 12.dp)) {
-        Row(Modifier.padding(horizontal = TvPadH), verticalAlignment = Alignment.CenterVertically) {
-            PersonAvatar(name, index.catalog.people[name], 110.dp)
-            Column(Modifier.padding(start = 24.dp).weight(1f)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(name, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.semantics { heading() })
-                    info?.nick?.let {
-                        Text("  «$it»", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                Text(
-                    listOfNotNull(info?.let { app.mosalsalat.ui.components.personFacts(it) },
-                        plural(R.plurals.series_count, works.size, works.size)).joinToString(" • "),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                info?.bio?.let { bio ->
-                    // A focusable block: Select shows the whole biography, Back / Select again shortens it.
-                    var expanded by remember(name) { mutableStateOf(false) }
-                    Column(
-                        Modifier.padding(top = 10.dp).widthIn(max = 1100.dp)
-                            .tvFocus(onClick = { expanded = !expanded }, shape = RoundedCornerShape(12.dp), scale = 1.02f, glow = false)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        Text(bio, style = MaterialTheme.typography.bodyLarge,
-                            maxLines = if (expanded) 14 else 3, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            stringResource(if (expanded) R.string.person_less else R.string.person_more) +
-                                "   ·   " + stringResource(R.string.person_source),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-        }
-        val oftenWith = remember(works) { app.mosalsalat.core.Discover.oftenWith(name, works) }
-        if (oftenWith.isNotEmpty()) {
-            Text(stringResource(R.string.often_with), style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = TvPadH, end = TvPadH, top = 14.dp))
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = TvPadH, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                items(oftenWith, key = { it }) { other ->
-                    Column(Modifier.width(104.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.tvFocus(CircleShape, onClick = { nav.go(TvDest.Person(other)) })) {
-                            PersonAvatar(other, index.catalog.people[other], 72.dp)
+    val oftenWith = remember(works) { app.mosalsalat.core.Discover.oftenWith(name, works) }
+    // One scrolling page: the artist's details and "often with" sit above their series, so the
+    // posters get the whole screen once you move down to them (Up brings the details back).
+    TvGrid(works, nav, memory, "works", first, Modifier.fillMaxSize()) {
+        item(key = "person-header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+            Row(Modifier.padding(top = TvPadV + 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                PersonAvatar(name, index.catalog.people[name], 110.dp)
+                Column(Modifier.padding(start = 24.dp).weight(1f)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(name, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.semantics { heading() })
+                        info?.nick?.let {
+                            Text("  «$it»", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(other, style = MaterialTheme.typography.labelLarge, maxLines = 2, textAlign = TextAlign.Center,
-                            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    Text(
+                        listOfNotNull(info?.let { app.mosalsalat.ui.components.personFacts(it) },
+                            plural(R.plurals.series_count, works.size, works.size)).joinToString(" • "),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    info?.bio?.let { bio ->
+                        // A focusable block: Select shows the whole biography, Back / Select again shortens it.
+                        var expanded by remember(name) { mutableStateOf(false) }
+                        Column(
+                            Modifier.padding(top = 10.dp).widthIn(max = 1100.dp)
+                                .tvFocus(onClick = { expanded = !expanded }, shape = RoundedCornerShape(12.dp), scale = 1.02f, glow = false)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(bio, style = tvReading(),
+                                maxLines = if (expanded) 14 else 3, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                stringResource(if (expanded) R.string.person_less else R.string.person_more) +
+                                    "   ·   " + stringResource(R.string.person_source),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             }
         }
-        TvGrid(works, nav, memory, "works", first, Modifier.padding(top = 8.dp))
+        if (oftenWith.isNotEmpty()) item(key = "often-with", span = { GridItemSpan(maxLineSpan) }, contentType = "often") {
+            Column {
+                Text(stringResource(R.string.often_with), style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(oftenWith, key = { it }) { other ->
+                        Column(Modifier.width(104.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.tvFocus(CircleShape, onClick = { nav.go(TvDest.Person(other)) })) {
+                                PersonAvatar(other, index.catalog.people[other], 72.dp)
+                            }
+                            Text(other, style = MaterialTheme.typography.titleSmall, maxLines = 2, textAlign = TextAlign.Center,
+                                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -476,6 +484,7 @@ fun TvGrid(
     firstFocus: FocusRequester?,
     modifier: Modifier = Modifier,
     onOpen: (Series) -> Unit = {},
+    header: (LazyGridScope.() -> Unit)? = null,
 ) {
     TvPivot(fraction = 0.15f) {
         LazyVerticalGrid(
@@ -486,6 +495,7 @@ fun TvGrid(
             verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = modifier.fillMaxWidth(),
         ) {
+            header?.invoke(this)
             itemsIndexed(items, key = { _, it -> it.id }, contentType = { _, _ -> "card" }) { i, s ->
                 TvPosterCard(
                     s,
@@ -499,3 +509,7 @@ fun TvGrid(
         }
     }
 }
+
+/** Longer text on the TV (story, biography, episode summary): read from the sofa, so bigger and airier. */
+@Composable
+private fun tvReading() = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp, lineHeight = 30.sp)

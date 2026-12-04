@@ -55,6 +55,10 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.outlined.ReportProblem
+import androidx.compose.material.icons.filled.ClosedCaptionDisabled
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -247,6 +251,13 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     val kids = container.profiles.current.collectAsStateWithLifecycle().value.kids
     val kidsMeter = remember(kids) { if (kids) KidsMeter(container.kidsTime) else null }
     var timeUp by remember { mutableStateOf(kids && container.kidsTime.isUsedUp()) }
+    // Why the video paused by itself (headphones, a button, the sleep timer), shown on the video.
+    var pauseReason by remember { mutableStateOf<PauseReason?>(null) }
+    // Subtitles for this episode only (the CC button); starts as chosen in Settings.
+    var captionsOn by remember(currentVid) {
+        mutableStateOf(container.settings.subtitles != app.mosalsalat.data.Settings.SUBS_OFF)
+    }
+    LaunchedEffect(currentVid) { host.captionsOn = null }
     val setTimeUp: (Boolean) -> Unit = { timeUp = it }
 
     // Borrow the shared player while this screen is open.
@@ -271,6 +282,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                 when (state) {
                     PlayerConstants.PlayerState.PLAYING -> {
                         playing = true
+                        pauseReason = null
                         error = null
                         countdown = null
                         youTubePlayer.setPlaybackRate(rateFor(currentSpeed))
@@ -314,6 +326,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
             exitFullscreen?.invoke()
             host.listener = null
             host.fullscreen = null
+            host.captionsOn = null
             host.player?.pause()
         }
     }
@@ -335,6 +348,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
         val at = sleepAtMs ?: return@LaunchedEffect
         delay((at - System.currentTimeMillis()).coerceAtLeast(0))
         player?.pause()
+        pauseReason = PauseReason.SLEEP
         sleepAtMs = null
     }
 
@@ -394,6 +408,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
         actions = object : MediaActions {
             override fun play() { player?.play() }
             override fun pause() { player?.pause() }
+            override fun pauseFor(reason: PauseReason) { player?.pause(); pauseReason = reason }
             override fun next() { next?.let { currentVid = it.episode.v } }
             override fun previous() { prev?.let { currentVid = it.episode.v } }
             override fun seekTo(seconds: Int) { player?.seekTo(seconds.toFloat()) }
@@ -483,6 +498,21 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                     },
                 )
                 if (fullscreenView == null) videoOverlays()
+                pauseReason?.takeIf { !playing && !inPip }?.let { reason ->
+                    Text(
+                        stringResource(when (reason) {
+                            PauseReason.HEADPHONES -> R.string.pause_headphones
+                            PauseReason.BUTTON -> R.string.pause_button
+                            PauseReason.SLEEP -> R.string.pause_sleep
+                        }),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(10.dp)
+                            .background(Color.Black.copy(alpha = 0.7f), androidx.compose.foundation.shape.RoundedCornerShape(50))
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
+                }
                 if (timeUp) {
                     KidsTimeUp(onExtended = { timeUp = false; player?.play() })
                 }
@@ -541,6 +571,12 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                         onSetIntro = { sec ->
                             introEnd = sec
                             container.settings.setIntroSeconds(series.id, sec)
+                        },
+                        captionsOn = captionsOn,
+                        onCaptions = {
+                            captionsOn = !captionsOn
+                            host.captionsOn = captionsOn
+                            Captions.set(host.view, captionsOn, container.settings)
                         },
                         onReport = {
                             player?.pause()
@@ -702,16 +738,26 @@ private fun PlayerTools(
     introEnd: Int,
     currentSecond: () -> Int,
     onSetIntro: (Int) -> Unit,
+    captionsOn: Boolean,
+    onCaptions: () -> Unit,
     onReport: () -> Unit,
 ) {
     var speedMenu by remember { mutableStateOf(false) }
     var sleepMenu by remember { mutableStateOf(false) }
     var introMenu by remember { mutableStateOf(false) }
+    // Scrolls sideways when the buttons don't fit (small phones, big text); centred when they do.
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        IconButton(onClick = onCaptions) {
+            Icon(
+                if (captionsOn) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionDisabled,
+                stringResource(if (captionsOn) R.string.captions_hide else R.string.captions_show),
+                tint = if (captionsOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+        }
         IconButton(onClick = { onSeek(-10) }) { Icon(Icons.Filled.Replay10, stringResource(R.string.back_10)) }
         IconButton(onClick = { onSeek(10) }) { Icon(Icons.Filled.Forward10, stringResource(R.string.forward_10)) }
         IconButton(onClick = onLock) { Icon(Icons.Filled.Lock, stringResource(R.string.lock_screen)) }

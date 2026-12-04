@@ -85,6 +85,13 @@ jobs:
           script: |
             ./gradlew --no-daemon :app:connectedDebugAndroidTest; s=$?; mkdir -p app/build/reports/androidTests; adb pull /data/local/tmp/bigtext app/build/reports/androidTests/bigtext || true; adb logcat -d > app/build/reports/androidTests/logcat.txt || true; adb logcat -d -s PERF:I TvFocus:I | grep -E 'PERF|TvFocus' | sed -E 's/.*(PERF|TvFocus) *: /\1: /' > perf.txt; cat perf.txt; exit $s
 
+      - name: Memory leaks found (LeakCanary's reference chains)
+        if: always()
+        run: |
+          L=app/build/reports/androidTests/logcat.txt
+          [ -f "$L" ] || exit 0
+          grep -E "LeakCanary" "$L" | sed -E 's/^.*LeakCanary *: //' | grep -vE "^\s*$" | head -n 200 || true
+
       - name: App log after Back (TV focus)
         if: always()
         run: |
