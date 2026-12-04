@@ -126,6 +126,11 @@ class Settings(context: Context) {
     private val lock = context.getSharedPreferences(ParentPin.FILE, Context.MODE_PRIVATE)
 
     init {
+        // Subtitles start off for everyone once (YouTube used to turn captions on by itself);
+        // anyone can choose Arabic or English again in Settings.
+        if (!prefs.getBoolean("subs_reset_1", false)) {
+            prefs.edit { putString("subtitles", SUBS_OFF); putBoolean("subs_reset_1", true) }
+        }
         // Older versions kept the PIN itself with the other settings.
         prefs.getString("parent_pin", null)?.let { old ->
             if (old.isNotEmpty()) setParentPin(old)
