@@ -327,6 +327,8 @@ def needs_attention(catalog: dict, state: dict, limit: int = 25) -> list[str]:
     lines += [f"- {s['title']} (`{s['id']}`), season {n}: {share:.0%} of the episode titles name it"
               for s, n, share in mixed[:limit]] or ["- none"]
 
+    lines += ["", "### The 300 most watched: what they still miss", ""]
+    lines += top_gaps(series)
     lines += ["", "### Most watched without a poster", ""]
     no_poster = sorted((s for s in series if not s.get("poster") and s.get("kind") != "show"),
                        key=lambda s: -s.get("views", 0))
@@ -334,6 +336,21 @@ def needs_attention(catalog: dict, state: dict, limit: int = 25) -> list[str]:
     lines += ["", "Fix any of these in `pipeline/corrections.yaml`, or open an issue with `fix:` lines "
               "and label it `catalog-fix`.", ""]
     return lines
+
+
+def top_gaps(series: list[dict], top: int = 300) -> list[str]:
+    """How many of the most-watched series (programmes aside) lack a poster, story or cast:
+    these are looked up first on every run, so the numbers should shrink run by run."""
+    best = sorted((s for s in series if s.get("kind") != "show"), key=lambda s: -s.get("views", 0))[:top]
+    if not best:
+        return ["- none"]
+    missing = {"poster": 0, "story": 0, "cast": 0, "TMDB match": 0}
+    for s in best:
+        missing["poster"] += not s.get("poster")
+        missing["story"] += not s.get("overview")
+        missing["cast"] += not s.get("cast")
+        missing["TMDB match"] += not s.get("tmdbId")
+    return [f"- without {k}: {n} of {len(best)}" for k, n in missing.items()]
 
 
 def near_duplicates(series: list[dict], ratio: float = 0.9) -> list[tuple[dict, dict]]:

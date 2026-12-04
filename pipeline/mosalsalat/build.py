@@ -38,6 +38,7 @@ from .curation import (apply_corrections, collapse_notes, load_corrections, miss
 from .discovery import Discovery
 from .elcinema import DATA_VERSION as ELCINEMA_DATA_VERSION, PEOPLE_VERSION as ELCINEMA_PEOPLE_VERSION, refresh_elcinema, refresh_elcinema_extras
 from .feeds import Feeds
+from .images import Pictures, merge_same_uploads, same_uploads
 from .sources import (TmdbIndex, match_key, refresh_arwiki_summaries, refresh_tmdb_index, refresh_wikidata,
                       search_arwiki,
                       wikidata_details, wikidata_playlists, wikidata_titles)
@@ -306,6 +307,7 @@ class Fetcher:
     def _store_details(self, ids: list[str]) -> None:
         found = set()
         views = self.state.setdefault("views", {})
+        kids = self.state.setdefault("kidsVideos", {})
         marks = self.state.setdefault("chapters", {})
         for v in self.yt.videos(ids):
             found.add(v["id"])
@@ -323,11 +325,17 @@ class Fetcher:
             count = (v.get("statistics") or {}).get("viewCount")
             if count is not None:
                 views[v["id"]] = int(count)
+            # YouTube's own "made for kids" mark (set by the uploader, checked by YouTube).
+            if (v.get("status") or {}).get("madeForKids"):
+                kids[v["id"]] = 1
+            else:
+                kids.pop(v["id"], None)
         for v in ids:
             if v not in found:  # deleted / private
                 self.state["videos"][v] = [0, 0, 0]
                 views.pop(v, None)
                 marks.pop(v, None)
+                kids.pop(v, None)
 
     def missing_details(self) -> list[str]:
         """Videos whose length / playability is unknown, newest series first."""
@@ -856,6 +864,25 @@ def _merge_programme(cands: list[dict], score) -> dict:
     return dict(top, episodes=episodes, playlistId=top["playlistId"] if len(cands) == 1 else None)
 
 
+KIDS_SHARE = 0.6   # this share of a series' episodes marked "made for kids" on YouTube: it is for kids
+
+
+def made_for_kids_share(episodes: list[dict], kids_videos: dict) -> float:
+    """The share of these episodes their uploader marked "made for kids" on YouTube."""
+    if not episodes:
+        return 0.0
+    marked = sum(1 for e in episodes if kids_videos.get(e["v"]))
+    return marked / len(episodes) if marked >= 2 else 0.0
+
+
+def with_kids_genre(genres: list[str], kind: str, share: float) -> list[str]:
+    """Adds the kids genre (kids profiles and sections show it) when YouTube says it is made for kids."""
+    if share < KIDS_SHARE:
+        return genres
+    tag = "kidsshow" if kind == KIND_SHOW else "kids"
+    return genres if tag in genres else genres + [tag]
+
+
 def _popularity(state: dict, key: str, episodes: list[dict], today: dt.date) -> dict:
     """Total YouTube views of a series and how many it gained over the last week.
 
@@ -1105,7 +1132,12 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     wanted_elcinema: list[dict] = []
     wanted_works: list[int] = []
     wanted_people: list[int] = []
-    for key, seasons in by_series.items():
+    # Most-watched series first: TMDB lookups stop at a deadline, and the lists of what to look
+    # up next on elCinema / Wikipedia keep this order, so gaps in popular series fill first.
+    all_views = state.get("views", {})
+    order = sorted(by_series, key=lambda k: -sum(all_views.get(e["v"], 0) for c in by_series[k] for e in c["episodes"]))
+    for key in order:
+        seasons = by_series[key]
         seasons.sort(key=lambda c: c["season"])
         first = seasons[0]
         kind = _majority([c.get("kind", KIND_SERIES) for c in seasons], 0.5) or first.get("kind", KIND_SERIES)
@@ -1159,6 +1191,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             meta = tmdb_cache[key].get("data")
 
         meta = meta or {}
+        kids_share = made_for_kids_share(all_eps, state.get("kidsVideos", {}))
         if kind == KIND_CARTOON and meta.get("tmdbId") and 16 not in meta.get("genreIds", []):
             kind = KIND_SERIES   # TMDB knows it, and it isn't animation: a dubbed drama
         for name, img in (meta.get("profiles") or {}).items():
@@ -1266,7 +1299,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             "thumb": f"https://i.ytimg.com/vi/{thumb_vid}/hqdefault.jpg",
             "year": year,
             "countries": countries,
-            "genres": _genres_for(kind, meta, texts),
+            "genres": with_kids_genre(_genres_for(kind, meta, texts), kind, kids_share),
             "kind": kind,
             "ramadan": ramadan,
             "status": status,
@@ -1303,6 +1336,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     state["arwikiSearchWanted"] = wanted_search
     views_by = {x["id"]: x.get("views", 0) for x in series_out}
     wanted_missing.sort(key=lambda w: -views_by.get(_series_id(w["key"]), 0))
+    wanted_elcinema.sort(key=lambda w: -views_by.get(_series_id(w["key"]), 0))
+    wanted_search.sort(key=lambda w: -views_by.get(_series_id(w["key"]), 0))
     state["missingWanted"] = wanted_missing
     state["elcinemaWanted"] = wanted_elcinema
     state["elcinemaWantedWorks"] = list(dict.fromkeys(wanted_works))
@@ -1504,6 +1539,11 @@ def fetch_all(fetcher: Fetcher, discovery: Discovery, entries: list[dict], playl
     return channel_cfg, resolved, quota_hit, queued
 
 
+BASE_FILE = "catalog-base.json.gz"
+IMAGES_MINUTES = 8
+IMAGES_PER_RUN = 6000
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--channels", default="channels.yaml")
@@ -1595,6 +1635,12 @@ def main(argv: list[str] | None = None) -> int:
     catalog = assemble(state, channel_cfg, tmdb, today, report, blocked_channels, blocked_playlists,
                        tmdb_deadline=started + args.minutes * 60, tmdb_index=tmdb_index)
     people_info = catalog.pop(PEOPLE_INFO, {})
+    # Pictures: fetched on full runs (most-watched series first); every run uses what is known,
+    # so quick runs' changes don't differ from the full catalog in colours / artwork.
+    pics = Pictures(state, deadline=time.monotonic() + IMAGES_MINUTES * 60, limit=0 if args.quick else IMAGES_PER_RUN)
+    if not args.quick:
+        log.info("pictures: %d fetched", pics.fetch_for(catalog["series"]))
+    catalog["series"] = merge_same_uploads(catalog["series"], same_uploads(catalog["series"], pics), report)
     # Fixes by hand: corrections.yaml, and catalog-fix issues approved by a maintainer.
     fixed = apply_corrections(catalog, load_corrections(Path(args.corrections)), report)
     used_issues: list[int] = []
@@ -1610,6 +1656,7 @@ def main(argv: list[str] | None = None) -> int:
             if n:
                 fixed += n
                 used_issues.append(issue.get("number"))
+    painted = pics.apply(catalog["series"])
     # Remember what we have (for title searches) and how many series each channel gives.
     state["lastTitles"] = [s["title"] for s in catalog["series"]]
     state["lastPlaylists"] = sorted({se["playlistId"] for s in catalog["series"] for se in s["seasons"]
@@ -1621,7 +1668,9 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     # Never publish a catalog that lost a noticeable part of the series or episodes (an
     # outage, a parsing mistake): keep the published one and say so in the report.
-    published = _read_json_gz(out / "catalog.json.gz")
+    # The last full catalog: kept with the builder's state (not published: the apps read the
+    # series list + episode files). Older runs published it as catalog.json.gz.
+    published = _read_json_gz(out / BASE_FILE) or _read_json_gz(out / "catalog.json.gz")
     held = None if os.environ.get("CATALOG_ALLOW_DROP") == "1" else publish_guard(published, catalog)
     if held:
         log.warning("not publishing this catalog: %s", held)
@@ -1636,13 +1685,16 @@ def main(argv: list[str] | None = None) -> int:
         delta = catalog_delta(base, catalog)
         log.info("delta against %s: %d changed, %d removed", delta["base"], len(delta["series"]), len(delta["removed"]))
     else:
-        _write_json_gz(out / "catalog.json.gz", catalog)      # whole catalog: older app versions, APK snapshot
+        _write_json_gz(out / BASE_FILE, catalog)              # whole catalog: the base of the next quick runs
         write_split_catalog(out, catalog)                    # series list + episode files (current app)
         write_people_info(out, people_info)                 # about actors and directors (person pages)
         delta = catalog_delta(catalog, catalog)
-    _write_json_gz(out / "catalog-delta.json.gz", delta)
     _write_cbor_gz(out / "catalog-delta.cbor.gz", delta)
-    (out / "catalog.json").unlink(missing_ok=True)
+    if held and published and not (out / BASE_FILE).exists():
+        _write_json_gz(out / BASE_FILE, published)
+    # Only app versions from before the split catalog read these: no longer published.
+    for old in ("catalog.json", "catalog.json.gz", "catalog-delta.json.gz"):
+        (out / old).unlink(missing_ok=True)
     if not args.quick:
         state["lastFullDay"] = day
     save_state(state_path, state)
@@ -1666,6 +1718,8 @@ def main(argv: list[str] | None = None) -> int:
         f"/ {len(state.get('sources', {}).get('elcinema', {}))} looked up, "
         f"Arabic Wikipedia stories: {sum(1 for v in state.get('sources', {}).get('arwiki', {}).values() if v.get('text'))}, "
         f"matched on TMDB: {sum(1 for x in catalog['series'] if x.get('tmdbId'))}",
+        f"* Pictures: card colour for {painted['colour']}, artwork frame for {painted['art']} series without a poster, "
+        f"HD backdrop from YouTube for {painted['backdrop']} ({pics.fetched} pictures fetched this run)",
         f"* Episode lengths still unknown: {len(fetcher.missing_details())}",
         f"* Wikidata: {len((state.get('sources', {}).get('wikidata') or {}).get('items', []))} known series, "
         f"{from_wikidata} new official playlists queued",

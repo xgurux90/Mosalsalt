@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.android.test)
-    alias(libs.plugins.kotlin.android)
 }
 
 /**
@@ -11,10 +10,12 @@ plugins {
  */
 android {
     namespace = "app.mosalsalat.baselineprofile"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }   // Compose 1.13 needs 37.1
+    }
 
     defaultConfig {
-        minSdk = 23
+        minSdk = 24
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // CI measures on emulators: numbers are for comparing runs, not absolute.
@@ -44,10 +45,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-}
-
-kotlin {
-    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
 androidComponents {

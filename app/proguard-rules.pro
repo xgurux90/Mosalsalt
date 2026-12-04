@@ -29,3 +29,8 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# WorkManager opens its Room database by reflection (WorkDatabase_Impl's empty constructor).
+# Since the Android Gradle Plugin 9, R8 removes that constructor unless told to keep it, and the
+# shrunk app then crashes at start.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }

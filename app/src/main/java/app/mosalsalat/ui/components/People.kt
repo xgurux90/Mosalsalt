@@ -1,6 +1,5 @@
 package app.mosalsalat.ui.components
 
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -36,9 +35,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.palette.graphics.Palette
-import coil.compose.AsyncImage
-import coil.imageLoader
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -100,14 +101,19 @@ private val colorCache = object : LinkedHashMap<String, Color>(64, 0.75f, true) 
 
 /** Main colour of an image (for tinting a screen), animated when it arrives. */
 @Composable
-fun rememberImageColor(url: String?, fallback: Color, vivid: Boolean = false): Color {
+fun rememberImageColor(url: String?, fallback: Color, vivid: Boolean = false, known: Int? = null): Color {
     val context = LocalContext.current
     val cacheKey = "$url|$vivid"
-    var color by remember(url, vivid) { mutableStateOf(colorCache[cacheKey] ?: fallback) }
+    // Start from the colour the catalog measured (darkened for backgrounds), not grey.
+    val start = known?.let {
+        val c = Color(0xFF000000.toInt() or it)
+        if (vivid) c else androidx.compose.ui.graphics.lerp(c, Color.Black, 0.45f)
+    }
+    var color by remember(url, vivid) { mutableStateOf(colorCache[cacheKey] ?: start ?: fallback) }
     LaunchedEffect(url, vivid) {
         if (url == null || colorCache.containsKey(cacheKey)) return@LaunchedEffect
         val request = ImageRequest.Builder(context).data(url).allowHardware(false).size(96).build()
-        val bitmap = (context.imageLoader.execute(request).drawable as? BitmapDrawable)?.bitmap ?: return@LaunchedEffect
+        val bitmap = context.imageLoader.execute(request).image?.toBitmap() ?: return@LaunchedEffect
         val palette = withContext(Dispatchers.Default) { Palette.from(bitmap).generate() }
         val swatch = if (vivid) {
             palette.vibrantSwatch ?: palette.lightVibrantSwatch ?: palette.mutedSwatch ?: palette.dominantSwatch

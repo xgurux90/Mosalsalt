@@ -81,7 +81,7 @@ import app.mosalsalat.ui.seriesMeta
 import app.mosalsalat.ui.theme.NewBadge
 import app.mosalsalat.ui.theme.titleLettering
 import app.mosalsalat.util.YouTubeLinks
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 
 private val CardShape = RoundedCornerShape(10.dp)
 private const val WEEK = 7 * 86_400L
@@ -125,7 +125,8 @@ fun PosterImage(
             .sharedPoster(sharedKey)
             .aspectRatio(2f / 3f)
             .clip(CardShape)
-            .shimmer(),
+            // The picture's own colour while it loads (from the catalog), else a brief shimmer.
+            .then(series.color?.let { Modifier.background(Color(0xFF000000.toInt() or it)) } ?: Modifier.shimmer()),
     ) {
         if (series.poster != null) {
             AsyncImage(
@@ -173,7 +174,8 @@ private fun GeneratedPoster(series: Series) {
     val accent = kindAccent(series.kind)
     val v = series.firstVideoId
     val urls = remember(series.id) {
-        listOfNotNull(v?.let { YouTubeLinks.thumbnail(it, "hqdefault") }, series.thumb)
+        // The catalog's pick of the clearest frame first, then the episode's thumbnail.
+        listOfNotNull(series.art, v?.let { YouTubeLinks.thumbnail(it, "hqdefault") }, series.thumb).distinct()
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF15120E))) {
         FallbackImage(urls, Modifier.fillMaxSize())

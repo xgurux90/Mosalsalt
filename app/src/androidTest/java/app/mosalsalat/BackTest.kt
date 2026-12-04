@@ -51,11 +51,18 @@ private fun waitForCatalog(rule: ComposeTestRule) {
 
 /** Titles on screen, top to bottom. */
 private fun onScreen(rule: ComposeTestRule): List<String> {
-    val h = device.displayHeight
+    // Only what is visible inside Home's scrolling list: not the top bar, and not rows the
+    // list has prepared just outside its edges (newer Compose prepares more of them ahead).
+    val list = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        .fetchSemanticsNodes().maxByOrNull { it.boundsInRoot.height }?.boundsInRoot
+    val top = list?.top ?: 0f
+    val bottom = list?.bottom ?: device.displayHeight.toFloat()
     return rule.onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsProperties.Text) != null })
         .fetchSemanticsNodes()
-        .filter { it.boundsInRoot.top >= 0 && it.boundsInRoot.bottom <= h }
-        .sortedBy { it.boundsInRoot.top }
+        .filter { it.boundsInRoot.top >= top && it.boundsInRoot.bottom <= bottom }
+        // Row by row, then left to right: a heading and its "See all" share a row with tops a
+        // pixel apart, so sorting by top alone puts them in either order.
+        .sortedWith(compareBy({ (it.boundsInRoot.top / 24f).toInt() }, { it.boundsInRoot.left }))
         .mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { t -> t.text } }
 }
 

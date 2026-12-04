@@ -1,8 +1,6 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
 plugins {
+    // (Kotlin is built into the Android Gradle Plugin since 9.0: no separate Kotlin Android plugin.)
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
@@ -24,11 +22,13 @@ val repoSlug = env("GITHUB_REPOSITORY") ?: "xgurux90/Mosalsalt"
 
 android {
     namespace = "app.mosalsalat"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }   // Compose 1.13 needs 37.1
+    }
 
     defaultConfig {
         applicationId = "app.mosalsalat"
-        minSdk = 21
+        minSdk = 24   // Android 7+ (current Compose, Material 3 and Navigation need it)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 36
         versionCode = runNumber
@@ -101,7 +101,7 @@ android {
         disable += "NullSafeMutableLiveData"
         // The TV banner exists only at xhdpi, the density Android TV uses.
         disable += "IconMissingDensityFolder"
-        // targetSdk 36 is the newest this Android Gradle Plugin (8.13) supports; Lint knows newer ones.
+        // targetSdk 36 on purpose (the app is tested against it); Lint knows newer ones.
         disable += "OldTargetApi"
         textReport = true
         textOutput = file("build/reports/lint-results-release.txt")
@@ -110,10 +110,6 @@ android {
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
-}
-
-kotlin {
-    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
 composeCompiler {
@@ -140,6 +136,7 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
 
     implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)
     implementation(libs.okhttp.tls)
     implementation(libs.kotlinx.serialization.json)

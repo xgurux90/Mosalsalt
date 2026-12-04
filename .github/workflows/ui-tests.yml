@@ -85,6 +85,11 @@ jobs:
           script: |
             ./gradlew --no-daemon :app:connectedDebugAndroidTest; s=$?; mkdir -p app/build/reports/androidTests; adb pull /data/local/tmp/bigtext app/build/reports/androidTests/bigtext || true; adb logcat -d > app/build/reports/androidTests/logcat.txt || true; adb logcat -d -s PERF:I TvFocus:I | grep -E 'PERF|TvFocus' | sed -E 's/.*(PERF|TvFocus) *: /\1: /' > perf.txt; cat perf.txt; exit $s
 
+      - name: Failed tests (messages)
+        if: always()
+        run: |
+          find app/build/outputs/androidTest-results -name "TEST-*.xml" -exec grep -h -B1 -A14 "<failure" {} \; 2>/dev/null | head -n 150 || true
+
       - name: Memory leaks found (LeakCanary's reference chains)
         if: always()
         run: |

@@ -74,7 +74,7 @@ import app.mosalsalat.ui.components.BadgeStyle
 import app.mosalsalat.ui.components.PosterImage
 import app.mosalsalat.ui.components.flagOf
 import app.mosalsalat.ui.components.shimmer
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 
 private val Gold = Color(0xFFE8A93A)
 
