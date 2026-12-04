@@ -66,6 +66,21 @@ private fun onScreen(rule: ComposeTestRule): List<String> {
         .mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { t -> t.text } }
 }
 
+/** What is on Home's list once two looks half a second apart agree (up to 10 s). */
+private fun settledScreen(rule: ComposeTestRule): List<String> {
+    val end = System.currentTimeMillis() + 10_000
+    rule.waitForIdle()
+    var last = onScreen(rule)
+    while (System.currentTimeMillis() < end) {
+        Thread.sleep(500)
+        rule.waitForIdle()
+        val now = onScreen(rule)
+        if (now == last) return now
+        last = now
+    }
+    return last
+}
+
 /** What has focus, as Android's accessibility sees it: its texts and where it is. */
 private fun focusedNow(): String? {
     fun texts(o: androidx.test.uiautomator.UiObject2): List<String> =
@@ -141,16 +156,16 @@ class PhoneBackTest {
             val w = device.displayWidth
             val h = device.displayHeight
             repeat(2) { device.swipe(w / 2, h * 3 / 4, w / 2, h / 4, 30); Thread.sleep(600) }
-            rule.waitForIdle()
-            val before = onScreen(rule)
+            // The swipes fling the list: note the place (and tap) only once it has stopped moving,
+            // or the tap lands somewhere else than what was noted.
+            val before = settledScreen(rule)
             device.click(w / 4, h / 2)   // a poster in the middle of the screen
             Thread.sleep(3_000)
             rule.waitForIdle()
             val opened = onScreen(rule).take(3)
             device.pressBack()
             Thread.sleep(2_000)
-            rule.waitForIdle()
-            val after = onScreen(rule)
+            val after = settledScreen(rule)
             Log.i("PERF", "Phone back: before=${before.take(6)} opened=$opened after=${after.take(6)}")
             assertTrue("nothing on screen", before.isNotEmpty())
             assertEquals("Back should return to the same place on Home", before.take(4), after.take(4))
