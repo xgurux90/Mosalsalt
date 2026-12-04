@@ -40,7 +40,7 @@ The pictures are made on emulators by the **Screenshots** workflow, in Arabic an
 | **Data and connection** | **Data saver** on mobile data (480p video, smaller pictures), an offline notice, and the catalog bundled in the APK so the app works before the first download. |
 | **Extras** | Home-screen widget, app icon shortcuts (Continue watching, Search, My List), backup and restore, themes (gold, black, cream, Material You, **Auto** light/dark), bigger text, in-app updates from GitHub Releases, crash reports you can send (nothing is sent by itself), a dedication page. |
 | **Languages** | Arabic by default (right-to-left), English in Settings. |
-| **Devices** | Android 5.0 and newer: phones, tablets and Android TV / Google TV. |
+| **Devices** | Android 6.0 and newer: phones, tablets and Android TV / Google TV. |
 
 ## Install
 

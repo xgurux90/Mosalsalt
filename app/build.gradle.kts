@@ -1,8 +1,6 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
 plugins {
+    // (Kotlin is built into the Android Gradle Plugin since 9.0: no separate Kotlin Android plugin.)
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
@@ -24,11 +22,11 @@ val repoSlug = env("GITHUB_REPOSITORY") ?: "xgurux90/Mosalsalt"
 
 android {
     namespace = "app.mosalsalat"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "app.mosalsalat"
-        minSdk = 21
+        minSdk = 23   // Android 6+ (Compose 1.10+ and current AndroidX libraries need it)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 36
         versionCode = runNumber
@@ -101,7 +99,7 @@ android {
         disable += "NullSafeMutableLiveData"
         // The TV banner exists only at xhdpi, the density Android TV uses.
         disable += "IconMissingDensityFolder"
-        // targetSdk 36 is the newest this Android Gradle Plugin (8.13) supports; Lint knows newer ones.
+        // targetSdk 36 on purpose (the app is tested against it); Lint knows newer ones.
         disable += "OldTargetApi"
         textReport = true
         textOutput = file("build/reports/lint-results-release.txt")
@@ -110,10 +108,6 @@ android {
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
-}
-
-kotlin {
-    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
 composeCompiler {

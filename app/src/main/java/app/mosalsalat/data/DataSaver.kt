@@ -49,11 +49,11 @@ object DataSaver {
 /** Coil: asks for a picture no bigger than where it is shown, and the small version while data saver is on. */
 class DataSaverInterceptor(private val isOn: () -> Boolean) : Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
-        val url = chain.request.data as? String ?: return chain.proceed(chain.request)
+        val url = chain.request.data as? String ?: return chain.proceed()
         // Always: no bigger than the place it is shown in.
         val width = (chain.size.width as? coil3.size.Dimension.Pixels)?.px ?: 0
         val small = if (isOn()) DataSaver.smaller(url) else DataSaver.fitTo(url, width)
-        if (small == url) return chain.proceed(chain.request)
-        return chain.proceed(chain.request.newBuilder().data(small).build())
+        if (small == url) return chain.proceed()
+        return chain.withRequest(chain.request.newBuilder().data(small).build()).proceed()
     }
 }
