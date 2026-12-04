@@ -72,7 +72,8 @@ jobs:
           script: |
             ./gradlew --no-daemon -PselfUpdate=false :baselineprofile:connectedBenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.mosalsalat.baselineprofile.AppBenchmarks || echo "::warning::some measurements failed"
             # why a measurement failed: the test results' failure messages
-            find baselineprofile/build/outputs/androidTest-results -name "*.xml" -exec grep -h -A8 "<failure" {} \; 2>/dev/null | head -60 || true
+            find baselineprofile/build -name "TEST-*.xml" -exec grep -h -A12 "<failure" {} \; 2>/dev/null | head -80 || true
+            adb logcat -d | grep -E "TestRunner|AndroidRuntime|Benchmark|Macro" | tail -60 || true
             mkdir -p bench-out && adb pull /storage/emulated/0/Android/media/app.mosalsalat.baselineprofile/additional_test_output/. bench-out/ || true
             find baselineprofile/build -name "*benchmarkData.json" -exec cp {} bench-out/ \; || true
             ls -l bench-out || true
