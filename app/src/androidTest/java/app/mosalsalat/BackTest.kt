@@ -59,11 +59,24 @@ private fun onScreen(rule: ComposeTestRule): List<String> {
     val bottom = list?.bottom ?: device.displayHeight.toFloat()
     return rule.onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsProperties.Text) != null })
         .fetchSemanticsNodes()
-        .filter { it.boundsInRoot.top >= top && it.boundsInRoot.bottom <= bottom }
+        .filter { it.layoutInfo.shown() && it.boundsInRoot.top >= top && it.boundsInRoot.bottom <= bottom }
         // Row by row, then left to right: a heading and its "See all" share a row with tops a
         // pixel apart, so sorting by top alone puts them in either order.
         .sortedWith(compareBy({ (it.boundsInRoot.top / 24f).toInt() }, { it.boundsInRoot.left }))
         .mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { t -> t.text } }
+}
+
+/**
+ * Really on screen: the node and everything around it is placed. The list keeps rows it has
+ * scrolled past ready for reuse; their texts still report their old positions.
+ */
+private fun androidx.compose.ui.layout.LayoutInfo.shown(): Boolean {
+    var l: androidx.compose.ui.layout.LayoutInfo? = this
+    while (l != null) {
+        if (!l.isPlaced || !l.isAttached) return false
+        l = l.parentInfo
+    }
+    return true
 }
 
 /** What is on Home's list once two looks half a second apart agree (up to 10 s). */
