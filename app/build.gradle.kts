@@ -28,7 +28,7 @@ android {
 
     defaultConfig {
         applicationId = "app.mosalsalat"
-        minSdk = 23   // Android 6+ (Compose 1.10+ and current AndroidX libraries need it)
+        minSdk = 24   // Android 7+ (current Compose, Material 3 and Navigation need it)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 36
         versionCode = runNumber

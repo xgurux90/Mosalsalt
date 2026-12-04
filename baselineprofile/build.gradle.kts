@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        minSdk = 23
+        minSdk = 24
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // CI measures on emulators: numbers are for comparing runs, not absolute.
