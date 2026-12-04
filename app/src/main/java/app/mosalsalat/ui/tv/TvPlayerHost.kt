@@ -54,6 +54,9 @@ class TvPlayerHost(context: Context, settings: Settings) {
                 }
 
                 override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
+                    if (state == PlayerConstants.PlayerState.PLAYING) {
+                        app.mosalsalat.ui.player.Captions.onPlaying(this@apply, settings)
+                    }
                     listener?.onStateChange(youTubePlayer, state)
                 }
 

@@ -72,14 +72,15 @@ object TvCodecs {
         Log.i(TAG, "WebView too old for document-start scripts; YouTube picks its own format")
         return false
     }
+}
 
-    private fun ViewGroup.findWebView(): WebView? {
-        for (i in 0 until childCount) {
-            when (val child = getChildAt(i)) {
-                is WebView -> return child
-                is ViewGroup -> child.findWebView()?.let { return it }
-            }
+/** The WebView inside a YouTube player view (where YouTube's page runs). */
+internal fun ViewGroup.findWebView(): WebView? {
+    for (i in 0 until childCount) {
+        when (val child = getChildAt(i)) {
+            is WebView -> return child
+            is ViewGroup -> child.findWebView()?.let { return it }
         }
-        return null
     }
+    return null
 }
