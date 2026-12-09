@@ -68,6 +68,7 @@ class MosalsalatApp : Application(), SingletonImageLoader.Factory {
     }
 
     /** Low on memory: give back image memory (the TV's idle player is released by its screen). */
+    @Suppress("DEPRECATION")   // the RUNNING_* levels still arrive before Android 14
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= TRIM_MEMORY_RUNNING_LOW && ::container.isInitialized) {

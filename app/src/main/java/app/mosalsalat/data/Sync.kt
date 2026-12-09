@@ -154,7 +154,7 @@ class SyncServer(context: Context, private val userData: UserDataRepository, pri
             .onSuccess { registration = listener }
     }
 
-    private fun handle(client: Socket) = client.use { s ->
+    private fun handle(client: Socket): Unit = client.use { s ->
         s.soTimeout = 15_000
         val req = readRequest(BufferedInputStream(s.getInputStream())) ?: return
         val out = s.getOutputStream()

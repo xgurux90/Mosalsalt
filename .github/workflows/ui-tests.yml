@@ -1,7 +1,9 @@
 name: UI tests
 
 # Starts the app on an Android phone emulator and an Android TV emulator and opens
-# the main screens, a series and the player (app/src/androidTest). It catches crashes
+# the main screens, a series and the player (app/src/androidTest). Then it installs the
+# release-like build (shrunk by R8, like the published APK) and uses it for a few minutes
+# with random taps and remote keys (.github/scripts/release_smoke.sh). It catches crashes
 # before a release reaches a real device. It never blocks a release.
 
 on:
@@ -12,6 +14,7 @@ on:
       - "gradle/**"
       - "*.gradle.kts"
       - ".github/workflows/ui-tests.yml"
+      - ".github/scripts/release_smoke.sh"
   workflow_dispatch:
 
 permissions:
@@ -70,7 +73,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Build the app and the tests
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleBenchmark
 
       - name: Run on the ${{ matrix.name }} emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -81,9 +84,10 @@ jobs:
           profile: ${{ matrix.profile }}
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          # the tests, then the performance numbers they logged (tag PERF)
+          # the tests, the performance numbers they logged (tag PERF), then the release-like build
           script: |
-            ./gradlew --no-daemon :app:connectedDebugAndroidTest; s=$?; mkdir -p app/build/reports/androidTests; adb pull /data/local/tmp/bigtext app/build/reports/androidTests/bigtext || true; adb logcat -d > app/build/reports/androidTests/logcat.txt || true; adb logcat -d -s PERF:I TvFocus:I | grep -E 'PERF|TvFocus' | sed -E 's/.*(PERF|TvFocus) *: /\1: /' > perf.txt; cat perf.txt; exit $s
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest; s=$?; mkdir -p app/build/reports/androidTests; adb pull /data/local/tmp/bigtext app/build/reports/androidTests/bigtext || true; adb logcat -d > app/build/reports/androidTests/logcat.txt || true; adb logcat -d -s PERF:I TvFocus:I | grep -E 'PERF|TvFocus' | sed -E 's/.*(PERF|TvFocus) *: /\1: /' > perf.txt; cat perf.txt; echo "$s" > tests-exit.txt
+            .github/scripts/release_smoke.sh ${{ matrix.name }}; r=$?; cp monkey.txt crash.txt app/build/reports/androidTests/ 2>/dev/null || true; cp app/build/outputs/mapping/benchmark/mapping.txt app/build/reports/androidTests/ 2>/dev/null || true; s=$(cat tests-exit.txt); [ "$s" = 0 ] && [ "$r" = 0 ]
 
       - name: Failed tests (messages)
         if: always()

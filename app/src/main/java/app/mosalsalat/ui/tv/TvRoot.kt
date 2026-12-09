@@ -275,6 +275,7 @@ fun TvRoot(
     val inPlayer by rememberUpdatedState(current is TvDest.Play)
     DisposableEffect(context) {
         val callbacks = object : android.content.ComponentCallbacks2 {
+            @Suppress("DEPRECATION")   // RUNNING_CRITICAL still arrives before Android 14
             override fun onTrimMemory(level: Int) {
                 val background = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
                 val critical = level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
