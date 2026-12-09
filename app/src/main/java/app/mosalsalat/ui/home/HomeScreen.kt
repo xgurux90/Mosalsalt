@@ -318,7 +318,30 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
             }
         },
         HomeSections.RAMADAN to section {
-            if (latestRamadan != null) {
+            val season = index.catalog.ramadan
+            val today = app.mosalsalat.ui.ramadan.localToday()
+            if (season != null && season.phase(today) != app.mosalsalat.core.RamadanSeason.Phase.AFTER && kind == Series.KIND_SERIES) {
+                // The coming / current Ramadan: countdown or day of Ramadan, then today's episodes.
+                item(key = "ramadan-banner") {
+                    app.mosalsalat.ui.ramadan.RamadanBanner(season, today, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp),
+                        onClick = { nav.ramadan() })
+                }
+                val seasonSeries = app.mosalsalat.core.RamadanGuide.seasonSeries(index, season)
+                val tonight = if (season.phase(today) == app.mosalsalat.core.RamadanSeason.Phase.DURING)
+                    app.mosalsalat.core.RamadanGuide.today(seasonSeries, now) else emptyList()
+                if (tonight.isNotEmpty()) {
+                    item(key = "ramadan-tonight", contentType = "row") {
+                        val times = tonight.toMap()
+                        SeriesRow(stringResource(R.string.ramadan_tonight), tonight.map { it.first }, "rtoday", open,
+                            badge = { s -> times[s]?.let { app.mosalsalat.ui.ramadan.timeOfDay(it) } })
+                    }
+                } else if (seasonSeries.isNotEmpty()) {
+                    item(key = "ramadan-season", contentType = "row") {
+                        SeriesRow(stringResource(R.string.ramadan_on_app, season.year), seasonSeries.take(ROW_SIZE), "rseason", open,
+                            onSeeAll = { nav.ramadan() })
+                    }
+                }
+            } else if (latestRamadan != null) {
                 item(key = "ramadan", contentType = "row") {
                     SeriesRow(stringResource(R.string.row_ramadan, latestRamadan), ramadan, "ramadan", open,
                         onSeeAll = { nav.browse(Filter(ramadan = latestRamadan, kind = kind)) })

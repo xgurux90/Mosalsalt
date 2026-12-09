@@ -26,6 +26,17 @@ data class EpisodeProgress(val pos: Int = 0, val dur: Int = 0, val at: Long = 0)
 @Serializable
 data class LastWatched(val videoId: String, val at: Long)
 
+/** A list made by the user besides My List ("With mum", "Comedies"...). [at]: last change. */
+@Serializable
+data class UserList(
+    val name: String,
+    /** seriesId -> time added. */
+    val items: Map<String, Long> = emptyMap(),
+    val at: Long = 0,
+    /** Deleted lists are kept (empty) so a sync doesn't bring them back. */
+    val deleted: Boolean = false,
+)
+
 @Serializable
 data class UserData(
     /** seriesId -> time added. */
@@ -46,7 +57,15 @@ data class UserData(
     val reminders: Set<String> = emptySet(),
     /** seriesId -> when it was taken off My List (so a sync doesn't bring it back). */
     val removedFromList: Map<String, Long> = emptyMap(),
+    /** TMDB ids of series announced for Ramadan: notify once they are in the app. */
+    val comingReminders: Set<Int> = emptySet(),
+    /** The user's own lists: list id -> list. */
+    val lists: Map<String, UserList> = emptyMap(),
 ) {
+    /** The lists in use, oldest first. */
+    val activeLists: List<Pair<String, UserList>>
+        get() = lists.filterValues { !it.deleted }.entries.sortedBy { it.key }.map { it.key to it.value }
+
     val loved: Set<String> get() = ratings.filterValues { it > 0 }.keys
     val disliked: Set<String> get() = ratings.filterValues { it < 0 }.keys
 }
@@ -213,6 +232,38 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
             reminders = d.reminders + series.id,
             notifiedCounts = d.notifiedCounts + (series.id to series.episodeCount),
         )
+    }
+
+    /** "Remind me" for a series announced for Ramadan that isn't on YouTube yet. */
+    fun toggleComingReminder(tmdbId: Int) = update { d ->
+        d.copy(comingReminders = if (tmdbId in d.comingReminders) d.comingReminders - tmdbId else d.comingReminders + tmdbId)
+    }
+
+    /** A new list; returns its id ("l" + creation time, so lists keep their order). */
+    fun createList(name: String, first: Series? = null): String {
+        val now = System.currentTimeMillis()
+        val id = "l" + now.toString(36)
+        update { d ->
+            d.copy(lists = d.lists + (id to UserList(name.trim().take(40), listOfNotNull(first?.id).associateWith { now }, now)))
+        }
+        return id
+    }
+
+    fun renameList(id: String, name: String) = update { d ->
+        val l = d.lists[id] ?: return@update d
+        d.copy(lists = d.lists + (id to l.copy(name = name.trim().take(40), at = System.currentTimeMillis())))
+    }
+
+    fun deleteList(id: String) = update { d ->
+        val l = d.lists[id] ?: return@update d
+        d.copy(lists = d.lists + (id to l.copy(items = emptyMap(), deleted = true, at = System.currentTimeMillis())))
+    }
+
+    fun toggleInList(id: String, seriesId: String) = update { d ->
+        val l = d.lists[id]?.takeIf { !it.deleted } ?: return@update d
+        val now = System.currentTimeMillis()
+        val items = if (seriesId in l.items) l.items - seriesId else l.items + (seriesId to now)
+        d.copy(lists = d.lists + (id to l.copy(items = items, at = now)))
     }
 
     /** Marks a whole season as watched (or not). */

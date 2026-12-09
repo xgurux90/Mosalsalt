@@ -89,4 +89,36 @@
         <item quantity="many">بقيت %d حلقة</item>
         <item quantity="other">بقيت %d حلقة</item>
     </plurals>
+    <plurals name="ramadan_days_left">
+        <item quantity="zero">رمضان %2$d بعد %1$d يوم</item>
+        <item quantity="one">رمضان %2$d غداً</item>
+        <item quantity="two">رمضان %2$d بعد يومين</item>
+        <item quantity="few">رمضان %2$d بعد %1$d أيام</item>
+        <item quantity="many">رمضان %2$d بعد %1$d يوماً</item>
+        <item quantity="other">رمضان %2$d بعد %1$d يوم</item>
+    </plurals>
+    <plurals name="ramadan_announced">
+        <item quantity="zero">%1$d مسلسل أُعلن عنه</item>
+        <item quantity="one">مسلسل واحد أُعلن عنه</item>
+        <item quantity="two">مسلسلان أُعلن عنهما</item>
+        <item quantity="few">%1$d مسلسلات أُعلن عنها</item>
+        <item quantity="many">%1$d مسلسلاً أُعلن عنها</item>
+        <item quantity="other">%1$d مسلسل أُعلن عنه</item>
+    </plurals>
+    <plurals name="notif_arrived_many">
+        <item quantity="zero">%1$d مسلسلات تنتظرها صارت في التطبيق</item>
+        <item quantity="one">مسلسل تنتظره صار في التطبيق</item>
+        <item quantity="two">مسلسلان تنتظرهما صارا في التطبيق</item>
+        <item quantity="few">%1$d مسلسلات تنتظرها صارت في التطبيق</item>
+        <item quantity="many">%1$d مسلسلاً تنتظرها صارت في التطبيق</item>
+        <item quantity="other">%1$d مسلسل تنتظره صار في التطبيق</item>
+    </plurals>
+    <plurals name="kids_allowed_count">
+        <item quantity="zero">لم يُختر شيء</item>
+        <item quantity="one">مسلسل واحد مختار</item>
+        <item quantity="two">مسلسلان مختاران</item>
+        <item quantity="few">%1$d مسلسلات مختارة</item>
+        <item quantity="many">%1$d مسلسلاً مختاراً</item>
+        <item quantity="other">%1$d مسلسل مختار</item>
+    </plurals>
 </resources>

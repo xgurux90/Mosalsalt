@@ -69,6 +69,7 @@ fun ProfilesSection() {
                     TextButton(onClick = { store.remove(p.id) }) { Text(stringResource(R.string.remove)) }
                 }
             }
+            if (p.kids && !current.kids) KidsAllowedPhone(p)
         }
         if (!current.kids) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

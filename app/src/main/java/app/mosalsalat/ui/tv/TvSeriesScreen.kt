@@ -89,7 +89,6 @@ import app.mosalsalat.core.Discover
 import app.mosalsalat.core.Filter
 import app.mosalsalat.core.Series
 import app.mosalsalat.core.SortOrder
-import app.mosalsalat.data.isForKids
 import app.mosalsalat.data.resumePoint
 import app.mosalsalat.ui.components.PersonAvatar
 import app.mosalsalat.ui.components.episodeLabel
@@ -122,7 +121,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
     }
     val season = series.seasons.getOrNull(seasonIdx)
     val similar = remember(series, index, kids) {
-        Discover.similarTo(series, index.catalog.series, 20).filter { !kids || it.isForKids() }
+        Discover.similarTo(series, index.catalog.series, 20).filter { !kids || app.mosalsalat.data.CurrentProfile.sees(it) }
     }
     val people = remember(series, kids) { if (kids) emptyList() else (series.cast + series.directors).distinct().take(16) }
     val resources = androidx.compose.ui.platform.LocalResources.current

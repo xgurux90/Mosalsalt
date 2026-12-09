@@ -52,6 +52,20 @@ class CatalogRefreshWorker(context: Context, params: WorkerParameters) : Corouti
             }
             container.userData.flush()
         }
+        // Ramadan series announced earlier ("Remind me when it's here") whose episodes are now in.
+        val waiting = container.userData.data.value.comingReminders
+        val arrived = if (waiting.isEmpty()) emptyList() else index.catalog.series.filter { it.tmdbId in waiting }
+        if (arrived.isNotEmpty()) {
+            Notifications.showArrived(applicationContext, arrived)
+            container.userData.update { d ->
+                d.copy(
+                    comingReminders = d.comingReminders - arrived.mapNotNull { it.tmdbId }.toSet(),
+                    reminders = d.reminders + arrived.map { it.id },
+                    notifiedCounts = d.notifiedCounts + arrived.associate { it.id to it.episodeCount },
+                )
+            }
+            container.userData.flush()
+        }
         scheduleReminder(applicationContext, index, container.userData.data.value)
         return Result.success()
     }
@@ -93,6 +107,36 @@ class CatalogRefreshWorker(context: Context, params: WorkerParameters) : Corouti
 object Notifications {
     const val CHANNEL_ID = "new_episodes"
     private const val NOTIFICATION_ID = 1001
+    private const val ARRIVED_ID = 1002
+
+    /** Series that were announced for Ramadan (with "Remind me") are now in the app. */
+    fun showArrived(context: Context, series: List<Series>) {
+        if (!canNotify(context) || series.isEmpty()) return
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (series.size == 1) putExtra(MainActivity.EXTRA_SERIES_ID, series[0].id)
+            else putExtra(MainActivity.EXTRA_OPEN_MY_LIST, true)
+        }
+        val pending = PendingIntent.getActivity(
+            context, ARRIVED_ID, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val titles = series.joinToString("\n") { context.getString(R.string.notif_arrived_body, it.title) }
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(
+                if (series.size == 1) context.getString(R.string.notif_arrived_title)
+                else context.resources.getQuantityString(R.plurals.notif_arrived_many, series.size, series.size),
+            )
+            .setContentText(titles.lineSequence().first())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(titles))
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(ARRIVED_ID, notification)
+        } catch (_: SecurityException) {
+        }
+    }
 
     fun createChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

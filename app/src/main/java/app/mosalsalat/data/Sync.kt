@@ -77,6 +77,12 @@ fun UserData.mergedWith(other: UserData): UserData {
         },
         ratings = other.ratings + ratings,
         reminders = reminders + other.reminders,
+        comingReminders = comingReminders + other.comingReminders,
+        lists = (lists.keys + other.lists.keys).associateWith { k ->
+            val x = lists[k]
+            val y = other.lists[k]
+            if (x == null || (y != null && y.at > x.at)) y!! else x
+        },
         recentSearches = (recentSearches + other.recentSearches).distinct().take(10),
     )
 }
@@ -154,7 +160,7 @@ class SyncServer(context: Context, private val userData: UserDataRepository, pri
             .onSuccess { registration = listener }
     }
 
-    private fun handle(client: Socket) = client.use { s ->
+    private fun handle(client: Socket): Unit = client.use { s ->
         s.soTimeout = 15_000
         val req = readRequest(BufferedInputStream(s.getInputStream())) ?: return
         val out = s.getOutputStream()

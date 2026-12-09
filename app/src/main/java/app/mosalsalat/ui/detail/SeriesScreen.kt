@@ -73,6 +73,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -150,6 +151,13 @@ fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
                 navigationIcon = {
                     IconButton(onClick = nav::back) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    if (series != null) {
+                        IconButton(onClick = { app.mosalsalat.ui.mylist.AddToList.series = series }) {
+                            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.add_to_list))
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),

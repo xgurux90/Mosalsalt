@@ -74,8 +74,12 @@ fun MyListScreen(nav: Nav) {
             PrimaryTabRow(selectedTabIndex = tab) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.nav_mylist)) })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.history)) })
+                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(R.string.lists_title)) })
             }
-            if (index != null && tab == 0) {
+            if (index != null && tab == 2) {
+                LoadEpisodes(remember(user.lists) { user.activeLists.flatMap { it.second.items.keys } })
+                ListsTab(nav, index, user)
+            } else if (index != null && tab == 0) {
                 val list = remember(index, user.myList) {
                     user.myList.entries.sortedByDescending { it.value }.mapNotNull { index.byId[it.key] }
                 }

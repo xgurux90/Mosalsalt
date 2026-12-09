@@ -45,4 +45,20 @@
         <item quantity="one">%d episode left</item>
         <item quantity="other">%d episodes left</item>
     </plurals>
+    <plurals name="ramadan_days_left">
+        <item quantity="one">Ramadan %2$d starts tomorrow</item>
+        <item quantity="other">Ramadan %2$d in %1$d days</item>
+    </plurals>
+    <plurals name="ramadan_announced">
+        <item quantity="one">%1$d series announced</item>
+        <item quantity="other">%1$d series announced</item>
+    </plurals>
+    <plurals name="notif_arrived_many">
+        <item quantity="one">%1$d series you\'re waiting for is here</item>
+        <item quantity="other">%1$d series you\'re waiting for are here</item>
+    </plurals>
+    <plurals name="kids_allowed_count">
+        <item quantity="one">%1$d series chosen</item>
+        <item quantity="other">%1$d series chosen</item>
+    </plurals>
 </resources>

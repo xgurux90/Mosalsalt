@@ -103,7 +103,6 @@ import app.mosalsalat.core.Series
 import app.mosalsalat.core.SortOrder
 import app.mosalsalat.data.UserData
 import app.mosalsalat.data.continueWatching
-import app.mosalsalat.data.isForKids
 import app.mosalsalat.data.newEpisodes
 import app.mosalsalat.ui.Labels
 import app.mosalsalat.ui.components.flagOf
@@ -244,14 +243,14 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
     val memory = nav.memoryFor(TvDest.Section(kind))
     val scope = rememberCoroutineScope()
     val featured = remember(index, kind, kids) {
-        val pool = (if (kind == null) index.catalog.series else index.ofKind(kind)).filter { !kids || it.isForKids() }
+        val pool = (if (kind == null) index.catalog.series else index.ofKind(kind)).filter { !kids || app.mosalsalat.data.CurrentProfile.sees(it) }
         Discover.featured(pool.filter { it.backdrop != null }.ifEmpty { pool }, System.currentTimeMillis() / 1000, 7)
     }
     val rows = tvRows(index, user, kind, kids)
     // Continue watching needs those series' episodes (the series list has none).
     LoadEpisodes(user.lastWatched.entries.sortedByDescending { it.value.at }.take(30).map { it.key })
     val continueItems = remember(index, user.lastWatched, user.watched, kind, kids) {
-        user.continueWatching(index, app.mosalsalat.data.CONTINUE_DAYS).filter { (kind == null || it.series.kind == kind) && (!kids || it.series.isForKids()) }
+        user.continueWatching(index, app.mosalsalat.data.CONTINUE_DAYS).filter { (kind == null || it.series.kind == kind) && (!kids || app.mosalsalat.data.CurrentProfile.sees(it.series)) }
     }
     // Focus state lives in a holder that only the backdrop and banner read, so moving
     // between cards doesn't recompose the whole screen.
@@ -338,7 +337,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
                         handoff?.let { o ->
                             val s = index.byId[o.seriesId]
                             val ref = s?.find(o.videoId)
-                            if (s != null && ref != null && (!kids || s.isForKids())) item(key = "handoff") {
+                            if (s != null && ref != null && (!kids || app.mosalsalat.data.CurrentProfile.sees(s))) item(key = "handoff") {
                                 TvRowFrame(stringResource(R.string.handoff_from_phone)) {
                                     Row(
                                         Modifier.padding(horizontal = TvPadH, vertical = 10.dp),
@@ -558,16 +557,23 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
         .let { keys -> if (kids) keys else (Labels.favouriteGenres + keys).distinct() }   // favourites first
     val genreTitles = genreKeys.associateWith { genreLabel(it) }
     val ramadanTitle = stringResource(R.string.ramadan_badge, 0).substringBefore("0").trim()
+    // The coming / current Ramadan: a row headed by the countdown or the day of Ramadan.
+    val season = index.catalog.ramadan
+    val today = app.mosalsalat.ui.ramadan.localToday()
+    val seasonTitle = season?.takeIf { it.phase(today) != app.mosalsalat.core.RamadanSeason.Phase.AFTER }?.let {
+        "☾  " + app.mosalsalat.ui.ramadan.ramadanHeadline(it, today) +
+            if (it.phase(today) == app.mosalsalat.core.RamadanSeason.Phase.DURING) " • " + stringResource(R.string.ramadan_tonight) else ""
+    }
     val homeCountries = Labels.favouriteCountries
     val moodTitles = listOf(Discover.MOOD_SHORT_COMEDY, Discover.MOOD_FAMILY, Discover.MOOD_RAMADAN_CLASSICS)
         .associateWith { stringResource(app.mosalsalat.ui.home.moodTitle(it)) }
     val titleAlmost = stringResource(R.string.row_almost_done)
     val order = app.mosalsalat.ui.home.HomeSections.order
     val hidden = app.mosalsalat.ui.home.HomeSections.hidden
-    return remember(index, kind, kids, user.myList, user.ratings, user.watched, homeCountries, genreKeys, order, hidden) {
+    return remember(index, kind, kids, user.myList, user.ratings, user.watched, homeCountries, genreKeys, order, hidden, seasonTitle) {
         val disliked = user.disliked
         val now = System.currentTimeMillis() / 1000
-        val ok: (Series) -> Boolean = { (kind == null || it.kind == kind) && (!kids || it.isForKids()) && it.id !in disliked }
+        val ok: (Series) -> Boolean = { (kind == null || it.kind == kind) && (!kids || app.mosalsalat.data.CurrentProfile.sees(it)) && it.id !in disliked }
         val pool = (if (kind == null) index.catalog.series else index.ofKind(kind)).filter(ok)
         fun poster(list: List<Series>) = list.filter(ok).sortedByDescending { it.poster != null }.take(ROW)
         buildList {
@@ -588,7 +594,12 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
                 add(TvRow("classics", titleClassics, pool.filter { it.kind == Series.KIND_CARTOON }
                     .sortedWith(compareByDescending<Series> { it.poster != null }.thenByDescending { it.episodeCount }).take(ROW)))
             }
-            if (!kids) {
+            if (!kids && season != null && seasonTitle != null) {
+                val list = app.mosalsalat.core.RamadanGuide.seasonSeries(index, season).filter(ok)
+                val shown = if (season.phase(today) == app.mosalsalat.core.RamadanSeason.Phase.DURING)
+                    app.mosalsalat.core.RamadanGuide.today(list, now).map { it.first }.ifEmpty { list } else list
+                add(TvRow("ramadan", seasonTitle, shown.take(ROW)))
+            } else if (!kids) {
                 pool.mapNotNull { it.ramadan }.maxOrNull()?.let { y ->
                     add(TvRow("ramadan", "$ramadanTitle $y", poster(index.browse(Filter(ramadan = y, kind = kind)))))
                 }
