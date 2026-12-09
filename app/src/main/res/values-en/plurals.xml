@@ -54,8 +54,8 @@
         <item quantity="other">%1$d series announced</item>
     </plurals>
     <plurals name="notif_arrived_many">
-        <item quantity="one">%1$d series you're waiting for is here</item>
-        <item quantity="other">%1$d series you're waiting for are here</item>
+        <item quantity="one">%1$d series you\'re waiting for is here</item>
+        <item quantity="other">%1$d series you\'re waiting for are here</item>
     </plurals>
     <plurals name="kids_allowed_count">
         <item quantity="one">%1$d series chosen</item>
