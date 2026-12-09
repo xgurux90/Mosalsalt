@@ -84,7 +84,6 @@ import app.mosalsalat.BuildConfig
 import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
 import app.mosalsalat.data.continueWatching
-import app.mosalsalat.data.isForKids
 import app.mosalsalat.ui.currentLocale
 import app.mosalsalat.util.YouTubeLinks
 import kotlinx.coroutines.delay
@@ -123,7 +122,7 @@ fun TvSearchScreen(nav: TvNav) {
         found = withContext(Dispatchers.Default) {
             if (q.isBlank()) return@withContext TvFound(q, null, emptyList(), emptyList(), emptyList(), null)
             val r = idx.search.search(q)
-            val list = r.series.map { it.series }.filter { !kids || it.isForKids() }
+            val list = r.series.map { it.series }.filter { !kids || app.mosalsalat.data.CurrentProfile.sees(it) }
             TvFound(
                 q, r, list,
                 if (kids) emptyList() else r.people.take(10).map { it.name },
@@ -278,10 +277,10 @@ fun TvMyListScreen(nav: TvNav) {
     val memory = nav.memoryFor(TvDest.MyList)
     LoadEpisodes(user.lastWatched.keys + user.myList.keys)   // history and list need their episodes
     val mine = remember(index, user.myList, kids) {
-        user.myList.entries.sortedByDescending { it.value }.mapNotNull { index.byId[it.key] }.filter { !kids || it.isForKids() }
+        user.myList.entries.sortedByDescending { it.value }.mapNotNull { index.byId[it.key] }.filter { !kids || app.mosalsalat.data.CurrentProfile.sees(it) }
     }
     val history = remember(index, user.lastWatched, user.watched, kids) {
-        user.continueWatching(index).filter { !kids || it.series.isForKids() }
+        user.continueWatching(index).filter { !kids || app.mosalsalat.data.CurrentProfile.sees(it.series) }
     }
     val first = remember { FocusRequester() }
     LaunchedEffect(mine.isNotEmpty() || history.isNotEmpty()) { memory.restoreFocus(first) }
@@ -296,7 +295,7 @@ fun TvMyListScreen(nav: TvNav) {
                     onClick = { app.mosalsalat.data.PlayQueue.today(index, user)?.let { (sid, vid) -> nav.playInSeries(index.byId[sid], sid, vid) } })
             }
         }
-        if (mine.isEmpty() && history.isEmpty()) {
+        if (mine.isEmpty() && history.isEmpty() && user.activeLists.none { it.second.items.isNotEmpty() }) {
             Column(Modifier.fillMaxWidth().padding(TvPadH), horizontalAlignment = Alignment.CenterHorizontally) {
                 EmptyIllustration(EmptyArt.LIST, size = 170.dp)
                 Text(stringResource(R.string.mylist_empty), style = MaterialTheme.typography.titleMedium,
@@ -326,6 +325,17 @@ fun TvMyListScreen(nav: TvNav) {
                     }
                 }
             }
+        }
+        // The user's own lists (made on the phone or here), one row each.
+        val lists = remember(index, user.lists, kids) {
+            user.activeLists.map { (id, l) ->
+                Triple(id, l.name, l.items.entries.sortedByDescending { it.value }.mapNotNull { index.byId[it.key] }
+                    .filter { !kids || app.mosalsalat.data.CurrentProfile.sees(it) })
+            }.filter { it.third.isNotEmpty() }
+        }
+        lists.forEach { (id, name, items) ->
+            TvSeriesRow(name, "list-$id", items, memory, onFocus = {}, onOpen = { nav.go(TvDest.Detail(it.id)) },
+                firstFocus = if (history.isEmpty() && mine.isEmpty() && id == lists.first().first) first else null)
         }
         if (mine.isNotEmpty()) TvGrid(mine, nav, memory, "mylist", if (history.isEmpty()) first else null, Modifier.weight(1f))
     }

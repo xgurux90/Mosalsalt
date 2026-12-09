@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
@@ -113,6 +115,15 @@ fun TvQuickMenu(listed: Series, nav: TvNav, onDismiss: () -> Unit) {
                 onClick = { close { container.userData.toggleMyList(series) } },
                 modifier = Modifier.fillMaxWidth(),
             )
+            // The user's own lists: tick or untick this series in each.
+            user.activeLists.forEach { (id, l) ->
+                val listed = series.id in l.items
+                TvButton(
+                    l.name, if (listed) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+                    onClick = { container.userData.toggleInList(id, series.id) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             TvButton(stringResource(R.string.mark_series_watched), Icons.Filled.DoneAll,
                 onClick = { close { container.userData.markSeriesWatched(series) } }, modifier = Modifier.fillMaxWidth())
             if (series.id in user.lastWatched) {
@@ -337,6 +348,7 @@ fun TvProfilesSettings() {
                     TvButton(stringResource(R.string.remove), Icons.Filled.Delete, onClick = { confirmDelete = p })
                 }
             }
+            if (p.kids && !container.profiles.current.value.kids) app.mosalsalat.ui.settings.KidsAllowedTv(p)
         }
         Row { TvButton(stringResource(R.string.tv_add_profile), Icons.Filled.Add, onClick = { adding = true }) }
         // Parent PIN: needed to leave a kids profile.

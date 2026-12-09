@@ -19,7 +19,16 @@ data class Profile(
     val avatar: Int = 0,
     /** Kids profile: cartoons and children's programmes only. */
     val kids: Boolean = false,
+    /** Kids profile: only these series (chosen by a parent); null = every title for children. */
+    val allowed: List<String>? = null,
 ) {
+    /** What this profile may see; null = everything. */
+    fun sees(series: Series): Boolean = when {
+        !kids -> true
+        allowed != null -> series.id in allowed
+        else -> series.isForKids()
+    }
+
     val emoji: String get() = AVATARS[avatar.mod(AVATARS.size)]
     val isMain: Boolean get() = id == MAIN_PROFILE
 
@@ -32,6 +41,12 @@ data class Profile(
 /** True for titles a kids profile may see. */
 fun Series.isForKids(): Boolean =
     kind == Series.KIND_CARTOON || "kidsshow" in genres || "kids" in genres || "animation" in genres
+
+/** The open profile, for checks outside the screens' state (what a kids profile may see). */
+object CurrentProfile {
+    @Volatile var value: Profile = Profile(MAIN_PROFILE, "")
+    fun sees(series: Series): Boolean = value.sees(series)
+}
 
 class ProfileStore(context: Context, private val userData: UserDataRepository, private val catalog: CatalogRepository) {
     private val prefs = context.getSharedPreferences("profiles", Context.MODE_PRIVATE)
@@ -46,9 +61,15 @@ class ProfileStore(context: Context, private val userData: UserDataRepository, p
     )
     val current: StateFlow<Profile> = _current.asStateFlow()
 
+    private fun setCurrent(p: Profile) {
+        _current.value = p
+        CurrentProfile.value = p
+    }
+
     init {
+        CurrentProfile.value = _current.value
         userData.switchTo(_current.value.id)
-        catalog.setKidsOnly(_current.value.kids)
+        catalog.setProfile(_current.value)
     }
 
     private fun load(): List<Profile> {
@@ -66,8 +87,8 @@ class ProfileStore(context: Context, private val userData: UserDataRepository, p
     fun select(id: String) {
         val p = _profiles.value.firstOrNull { it.id == id } ?: return
         userData.switchTo(p.id)
-        catalog.setKidsOnly(p.kids)
-        _current.value = p
+        catalog.setProfile(p)
+        setCurrent(p)
         prefs.edit { putString("current", p.id) }
     }
 
@@ -75,6 +96,16 @@ class ProfileStore(context: Context, private val userData: UserDataRepository, p
         val p = Profile("p" + System.currentTimeMillis().toString(36), name.trim().take(20), avatar, kids)
         save(_profiles.value + p)
         return p
+    }
+
+    /** A parent chooses exactly which series a kids profile sees (null: every title for children). */
+    fun setAllowed(id: String, allowed: Collection<String>?) {
+        val list = _profiles.value.map { if (it.id == id) it.copy(allowed = allowed?.distinct()) else it }
+        save(list)
+        list.firstOrNull { it.id == _current.value.id }?.let { cur ->
+            setCurrent(cur)
+            catalog.setProfile(cur)
+        }
     }
 
     fun remove(id: String) {

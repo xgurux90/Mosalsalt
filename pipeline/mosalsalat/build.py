@@ -62,6 +62,7 @@ from .parsing import (
     parse_trailing_number,
     series_key,
 )
+from .ramadan import ramadan_info, refresh_announced
 from .tmdb import Tmdb
 from .youtube import QuotaExhausted, RateLimited, YouTube, best_thumb, parse_duration
 
@@ -962,6 +963,7 @@ def catalog_delta(base: dict, current: dict) -> dict:
         "people": {k: v for k, v in current.get("people", {}).items() if base_people.get(k) != v},
         "series": [s for s in current.get("series", []) if old.get(s["id"]) != s],
         "removed": sorted(i for i in old if i not in now_ids),
+        **({"ramadan": current["ramadan"]} if current.get("ramadan") else {}),
     }
 
 
@@ -1657,6 +1659,15 @@ def main(argv: list[str] | None = None) -> int:
                 fixed += n
                 used_issues.append(issue.get("number"))
     painted = pics.apply(catalog["series"])
+    # The coming Ramadan: dates and announced series (TMDB, every few days on full runs).
+    if not args.quick:
+        try:
+            refresh_announced(state, tmdb, today)
+        except Exception as exc:
+            log.warning("Ramadan series not refreshed: %s", exc)
+    ramadan = ramadan_info(state, catalog["series"], today)
+    if ramadan:
+        catalog["ramadan"] = ramadan
     # Remember what we have (for title searches) and how many series each channel gives.
     state["lastTitles"] = [s["title"] for s in catalog["series"]]
     state["lastPlaylists"] = sorted({se["playlistId"] for s in catalog["series"] for se in s["seasons"]

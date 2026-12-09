@@ -17,6 +17,8 @@ data class Catalog(
     val series: List<Series> = emptyList(),
     /** Actor / director name -> photo URL (from TMDB). */
     val people: Map<String, String> = emptyMap(),
+    /** The coming or current Ramadan season (from 75 days before it until 10 days after). */
+    val ramadan: RamadanSeason? = null,
 ) {
     companion object {
         val json = Json {
@@ -55,6 +57,7 @@ data class CatalogDelta(
     val series: List<Series> = emptyList(),
     /** Ids of series no longer in the catalog. */
     val removed: List<String> = emptyList(),
+    val ramadan: RamadanSeason? = null,
 ) {
     companion object {
         @OptIn(ExperimentalSerializationApi::class)
@@ -76,8 +79,61 @@ fun Catalog.withDelta(delta: CatalogDelta): Catalog {
         channels = delta.channels.ifEmpty { channels },
         people = people + delta.people,
         series = (delta.series + kept).sortedByDescending { it.updatedAt },
+        ramadan = delta.ramadan ?: ramadan,
     )
 }
+
+/**
+ * A Ramadan season: its first and last day (yyyy-mm-dd) and the series announced for it
+ * that aren't on YouTube yet ([coming]: not playable, shown as "coming").
+ */
+@Serializable
+data class RamadanSeason(
+    val year: Int,
+    val start: String,
+    val end: String,
+    val coming: List<ComingSeries> = emptyList(),
+) {
+    enum class Phase { BEFORE, DURING, AFTER }
+
+    private val startDay: Long get() = epochDay(start)
+    private val endDay: Long get() = epochDay(end)
+
+    fun phase(today: Long): Phase = when {
+        today < startDay -> Phase.BEFORE
+        today <= endDay -> Phase.DURING
+        else -> Phase.AFTER
+    }
+
+    /** Days left until the first day (0 on it). */
+    fun daysUntil(today: Long): Int = (startDay - today).coerceAtLeast(0).toInt()
+
+    /** Which night of Ramadan [today] is (1 = the first day), during the season. */
+    fun night(today: Long): Int = (today - startDay + 1).toInt()
+
+    companion object {
+        /** Days since 1970-01-01 for "yyyy-mm-dd" (no java.time: Android 7 has none). */
+        fun epochDay(date: String): Long {
+            val (y0, m, d) = date.take(10).split('-').map { it.toInt() }
+            val y = if (m <= 2) y0 - 1 else y0
+            val era = Math.floorDiv(y, 400)
+            val yoe = y - era * 400
+            val doy = (153 * (if (m > 2) m - 3 else m + 9) + 2) / 5 + d - 1
+            val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+            return era * 146_097L + doe - 719_468L
+        }
+    }
+}
+
+@Serializable
+data class ComingSeries(
+    val tmdbId: Int,
+    val title: String,
+    val countries: List<String> = emptyList(),
+    val date: String? = null,
+    val poster: String? = null,
+    val overview: String? = null,
+)
 
 @Serializable
 data class Channel(

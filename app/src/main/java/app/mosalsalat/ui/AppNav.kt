@@ -87,6 +87,9 @@ object Routes {
     const val DEDICATION = "dedication"
     const val LICENSES = "licenses"
     const val REMOTE = "remote"
+    const val RAMADAN = "ramadan"
+    const val LIST = "list/{id}"
+    fun list(id: String) = "list/$id"
     const val SERIES = "series/{id}?k={k}"
     const val PERSON = "person/{name}"
     const val PLAYER = "player/{sid}/{vid}"
@@ -150,6 +153,8 @@ class Nav(private val controller: NavHostController, private val currentTab: () 
     fun dedication() = go(Routes.DEDICATION)
     fun licenses() = go(Routes.LICENSES)
     fun remote() = go(Routes.REMOTE)
+    fun ramadan() = go(Routes.RAMADAN)
+    fun openList(id: String) = go(Routes.list(id))
     fun back() { controller.popBackStack() }
 
     /** The player moves on to another series (a play queue): replaces the player page. */
@@ -284,6 +289,8 @@ fun AppRoot(
     CrashReportDialog()
     // A new version on GitHub Releases: offer to install it.
     UpdateDialog()
+    // "Add to a list" from a long-press menu or a series page.
+    app.mosalsalat.ui.mylist.AddToListHost()
 
     // Navigating before the screens are set up crashes ("navigation graph has not been set"),
     // so deep links and the first-start dedication wait for the first screen to exist.
@@ -370,6 +377,10 @@ fun AppRoot(
                     screen(Routes.DEDICATION) { DedicationScreen(onBack = nav::back) }
                     screen(Routes.LICENSES) { LicensesScreen(onBack = nav::back) }
                     screen(Routes.REMOTE) { RemoteScreen(onBack = nav::back) }
+                    screen(Routes.RAMADAN) { app.mosalsalat.ui.ramadan.RamadanScreen(nav) }
+                    screen(Routes.LIST, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                        app.mosalsalat.ui.mylist.ListScreen(nav, entry.arguments?.getString("id").orEmpty())
+                    }
                     screen(
                         Routes.SERIES,
                         arguments = listOf(

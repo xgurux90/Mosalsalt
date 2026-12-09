@@ -94,7 +94,6 @@ import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
 import app.mosalsalat.core.Series
 import app.mosalsalat.data.Profile
-import app.mosalsalat.data.isForKids
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -317,7 +316,7 @@ fun TvRoot(
         app.mosalsalat.data.TvRemote.play.collect { req ->
             app.mosalsalat.data.TvRemote.playHandled()
             val series = container.catalog.state.value.index?.byId?.get(req.series)
-            if (container.profiles.current.value.kids && series != null && !series.isForKids()) return@collect
+            if (series != null && !container.profiles.current.value.sees(series)) return@collect
             nav.top(TvDest.Section(null))
             nav.playInSeries(series, req.series, req.video)
         }
@@ -328,7 +327,7 @@ fun TvRoot(
         val (sid, vid) = openPlay ?: return@LaunchedEffect
         onDeepLinkHandled()
         val series = container.catalog.state.value.index?.byId?.get(sid)
-        if (container.profiles.current.value.kids && series != null && !series.isForKids()) return@LaunchedEffect
+        if (series != null && !container.profiles.current.value.sees(series)) return@LaunchedEffect
         nav.top(TvDest.Section(null))
         nav.playInSeries(series, sid, vid)
     }
@@ -349,7 +348,7 @@ fun TvRoot(
         }
         val sid = openSeries ?: return@LaunchedEffect
         val series = container.catalog.state.value.index?.byId?.get(sid)
-        if (container.profiles.current.value.kids && series != null && !series.isForKids()) return@LaunchedEffect
+        if (series != null && !container.profiles.current.value.sees(series)) return@LaunchedEffect
         nav.top(TvDest.Section(null))
         nav.go(TvDest.Detail(sid))
     }

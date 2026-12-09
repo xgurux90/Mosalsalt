@@ -4,6 +4,7 @@ on:
   schedule:
     - cron: "17 9 * * *"   # full run every day at 09:17 UTC, after the YouTube quota resets (08:00 UTC)
     - cron: "17 13,17,21,2 * * *"   # quick runs: new episodes of channels with fresh uploads
+    - cron: "47 * * * *"   # hourly quick runs, only around Ramadan (the step "Check for the YouTube API key" skips the rest)
   workflow_dispatch:
     inputs:
       allow_drop:
@@ -50,8 +51,12 @@ jobs:
         env:
           YT: ${{ secrets.YOUTUBE_API_KEY }}
           BRANCH_PUSH: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
+          HOURLY: ${{ github.event.schedule == '47 * * * *' }}
         run: |
-          if [ "$BRANCH_PUSH" = "true" ]; then
+          if [ "$HOURLY" = "true" ] && ! (cd pipeline && python -c "import datetime as d, sys; from mosalsalat.ramadan import in_hourly_window; sys.exit(0 if in_hourly_window(d.date.today()) else 1)"); then
+            echo "Hourly checks run only around Ramadan."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          elif [ "$BRANCH_PUSH" = "true" ]; then
             echo "A push to a branch: tests only (the catalog is built from main)."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           elif [ -z "$YT" ]; then

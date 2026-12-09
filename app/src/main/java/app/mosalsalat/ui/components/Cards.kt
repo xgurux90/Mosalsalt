@@ -82,6 +82,7 @@ import app.mosalsalat.ui.theme.NewBadge
 import app.mosalsalat.ui.theme.titleLettering
 import app.mosalsalat.util.YouTubeLinks
 import coil3.compose.AsyncImage
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 
 private val CardShape = RoundedCornerShape(10.dp)
 private const val WEEK = 7 * 86_400L
@@ -277,6 +278,11 @@ fun SeriesQuickMenu(series: Series, expanded: Boolean, onDismiss: () -> Unit) {
             text = { Text(stringResource(if (inList) R.string.remove_from_mylist else R.string.add_mylist)) },
             leadingIcon = { Icon(if (inList) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, null) },
             onClick = { container.userData.toggleMyList(series); onDismiss() },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.add_to_list)) },
+            leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) },
+            onClick = { app.mosalsalat.ui.mylist.AddToList.series = series; onDismiss() },
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.mark_series_watched)) },

@@ -60,8 +60,8 @@ object HomeChannel {
             // Replace last time's programmes.
             prefs.getStringSet("programs", emptySet())?.forEach { id -> id.toLongOrNull()?.let { runCatching { helper.deletePreviewProgram(it) } } }
 
-            val all = index.catalog.series.filter { !kidsOnly || it.isForKids() }
-            val fresh = user.myList.keys.mapNotNull { index.byId[it] }.filter { user.newEpisodes(it) > 0 && (!kidsOnly || it.isForKids()) }
+            val all = index.catalog.series.filter { !kidsOnly || CurrentProfile.sees(it) }
+            val fresh = user.myList.keys.mapNotNull { index.byId[it] }.filter { user.newEpisodes(it) > 0 && (!kidsOnly || CurrentProfile.sees(it)) }
             val top = Discover.topThisWeek(all, exclude = fresh.map { it.id }.toSet(), limit = 12)
                 .ifEmpty { Discover.featured(all, now / 1000, 12) }
             val ids = (fresh + top).take(MAX_PROGRAMS).mapIndexedNotNull { i, s ->

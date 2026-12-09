@@ -91,22 +91,24 @@ class CatalogRepository(
     /** The whole catalog, whatever profile is open (background checks use it). */
     val fullState: StateFlow<CatalogState> = _state.asStateFlow()
 
-    private val kidsOnly = MutableStateFlow(false)
-    private var kidsCache: Pair<CatalogIndex, CatalogIndex>? = null
+    /** The open profile when it is a kids profile (what it may see), else null. */
+    private val kidsProfile = MutableStateFlow<Profile?>(null)
+    private var kidsCache: Triple<CatalogIndex, Profile, CatalogIndex>? = null
 
-    /** A kids profile sees cartoons and children's programmes only, on every screen. */
-    fun setKidsOnly(value: Boolean) { kidsOnly.value = value }
+    /** A kids profile sees cartoons and children's programmes only (or the series a parent
+     *  chose for it), on every screen. */
+    fun setProfile(profile: Profile) { kidsProfile.value = profile.takeIf { it.kids } }
 
-    private fun kidsIndex(full: CatalogIndex): CatalogIndex {
-        kidsCache?.takeIf { it.first === full }?.let { return it.second }
-        val kids = CatalogIndex(full.catalog.copy(series = full.catalog.series.filter { it.isForKids() }))
-        kidsCache = full to kids
+    private fun kidsIndex(full: CatalogIndex, profile: Profile): CatalogIndex {
+        kidsCache?.takeIf { it.first === full && it.second == profile }?.let { return it.third }
+        val kids = CatalogIndex(full.catalog.copy(series = full.catalog.series.filter { profile.sees(it) }))
+        kidsCache = Triple(full, profile, kids)
         return kids
     }
 
     /** What the screens show: the catalog, or its kids part for a kids profile. */
-    val state: StateFlow<CatalogState> = combine(_state, kidsOnly) { s, kids ->
-        if (kids && s.index != null) s.copy(index = kidsIndex(s.index)) else s
+    val state: StateFlow<CatalogState> = combine(_state, kidsProfile) { s, kids ->
+        if (kids != null && s.index != null) s.copy(index = kidsIndex(s.index, kids)) else s
     }.stateIn(scope, SharingStarted.Eagerly, CatalogState())
 
     fun start() {

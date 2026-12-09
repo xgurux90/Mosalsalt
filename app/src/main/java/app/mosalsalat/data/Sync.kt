@@ -77,6 +77,12 @@ fun UserData.mergedWith(other: UserData): UserData {
         },
         ratings = other.ratings + ratings,
         reminders = reminders + other.reminders,
+        comingReminders = comingReminders + other.comingReminders,
+        lists = (lists.keys + other.lists.keys).associateWith { k ->
+            val x = lists[k]
+            val y = other.lists[k]
+            if (x == null || (y != null && y.at > x.at)) y!! else x
+        },
         recentSearches = (recentSearches + other.recentSearches).distinct().take(10),
     )
 }
