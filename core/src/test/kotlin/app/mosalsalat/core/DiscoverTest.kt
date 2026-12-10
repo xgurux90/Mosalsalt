@@ -99,6 +99,9 @@ class KindTest {
     }
 
     @Test fun sameListKeepsCategoriesAndSearch() {
+        val all = listOf("1" to "SY", "2" to "EG", "3" to "JO").map { (id, c) ->
+            Series(id = id, title = "t$id", countries = listOf(c), channelId = "c")
+        }
         val key = Any()
         val first = CatalogIndex(Catalog(series = all), key)
         val search = first.search
