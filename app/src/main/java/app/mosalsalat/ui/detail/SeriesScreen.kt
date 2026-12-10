@@ -398,6 +398,10 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
 
             item(key = "chips") {
                 FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (series.isEnglish) {
+                        SuggestionChip(onClick = { nav.browse(Filter(kind = series.kind, lang = Series.LANG_EN)) },
+                            label = { Text(stringResource(R.string.lang_english)) })
+                    }
                     series.countries.forEach { c ->
                         SuggestionChip(onClick = { nav.browse(Filter(countries = setOf(c))) },
                             label = { Text("${flagOf(c)} ${countryLabel(c)}") })

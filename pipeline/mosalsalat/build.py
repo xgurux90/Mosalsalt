@@ -57,6 +57,8 @@ from .parsing import (
     title_variant,
     extract_series_title,
     looks_like_clip,
+    LANG_EN,
+    clean_english_cartoon_title,
     is_compilation,
     is_strong_clip,
     parse_episode_number,
@@ -249,7 +251,7 @@ class Fetcher:
             "starring": next((s for s in (extract_starring(i["snippet"].get("description", ""))
                                           for i in items[:3]) if s), []),
         }
-        for k in ("origin", "countries", "kind"):
+        for k in ("origin", "countries", "kind", "lang"):
             if k in old:
                 rec[k] = old[k]
         rec["at"] = _today().isoformat()
@@ -617,9 +619,69 @@ def shared_videos(playlists: dict) -> set[str]:
     return {v for v, keys in seen.items() if len(keys) >= SHARED_SERIES}
 
 
+def english_cartoon_candidates(pid: str, pl: dict, videos: dict, trusted: bool,
+                               shared: set[str] | frozenset = frozenset()) -> list[dict]:
+    """Seasons of an English cartoon ("PAW Patrol | Season 1 Episode 5 | ..."). Numbered
+    episodes of one show only: English kids' channels mostly post compilations and clips."""
+    min_episode, min_median = KIND_SECONDS[KIND_CARTOON]
+    rows = []
+    for vid, title, pos, published in pl["items"]:
+        dur, embeddable, vpub = videos.get(vid, [0, 1, 0])
+        if (dur and dur < min_episode) or videos.get(vid) == [0, 0, 0]:
+            continue
+        if looks_like_clip(title) and parse_episode_number(title) is None:
+            continue
+        rows.append({
+            "v": vid, "title": title, "pos": pos, "d": dur, "e": embeddable,
+            "p": vpub or published, "n": parse_episode_number(title),
+            "s": parse_season_number(title), "t": clean_english_cartoon_title(extract_series_title(title) or title),
+        })
+    if len(rows) < MIN_EPISODES:
+        return []
+    durations = [r["d"] for r in rows if r["d"]]
+    if durations and not min_median <= statistics.median(durations) <= 40 * 60:
+        return []   # clips, or films / hour-long compilations
+    if sum(1 for r in rows if r["n"] is not None) < 0.5 * len(rows) and not trusted:
+        return []
+    name = _majority([cartoon_key(r["t"]) for r in rows if r["t"]], 0.4)
+    display = next((r["t"] for r in rows if r["t"] and cartoon_key(r["t"]) == name), None) if name else None
+    display = display or clean_english_cartoon_title(extract_series_title(pl["title"]) or pl["title"])
+    if not display or is_compilation(display) or is_strong_clip(display):
+        return []
+    key = cartoon_key(display)
+    if shared:
+        before = len(rows)
+        rows = [r for r in rows if r["v"] not in shared or key in normalize(r["title"]).replace(" ", "")]
+        if before - len(rows):
+            STRAYS["shared with other series"] += before - len(rows)
+        if len(rows) < 0.5 * before:
+            return []
+    seasons = collections.Counter(r["s"] for r in rows if r["s"])
+    groups: dict[int | None, list[dict]] = {}
+    if len([x for x, c in seasons.items() if c >= MIN_EPISODES]) >= 2:
+        for r in rows:
+            groups.setdefault(r["s"], []).append(r)
+    else:
+        groups[parse_season_number(pl["title"]) or _majority([r["s"] for r in rows], 0.6)] = rows
+    out = []
+    for season, srows in groups.items():
+        srows = drop_strays(srows, KIND_CARTOON, STRAYS)
+        if len(srows) < MIN_EPISODES:
+            continue
+        out.append({
+            "key": f"{LANG_EN}:{key}", "title": display, "season": season or 1, "kind": KIND_CARTOON,
+            "lang": LANG_EN, "playlistId": pid, "channelId": pl["channelId"], "source": "playlist",
+            "variant": "", "texts": [pl["title"], pl.get("description", "")], "starring": [],
+            "episodes": _order_episodes(srows),
+        })
+    return out
+
+
 def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_kind: str = KIND_SERIES,
-                                    shared: set[str] | frozenset = frozenset()) -> list[dict]:
+                                    shared: set[str] | frozenset = frozenset(), lang: str | None = None) -> list[dict]:
     trusted = pl.get("origin") == "config"
+    if (pl.get("lang") or lang) == LANG_EN:
+        return english_cartoon_candidates(pid, pl, videos, trusted, shared)
     default_kind = pl.get("kind") or default_kind
     kind0 = classify_kind(extract_series_title(pl["title"]) or pl["title"], pl["title"], default=default_kind)
     if kind0 != KIND_CARTOON and is_cartoon(*[i[1] for i in pl["items"][:5]]):
@@ -889,7 +951,7 @@ def merge_numbered_seasons(best: dict[tuple[str, int], dict], score) -> dict[tup
     season is already there, the better copy is kept."""
     def base_of(c: dict) -> tuple[str, str, int] | None:
         m = _NUMBERED_TITLE.match(c["title"])
-        if not m or c.get("kind") == KIND_SHOW:
+        if not m or c.get("kind") == KIND_SHOW or c.get("lang"):   # "Ben 10" is its own show
             return None
         n = int(m.group(2))
         if not 1 <= n <= MAX_NUMBERED_SEASON:
@@ -924,7 +986,7 @@ def merge_counted_seasons(best: dict[tuple[str, int], dict], score) -> dict[tupl
     seasons of the first one, in order, when at least two such titles exist."""
     groups: dict[tuple[str, str], dict[int, tuple[str, int]]] = collections.defaultdict(dict)
     for pk, c in best.items():
-        if pk[1] != 1 or c.get("kind") == KIND_SHOW:
+        if pk[1] != 1 or c.get("kind") == KIND_SHOW or c.get("lang"):
             continue
         words = normalize(c["title"]).split()
         if len(words) < 2:
@@ -1229,11 +1291,11 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         if pl.get("channelTitle"):
             channel_titles.setdefault(pl["channelId"], pl["channelTitle"])
         default_kind = (cfg or {}).get("kind") or pl.get("kind") or KIND_SERIES
-        for c in season_candidates_from_playlist(pid, pl, videos, default_kind, shared):
+        for c in season_candidates_from_playlist(pid, pl, videos, default_kind, shared, (cfg or {}).get("lang")):
             c["countries"], c["curated"] = countries, curated
             candidates.append(c)
     for cid, items in state["uploads"].items():
-        if cid in channel_cfg and cid not in blocked_channels:
+        if cid in channel_cfg and cid not in blocked_channels and channel_cfg[cid].get("lang") != LANG_EN:
             for c in season_candidates_from_uploads(cid, items, videos, channel_cfg[cid].get("kind") or KIND_SERIES):
                 c["countries"] = list(channel_cfg[cid].get("countries", []))
                 c["curated"] = not channel_cfg[cid].get("auto")
@@ -1356,7 +1418,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         if el_arab:
             countries = el_arab
         page = wd.get("arwiki")
-        if not page and kind != KIND_SHOW and not meta.get("overview") and not el.get("overview"):
+        if not page and kind != KIND_SHOW and not first.get("lang") and not meta.get("overview") and not el.get("overview"):
             # Not linked on Wikidata: search Arabic Wikipedia for the name (next run).
             found = arwiki_search.get(key)
             if found is None:
@@ -1445,6 +1507,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             "countries": countries,
             "genres": with_kids_genre(_genres_for(kind, meta, texts), kind, kids_share),
             "kind": kind,
+            **({"lang": first["lang"]} if first.get("lang") else {}),
             "ramadan": ramadan,
             "status": status,
             "rating": meta.get("rating") or el.get("rating"),
@@ -1649,7 +1712,8 @@ def fetch_all(fetcher: Fetcher, discovery: Discovery, entries: list[dict], playl
             # new episodes first, then whatever lengths the rest of this run's share can fetch
             fetcher.fetch_missing_details(max_videos=max(QUICK_DETAILS, (left() - 50) * 50))
             return channel_cfg, resolved, quota_hit, queued
-        extra = {p["id"]: {"origin": "config", "countries": p.get("countries", []), "kind": p.get("kind", KIND_SERIES)}
+        extra = {p["id"]: {"origin": "config", "countries": p.get("countries", []), "kind": p.get("kind", KIND_SERIES),
+                           **({"lang": p["lang"]} if p.get("lang") else {})}
                  for p in playlists_cfg if p.get("id")}
         extra.update({k: v for k, v in discovery.discovered_playlists().items() if k not in extra})
         fetcher.refresh_extra_playlists(extra)

@@ -192,6 +192,8 @@ internal class HomeLists(
     val topRated: List<Series>, val ongoing: List<Series>, val genreRows: List<Pair<String, List<Series>>>,
     val short: List<Series>, val moods: List<Pair<String, List<Series>>>, val classics: List<Series>,
     val decades: List<Pair<Int, List<Series>>>,
+    /** Cartoons in English (cartoon section only). */
+    val english: List<Series> = emptyList(),
 )
 
 internal fun homeLists(index: CatalogIndex, kind: String, disliked: Set<String>, countries: List<String>, genres: List<String>): HomeLists {
@@ -222,7 +224,9 @@ internal fun homeLists(index: CatalogIndex, kind: String, disliked: Set<String>,
         }.filter { it.second.size >= if (isSeries) 4 else 2 },
         short = if (isSeries) Discover.shortSeries(all) else emptyList(),
         moods = if (isSeries) Discover.moods(all) else emptyList(),
-        classics = if (kind == Series.KIND_CARTOON) all.sortedWith(compareByDescending<Series> { it.poster != null }
+        classics = if (kind == Series.KIND_CARTOON) all.filter { !it.isEnglish }.sortedWith(compareByDescending<Series> { it.poster != null }
+            .thenByDescending { it.episodeCount }).take(ROW_SIZE) else emptyList(),
+        english = if (kind == Series.KIND_CARTOON) all.filter { it.isEnglish }.sortedWith(compareByDescending<Series> { it.views }
             .thenByDescending { it.episodeCount }).take(ROW_SIZE) else emptyList(),
         decades = if (kind == Series.KIND_SHOW) emptyList()
         else listOf(2010, 2000, 1990, 1980).map { it to Discover.decade(all, it) }.filter { it.second.size >= 4 },
@@ -270,6 +274,7 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
     val short = lists.short
     val moods = lists.moods
     val classics = lists.classics
+    val english = lists.english
     val decades = lists.decades
     val loved by rememberCachedAsync<Pair<Series, List<Series>>?>(null, "h.loved", index, kind, user.ratings, user.lastWatched.keys) {
         val seeds = user.loved.filter { index.byId[it]?.kind == kind }
@@ -394,7 +399,13 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
             if (classics.isNotEmpty()) {
                 item(key = "classics", contentType = "row") {
                     SeriesRow(stringResource(R.string.row_cartoon_classics), classics, "classics", open,
-                        onSeeAll = { nav.browse(Filter(sort = SortOrder.EPISODES, kind = kind)) })
+                        onSeeAll = { nav.browse(Filter(sort = SortOrder.EPISODES, kind = kind, lang = Series.LANG_AR)) })
+                }
+            }
+            if (english.isNotEmpty()) {
+                item(key = "english", contentType = "row") {
+                    SeriesRow(stringResource(R.string.row_english_cartoons), english, "english", open,
+                        onSeeAll = { nav.browse(Filter(kind = kind, lang = Series.LANG_EN)) })
                 }
             }
         },

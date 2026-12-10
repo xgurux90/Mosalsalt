@@ -149,7 +149,8 @@ class Discovery:
                     continue
                 if self.is_poor(sn.get("channelId")):
                     continue   # this channel's playlists are rarely series
-                found[pid] = {"countries": list(q.get("countries", [])), "kind": q.get("kind") or "series"}
+                found[pid] = {"countries": list(q.get("countries", [])), "kind": q.get("kind") or "series",
+                              **({"lang": q["lang"]} if q.get("lang") else {})}
         self.st["next"] = i % len(queries)
 
         # Queue what was found; download at most MAX_NEW_PER_RUN this run.
@@ -162,7 +163,8 @@ class Discovery:
             if pl["contentDetails"]["itemCount"] < MIN_ITEMS:
                 self.st["rejected"].append(pid)
                 continue
-            self.f.store_playlist(pl, origin="discovered", countries=found[pid]["countries"], kind=found[pid]["kind"])
+            self.f.store_playlist(pl, origin="discovered", countries=found[pid]["countries"], kind=found[pid]["kind"],
+                                  **({"lang": found[pid]["lang"]} if found[pid].get("lang") else {}))
             self.st["pending"].append(pid)
             queued += 1
         log.info("discovery: %d searches, %d new playlists queued", done, queued)
@@ -246,16 +248,20 @@ class Discovery:
             title = next((p.get("channelTitle") for p in playlists.values() if p["channelId"] == cid), cid)
             kinds = collections.Counter(playlists.get(pid, {}).get("kind", "series")
                                         for pid, ch in self.st["accepted"].items() if ch == cid)
+            langs = collections.Counter(playlists.get(pid, {}).get("lang")
+                                        for pid, ch in self.st["accepted"].items() if ch == cid)
             # The channel's own name ("تلفزيون قطر") says more than the searches that found it.
             named = channel_country(title)
             out[cid] = {"id": cid, "name": title,
                         "countries": [named] if named else [c for c, _ in countries.most_common(2)],
                         "mode": "playlists", "auto": not self.is_regular(cid), "kind": kinds.most_common(1)[0][0],
-                        "promoted": True, **({"poor": True} if self.is_poor(cid) else {})}
+                        "promoted": True, **({"poor": True} if self.is_poor(cid) else {}),
+                        **({"lang": lang} if (lang := langs.most_common(1)[0][0]) else {})}
         return out
 
     def discovered_playlists(self) -> dict[str, dict]:
         playlists = self.f.state["playlists"]
         return {pid: {"origin": "discovered", "countries": playlists[pid].get("countries", []),
-                      "kind": playlists[pid].get("kind", "series")}
+                      "kind": playlists[pid].get("kind", "series"),
+                      **({"lang": playlists[pid]["lang"]} if playlists[pid].get("lang") else {})}
                 for pid in self.st["accepted"] if pid in playlists}

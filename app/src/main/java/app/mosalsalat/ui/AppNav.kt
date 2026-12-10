@@ -94,10 +94,10 @@ object Routes {
     const val PERSON = "person/{name}"
     const val PLAYER = "player/{sid}/{vid}"
     private const val BROWSE_PATTERN =
-        "browse?country={country}&genre={genre}&ramadan={ramadan}&decade={decade}&channel={channel}&status={status}&person={person}&kind={kind}"
+        "browse?country={country}&genre={genre}&ramadan={ramadan}&decade={decade}&channel={channel}&status={status}&person={person}&kind={kind}&lang={lang}"
 
     val browsePattern get() = BROWSE_PATTERN
-    val browseArgs = listOf("country", "genre", "ramadan", "decade", "channel", "status", "person", "kind")
+    val browseArgs = listOf("country", "genre", "ramadan", "decade", "channel", "status", "person", "kind", "lang")
 
     fun series(id: String, sharedKey: String? = null) =
         "series/$id" + (sharedKey?.let { "?k=" + Uri.encode(it) } ?: "")
@@ -115,6 +115,7 @@ object Routes {
             filter.status?.let { add("status=$it") }
             filter.person?.let { add("person=" + Uri.encode(it)) }
             filter.kind?.let { add("kind=$it") }
+            filter.lang?.let { add("lang=$it") }
         }
         return if (params.isEmpty()) BROWSE else "$BROWSE?" + params.joinToString("&")
     }
@@ -368,6 +369,7 @@ fun AppRoot(
                             status = a?.getString("status"),
                             person = a?.getString("person"),
                             kind = a?.getString("kind"),
+                            lang = a?.getString("lang"),
                         )
                         BrowseScreen(nav, initial)
                     }

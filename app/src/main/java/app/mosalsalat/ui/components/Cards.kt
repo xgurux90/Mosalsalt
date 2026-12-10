@@ -148,7 +148,9 @@ fun PosterImage(
                     Modifier.align(Alignment.TopStart).padding(5.dp))
             }
             val flags = series.countries.take(2).joinToString(" ") { flagOf(it) }
-            if (flags.isNotBlank()) {
+            if (series.isEnglish) {
+                AppBadge("EN", BadgeStyle.NEUTRAL, Modifier.align(Alignment.TopEnd).padding(5.dp))
+            } else if (flags.isNotBlank()) {
                 Text(flags, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp))
             }
             Row(

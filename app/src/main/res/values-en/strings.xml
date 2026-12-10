@@ -174,6 +174,10 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="tab_cartoons">Cartoons</string>
     <string name="kind_empty">Nothing here yet. More arrives with the daily catalog update.</string>
     <string name="row_cartoon_classics">Classic dubbed cartoons</string>
+    <string name="filter_language">Language</string>
+    <string name="lang_arabic">Arabic</string>
+    <string name="lang_english">English</string>
+    <string name="row_english_cartoons">English cartoons</string>
     <string name="genre_talk">Talk shows</string>
     <string name="genre_cooking">Cooking</string>
     <string name="genre_fawazir">Fawazir</string>
