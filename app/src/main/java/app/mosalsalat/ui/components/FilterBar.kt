@@ -145,6 +145,15 @@ fun FilterBar(
                 },
             )
         }
+        if (index.hasEnglish) {
+            DropdownChip(
+                label = stringResource(R.string.filter_language),
+                selected = filter.lang,
+                options = listOf(Series.LANG_AR to stringResource(R.string.lang_arabic),
+                    Series.LANG_EN to stringResource(R.string.lang_english)),
+                onSelect = { onChange(filter.copy(lang = it)) },
+            )
+        }
         DropdownChip(
             label = stringResource(R.string.filter_genre),
             selected = filter.genres.firstOrNull(),

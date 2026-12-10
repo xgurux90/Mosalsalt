@@ -14,17 +14,20 @@ data class Filter(
     val sort: SortOrder = SortOrder.RECENT,
     /** Series / programme / cartoon; null = all. */
     val kind: String? = null,
+    /** [Series.LANG_EN] = English only, [Series.LANG_AR] = Arabic only; null = all. */
+    val lang: String? = null,
 ) {
     val isEmpty: Boolean
         get() = countries.isEmpty() && genres.isEmpty() && ramadan == null && decade == null &&
-            channelId == null && status == null && person == null
+            channelId == null && status == null && person == null && lang == null
 
     val activeCount: Int
         get() = listOf(countries.isNotEmpty(), genres.isNotEmpty(), ramadan != null, decade != null,
-            channelId != null, status != null, person != null).count { it }
+            channelId != null, status != null, person != null, lang != null).count { it }
 
     fun matches(s: Series): Boolean {
         if (kind != null && s.kind != kind) return false
+        if (lang != null && (s.lang ?: Series.LANG_AR) != lang) return false
         if (countries.isNotEmpty() && s.countries.none { it in countries }) return false
         if (genres.isNotEmpty() && s.genres.none { it in genres }) return false
         if (ramadan != null && s.ramadan != ramadan) return false
@@ -71,6 +74,9 @@ class CatalogIndex(val catalog: Catalog, val listKey: Any = Any(), previous: Cat
     /** Genres present among titles of one kind (all kinds when null). */
     fun genresFor(kind: String?): List<Facet<String>> =
         if (kind == null) genres else facet(catalog.series.filter { it.kind == kind }.flatMap { it.genres })
+
+    /** Some titles are in English (shown with a language choice and an "EN" mark). */
+    val hasEnglish: Boolean by lazy { catalog.series.any { it.isEnglish } }
 
     fun ofKind(kind: String): List<Series> = byKind[kind].orEmpty()
 

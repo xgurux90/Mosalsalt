@@ -176,6 +176,10 @@
     <string name="tab_cartoons">كرتون</string>
     <string name="kind_empty">لا يوجد شيء هنا بعد. يُضاف المزيد مع التحديث اليومي للكتالوج.</string>
     <string name="row_cartoon_classics">كلاسيكيات الكرتون المدبلج</string>
+    <string name="filter_language">اللغة</string>
+    <string name="lang_arabic">عربي</string>
+    <string name="lang_english">إنجليزي</string>
+    <string name="row_english_cartoons">كرتون بالإنجليزية</string>
     <string name="genre_talk">برامج حوارية</string>
     <string name="genre_cooking">طبخ</string>
     <string name="genre_fawazir">فوازير</string>

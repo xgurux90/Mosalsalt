@@ -107,3 +107,13 @@ def test_compilations_and_clips():
         assert is_strong_clip(t), t
     for t in ["مسلسل كواليس المدينة - الحلقة 10", "مسلسل بعاد السنين | لقاء الخميسي | الحلقة 12"]:
         assert not is_strong_clip(t), t
+
+
+def test_english_cartoon_titles():
+    from mosalsalat.parsing import clean_english_cartoon_title as c
+    assert c("PAW Patrol | Full Episodes | Cartoons for Kids") == "PAW Patrol"
+    assert c("Mr Bean Animated Series") == "Mr Bean"
+    assert c("Cartoons for Kids") == ""
+    assert c("Nursery Rhymes") == ""
+    assert c("كابتن ماجد") == ""
+    assert c("Shrek - Full Movie") == ""

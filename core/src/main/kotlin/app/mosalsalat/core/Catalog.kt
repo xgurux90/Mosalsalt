@@ -180,8 +180,11 @@ data class Series(
     val airs: Airs? = null,
     /** TV programmes keep their newest episodes; this many older ones are on YouTube only. */
     val older: Int = 0,
+    /** Language of the episodes when not Arabic: [LANG_EN] for English cartoons. */
+    val lang: String? = null,
 ) {
     val isShow: Boolean get() = kind == KIND_SHOW
+    val isEnglish: Boolean get() = lang == LANG_EN
     val episodeCount: Int get() = seasons.sumOf { it.size }
 
     /** False while only the series list is loaded (episodes come with its episode file). */
@@ -220,6 +223,8 @@ data class Series(
         const val KIND_SERIES = "series"
         const val KIND_SHOW = "show"
         const val KIND_CARTOON = "cartoon"
+        const val LANG_EN = "en"
+        const val LANG_AR = "ar"
     }
 }
 

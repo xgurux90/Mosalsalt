@@ -135,6 +135,9 @@ channels:
 
   # ---------------------------------------------------------------- Cartoons
   # kind: cartoon -> Arabic-dubbed cartoons and anime
+  # lang: en       -> English cartoons (playlists only; numbered episodes of one show).
+  #                   Discovery queries with lang: en find them, and channels with several
+  #                   accepted shows are then read whole, keeping the setting.
   - name: Spacetoon
     id: UCuQKih3Ac3NABADQKQdeV6A     # found by discovery (the @spacetoon handle doesn't resolve)
     kind: cartoon
@@ -251,6 +254,50 @@ discovery:
     - {q: "سالي كرتون مدبلج", kind: cartoon}
     - {q: "المحقق كونان مدبلج", kind: cartoon}
     - {q: "حكايات عالمية مدبلجة", kind: cartoon}
+    # English cartoons (shown with an English label; numbered episodes of one show only)
+    - {q: "cartoon full episodes season 1 episode 1", kind: cartoon, lang: en}
+    - {q: "kids cartoon full episodes playlist", kind: cartoon, lang: en}
+    - {q: "classic cartoon series full episodes", kind: cartoon, lang: en}
+    - {q: "PAW Patrol full episodes", kind: cartoon, lang: en}
+    - {q: "Peppa Pig full episodes", kind: cartoon, lang: en}
+    - {q: "Octonauts full episodes", kind: cartoon, lang: en}
+    - {q: "Hey Duggee full episodes", kind: cartoon, lang: en}
+    - {q: "Shaun the Sheep full episodes", kind: cartoon, lang: en}
+    - {q: "Masha and the Bear full episodes", kind: cartoon, lang: en}
+    - {q: "Zig and Sharko full episodes", kind: cartoon, lang: en}
+    - {q: "Oggy and the Cockroaches full episodes", kind: cartoon, lang: en}
+    - {q: "Mr Bean animated full episodes", kind: cartoon, lang: en}
+    - {q: "The Pink Panther show full episodes", kind: cartoon, lang: en}
+    - {q: "Inspector Gadget full episodes", kind: cartoon, lang: en}
+    - {q: "Pokemon full episodes", kind: cartoon, lang: en}
+    - {q: "Ben and Holly's Little Kingdom full episodes", kind: cartoon, lang: en}
+    - {q: "Thomas and Friends full episodes", kind: cartoon, lang: en}
+    - {q: "PJ Masks full episodes", kind: cartoon, lang: en}
+    - {q: "Miraculous Ladybug full episodes", kind: cartoon, lang: en}
+    - {q: "Ninjago full episodes", kind: cartoon, lang: en}
+    - {q: "Sonic Boom full episodes", kind: cartoon, lang: en}
+    - {q: "Garfield and Friends full episodes", kind: cartoon, lang: en}
+    - {q: "Larva full episodes", kind: cartoon, lang: en}
+    - {q: "Oddbods full episodes", kind: cartoon, lang: en}
+    - {q: "Bluey full episodes", kind: cartoon, lang: en}
+    - {q: "Fireman Sam full episodes", kind: cartoon, lang: en}
+    - {q: "Postman Pat full episodes", kind: cartoon, lang: en}
+    - {q: "Bob the Builder full episodes", kind: cartoon, lang: en}
+    - {q: "Teletubbies full episodes", kind: cartoon, lang: en}
+    - {q: "Caillou full episodes", kind: cartoon, lang: en}
+    - {q: "Arthur full episodes", kind: cartoon, lang: en}
+    - {q: "Curious George full episodes", kind: cartoon, lang: en}
+    - {q: "Super Wings full episodes", kind: cartoon, lang: en}
+    - {q: "Robocar Poli full episodes", kind: cartoon, lang: en}
+    - {q: "Tayo the Little Bus full episodes", kind: cartoon, lang: en}
+    - {q: "Pingu full episodes", kind: cartoon, lang: en}
+    - {q: "Strawberry Shortcake full episodes", kind: cartoon, lang: en}
+    - {q: "Care Bears full episodes", kind: cartoon, lang: en}
+    - {q: "Danger Mouse full episodes", kind: cartoon, lang: en}
+    - {q: "Scooby-Doo full episodes", kind: cartoon, lang: en}
+    - {q: "Gummy Bears full episodes", kind: cartoon, lang: en}
+    - {q: "Captain Tsubasa full episodes", kind: cartoon, lang: en}
+    - {q: "Dragon Ball full episodes", kind: cartoon, lang: en}
 
 # Hide anything you don't want (channel ids UC... / playlist ids PL...).
 blocked_channels: []

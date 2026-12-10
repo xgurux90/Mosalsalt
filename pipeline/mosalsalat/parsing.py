@@ -598,3 +598,36 @@ def cartoon_key(title: str) -> str:
     if words and words[0].startswith("ال") and len(words[0]) > 4:
         words[0] = words[0][2:]
     return "".join(words)
+
+
+LANG_EN = "en"
+
+# Words around an English cartoon's name: "PAW Patrol | Full Episodes | Cartoons for Kids".
+_EN_NOISE = re.compile(
+    r"\b(?:full\s+episodes?|episodes?|eps?\.?|season\s*\d*|series\s*\d+|s\d+\s*e\d+|s\d+|official(?:\s+channel)?|"
+    r"cartoons?(?:\s+for\s+(?:kids|children))?|for\s+(?:kids|children|toddlers)|kids?\s+(?:shows?|tv|videos?)|"
+    r"animated\s+series|animation|new|hd|4k|1080p|720p|english|in\s+english|compilation|the\s+complete|complete|"
+    r"all|best\s+of|playlist|videos?|clips?|wildbrain|nick\s*jr\.?|cartoon\s+network|boomerang|disney\s+junior|"
+    r"netflix|jr|channel|tv)\b",
+    re.IGNORECASE,
+)
+_EN_GENERIC = re.compile(
+    r"^(?:kids|children|cartoons?|animation|shows?|tv|movies?|songs?|nursery\s+rhymes|learning|stories|"
+    r"bedtime\s+stories|classic|classics|favou?rites?|funny|best|top|the|and|for|of|\W|\d)*$",
+    re.IGNORECASE,
+)
+
+
+def clean_english_cartoon_title(title: str) -> str:
+    """"PAW Patrol | Full Episodes | Cartoons for Kids" -> "PAW Patrol"; "" for generic names
+    ("Cartoons for Kids", "Nursery Rhymes") and titles in Arabic letters."""
+    t = (title or "").strip()
+    if has_arabic(t) or _NOT_A_CARTOON_SERIES.search(t) or re.search(r"\b(?:movie|film|trailer|game\s*play)\b", t, re.I):
+        return ""
+    t = re.split(r"\s*[|│｜•:]\s*|\s+[-–—]\s+", t)[0]
+    t = _EN_NOISE.sub(" ", t)
+    t = re.sub(r"[^\w\s&'!.-]", " ", t)          # emojis, brackets
+    t = re.sub(r"\s+", " ", t).strip(" .-!&'")
+    if not t or _EN_GENERIC.match(t) or len(t) < 3:
+        return ""
+    return t

@@ -156,7 +156,7 @@ fun tvMetaLine(series: Series): String {
     val parts = mutableListOf<String>()
     series.year?.let { parts += it.toString() }
     if (series.episodeCount > 0) parts += stringResource(R.string.episodes_short, series.episodeCount)
-    series.countries.firstOrNull()?.let { parts += flagOf(it) }
+    if (series.isEnglish) parts += "EN" else series.countries.firstOrNull()?.let { parts += flagOf(it) }
     series.rating?.takeIf { it > 0 }?.let { parts += "★ %.1f".format(it) }
     return parts.joinToString(" • ")
 }

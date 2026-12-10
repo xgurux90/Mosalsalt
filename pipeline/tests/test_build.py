@@ -228,3 +228,37 @@ def test_place_numbers_are_not_matched_with_other_uploads():
     numbered = {"episodes": [{"v": "b2", "n": 2}]}
     out = with_alternates(top, [unnumbered, numbered])
     assert [e.get("alts") for e in out["episodes"]] == [None, ["b2"]]
+
+
+def _en_playlist(titles, title="PAW Patrol Season 1", d=1320):
+    items = [[f"e{i}", t, i, 0] for i, t in enumerate(titles)]
+    videos = {f"e{i}": [d, 1, 0] for i in range(len(titles))}
+    return {"title": title, "channelId": "UCen", "items": items, "lang": "en"}, videos
+
+
+def test_english_cartoon_playlist_is_accepted():
+    from mosalsalat.build import season_candidates_from_playlist
+    pl, videos = _en_playlist([f"PAW Patrol | Season 1 Episode {n} | Full Episode" for n in range(1, 11)])
+    out = season_candidates_from_playlist("PLen", pl, videos)
+    assert len(out) == 1
+    s = out[0]
+    assert s["title"] == "PAW Patrol" and s["lang"] == "en" and s["kind"] == "cartoon"
+    assert s["key"].startswith("en:") and s["season"] == 1
+    assert [e["n"] for e in s["episodes"]][:3] == [1, 2, 3]
+
+
+def test_english_compilations_and_unnumbered_lists_are_rejected():
+    from mosalsalat.build import season_candidates_from_playlist
+    pl, videos = _en_playlist([f"Peppa Pig Full Episodes compilation {n}" for n in range(1, 11)],
+                              title="Peppa Pig Full Episodes", d=3600 * 2)
+    assert season_candidates_from_playlist("PL1", pl, videos) == []
+    pl, videos = _en_playlist([f"Funny moments with friends part {chr(65 + n)}" for n in range(10)],
+                              title="Cartoons for Kids")
+    assert season_candidates_from_playlist("PL2", pl, videos) == []
+
+
+def test_english_list_goes_through_the_channel_setting():
+    from mosalsalat.build import season_candidates_from_playlist
+    pl, videos = _en_playlist([f"Octonauts S2 E{n} - The Whale Shark" for n in range(1, 9)], title="Octonauts")
+    del pl["lang"]
+    assert season_candidates_from_playlist("PL3", pl, videos, default_kind="cartoon", lang="en")[0]["title"] == "Octonauts"

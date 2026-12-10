@@ -572,6 +572,7 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
     val lovedSeed = user.loved.firstNotNullOfOrNull { id -> index.byId[id]?.takeIf { kind == null || it.kind == kind } }
     val titleLoved = lovedSeed?.let { stringResource(R.string.row_loved, it.title) }
     val titleClassics = stringResource(R.string.row_cartoon_classics)
+    val titleEnglish = stringResource(R.string.row_english_cartoons)
     val sectionTitles = Labels.kinds.associateWith { stringResource(Labels.kindRes(it)) }
     val countryTitles = Labels.favouriteCountries.associateWith { "${flagOf(it)}  ${countryLabel(it)}" }
     val genreKeys = when {
@@ -620,8 +621,10 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
                 Labels.kinds.forEach { k -> add(TvRow("kind-$k", sectionTitles.getValue(k), Discover.featured(index.ofKind(k), now, ROW))) }
             }
             if (kind == Series.KIND_CARTOON || kids) {
-                add(TvRow("classics", titleClassics, pool.filter { it.kind == Series.KIND_CARTOON }
+                add(TvRow("classics", titleClassics, pool.filter { it.kind == Series.KIND_CARTOON && !it.isEnglish }
                     .sortedWith(compareByDescending<Series> { it.poster != null }.thenByDescending { it.episodeCount }).take(ROW)))
+                add(TvRow("english", titleEnglish, pool.filter { it.kind == Series.KIND_CARTOON && it.isEnglish }
+                    .sortedWith(compareByDescending<Series> { it.views }.thenByDescending { it.episodeCount }).take(ROW)))
             }
             if (!kids && season != null && seasonTitle != null) {
                 val list = app.mosalsalat.core.RamadanGuide.seasonSeries(index, season).filter(ok)
