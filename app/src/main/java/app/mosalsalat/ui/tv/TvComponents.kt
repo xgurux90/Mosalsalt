@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 
 import androidx.compose.ui.semantics.heading
@@ -232,6 +233,8 @@ fun TvWideCard(
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
                     .tvFocus(onFocus = { focused = it; onFocus(it) }, onLongClick = onLongClick, onClick = onClick)
+                    // The texts sit under the picture, outside the part that takes focus: read them out here.
+                    .semantics { contentDescription = listOfNotNull(title, subtitle).joinToString(", ") }
                     .shimmer(),
             ) {
                 AsyncImage(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

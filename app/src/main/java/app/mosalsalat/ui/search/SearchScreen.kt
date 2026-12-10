@@ -139,7 +139,7 @@ fun SearchScreen(nav: Nav) {
             // Search off the main thread (keeps typing smooth on slower devices); the previous
             // results stay on screen until the new ones are ready.
             val key = debounced to filter
-            var found by remember(index) { mutableStateOf(Found(null, SearchResult(emptyList(), emptyList()), null, emptyList())) }
+            var found by remember(index.listKey) { mutableStateOf(Found(null, SearchResult(emptyList(), emptyList()), null, emptyList())) }
             LaunchedEffect(index, key) {
                 found = withContext(Dispatchers.Default) {
                     val r = index.search.search(debounced, filter)

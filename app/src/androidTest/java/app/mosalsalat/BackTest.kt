@@ -70,7 +70,7 @@ private fun onScreen(rule: ComposeTestRule): List<String> {
  * Really on screen: the node and everything around it is placed. The list keeps rows it has
  * scrolled past ready for reuse; their texts still report their old positions.
  */
-private fun androidx.compose.ui.layout.LayoutInfo.shown(): Boolean {
+internal fun androidx.compose.ui.layout.LayoutInfo.shown(): Boolean {
     var l: androidx.compose.ui.layout.LayoutInfo? = this
     while (l != null) {
         if (!l.isPlaced || !l.isAttached) return false

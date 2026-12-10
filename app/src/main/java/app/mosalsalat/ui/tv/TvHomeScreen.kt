@@ -242,7 +242,7 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
     }
     val memory = nav.memoryFor(TvDest.Section(kind))
     val scope = rememberCoroutineScope()
-    val featured = remember(index, kind, kids) {
+    val featured = app.mosalsalat.ui.components.rememberCached("tv.featured", index, kind, kids, app.mosalsalat.data.CurrentProfile.value) {
         val pool = (if (kind == null) index.catalog.series else index.ofKind(kind)).filter { !kids || app.mosalsalat.data.CurrentProfile.sees(it) }
         Discover.featured(pool.filter { it.backdrop != null }.ifEmpty { pool }, System.currentTimeMillis() / 1000, 7)
     }
@@ -570,7 +570,9 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
     val titleAlmost = stringResource(R.string.row_almost_done)
     val order = app.mosalsalat.ui.home.HomeSections.order
     val hidden = app.mosalsalat.ui.home.HomeSections.hidden
-    return remember(index, kind, kids, user.myList, user.ratings, user.watched, homeCountries, genreKeys, order, hidden, seasonTitle) {
+    // Kept when Home is left (a series opened) and shown again: Back is instant.
+    return app.mosalsalat.ui.components.rememberCached("tv.rows", index, kind, kids, app.mosalsalat.data.CurrentProfile.value,
+        user.myList, user.ratings, user.watched, homeCountries, genreKeys, order, hidden, seasonTitle, titleLoved) {
         val disliked = user.disliked
         val now = System.currentTimeMillis() / 1000
         val ok: (Series) -> Boolean = { (kind == null || it.kind == kind) && (!kids || app.mosalsalat.data.CurrentProfile.sees(it)) && it.id !in disliked }

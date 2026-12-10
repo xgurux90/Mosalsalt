@@ -74,6 +74,8 @@ class AccessibilityTest {
         for (n in clickable) {
             val b = n.boundsInRoot
             if (b.width <= 1f || b.height <= 1f) continue
+            // Rows a list keeps aside for reuse still report a click action but no text.
+            if (!n.layoutInfo.shown()) continue
             val text = n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty() +
                 n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty() +
                 n.config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty() +

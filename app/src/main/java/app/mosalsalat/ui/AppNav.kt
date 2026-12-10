@@ -209,10 +209,11 @@ private fun NavGraphBuilder.screen(
     composable(
         route,
         arguments = arguments,
-        enterTransition = { fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.98f) },
-        exitTransition = { fadeOut(tween(180)) },
-        popEnterTransition = { fadeIn(tween(220)) },
-        popExitTransition = { fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.98f) },
+        // Short: a page takes taps only once its animation is over (see Nav.go).
+        enterTransition = { fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.98f) },
+        exitTransition = { fadeOut(tween(120)) },
+        popEnterTransition = { fadeIn(tween(160)) },
+        popExitTransition = { fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.98f) },
     ) { entry ->
         CompositionLocalProvider(LocalNavScope provides this) { content(entry) }
     }

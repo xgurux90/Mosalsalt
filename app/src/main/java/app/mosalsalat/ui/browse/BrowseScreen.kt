@@ -53,7 +53,7 @@ fun BrowseScreen(nav: Nav, initial: Filter) {
                 Column {
                     Text(stringResource(R.string.nav_browse))
                     state.index?.let { idx ->
-                        val count = remember(idx, filter) { idx.browse(filter).size }
+                        val count = app.mosalsalat.ui.components.rememberCached("b.count", idx, filter) { idx.browse(filter).size }
                         Text(
                             plural(R.plurals.series_count, count, count),
                             style = MaterialTheme.typography.labelMedium,
@@ -68,7 +68,7 @@ fun BrowseScreen(nav: Nav, initial: Filter) {
         if (index == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         } else {
-            val results = remember(index, filter) { index.browse(filter) }
+            val results = app.mosalsalat.ui.components.rememberCached("b.results", index, filter) { index.browse(filter) }
             Column(Modifier.fillMaxSize().padding(padding)) {
                 FilterBar(index, filter, { filter = it }, modifier = Modifier.padding(bottom = 8.dp))
                 LazyVerticalGrid(

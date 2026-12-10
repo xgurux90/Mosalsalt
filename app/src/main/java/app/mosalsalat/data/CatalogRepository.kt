@@ -101,7 +101,8 @@ class CatalogRepository(
 
     private fun kidsIndex(full: CatalogIndex, profile: Profile): CatalogIndex {
         kidsCache?.takeIf { it.first === full && it.second == profile }?.let { return it.third }
-        val kids = CatalogIndex(full.catalog.copy(series = full.catalog.series.filter { profile.sees(it) }))
+        val kids = CatalogIndex(full.catalog.copy(series = full.catalog.series.filter { profile.sees(it) }),
+            listKey = full.listKey to profile, previous = kidsCache?.third)
         kidsCache = Triple(full, profile, kids)
         return kids
     }
@@ -149,12 +150,19 @@ class CatalogRepository(
             ?: context.assets.open("catalog.json").buffered().use { Catalog.parse(it) }
 
     /** Rebuilds what the screens show: series list + loaded episodes + today's changes. */
+    private var keyBase: Catalog? = null
+    private var keyDelta: CatalogDelta? = null
+    private var listKey: Any = Any()
+
     private fun publish(updated: Long = _state.value.lastUpdated) {
         val b = base ?: return
         val merged = if (loaded.isEmpty()) b
         else b.copy(series = b.series.map { s -> loaded[s.id]?.let { s.copy(seasons = it) } ?: s })
         val current = delta?.let { merged.withDelta(it) } ?: merged
-        _state.update { it.copy(index = CatalogIndex(current), refreshing = false, error = null, lastUpdated = updated, progress = null) }
+        // Loading episodes keeps the series list (and so its key): pages keep what they worked out.
+        if (b !== keyBase || delta !== keyDelta) { keyBase = b; keyDelta = delta; listKey = Any() }
+        val index = CatalogIndex(current, listKey, _state.value.index)
+        _state.update { it.copy(index = index, refreshing = false, error = null, lastUpdated = updated, progress = null) }
     }
 
     // ---------------------------------------------------------------- episodes on demand
