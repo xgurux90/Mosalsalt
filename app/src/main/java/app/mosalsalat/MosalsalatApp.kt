@@ -1,5 +1,6 @@
 package app.mosalsalat
 
+import app.mosalsalat.ui.home.HomeWarmup
 import app.mosalsalat.util.CrashLog
 import app.mosalsalat.util.OldAndroidCertificates
 import app.mosalsalat.data.SyncClient
@@ -124,7 +125,7 @@ class AppContainer(app: Application) {
         // A new series list: the phone's first Home rows are built before the screens get it
         // (off the main thread), so Home appears with them at once.
         if (!isTelevision(app)) {
-            catalog.onNewList = { index -> app.mosalsalat.ui.home.HomeWarmup.warm(index, userData.data.value.disliked) }
+            catalog.onNewList = { index -> HomeWarmup.warm(index, userData.data.value.disliked) }
         }
     }
 
