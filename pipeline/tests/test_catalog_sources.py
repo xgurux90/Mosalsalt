@@ -336,6 +336,7 @@ ELCINEMA_WORK = """
  <li><a href="/work/1400743/gallery/1/"><img src="https://media0110.elcinema.com/uploads/_315x420_abc.jpg" alt="" /></a></li>
  <a title="x" href="/work/1400743/stats"><div class="stars-orange-60"><i class="fa fa-star fa-1x "></i><div>8.8</div></div></a>
  <ul class="list-separator"><li><a href="/index/work/category/3">مسلسل</a></li><li><a href="/index/work/country/sy">سوريا</a></li></ul>
+ <li><a href="/index/work/genre/5">كوميدي</a></li><li><a href="/index/work/genre/8">دراما</a></li>
  <hr/>
  <p>يعرض المسلسل تفاصيل حياة البسطاء في قرية صغيرة<a href='#' id='read-more'>...اقرأ المزيد</a><span class='hide'> منسية في الجبال السورية.</span></p>
  <ul class="list-separator list-title">
@@ -357,6 +358,7 @@ ELCINEMA_WORK = """
 def test_elcinema_parsing_and_matching():
     from mosalsalat.elcinema import ElCinema, base_title, parse_search, parse_work, refresh_elcinema
     w = parse_work(ELCINEMA_WORK)
+    assert w["genres"] == ["كوميدي", "دراما"]
     assert w["year"] == 2008 and w["nameEn"] == "Deiaa Dayea" and w["countries"] == ["SY"] and w["rating"] == 8.8
     assert w["poster"].endswith("_315x420_abc.jpg") and w["episodes"] == 27
     assert w["overview"] == "يعرض المسلسل تفاصيل حياة البسطاء في قرية صغيرة منسية في الجبال السورية."
@@ -464,3 +466,33 @@ def test_people_info_files(tmp_path):
     assert len(shard) == 2
     data = cbor2.loads(gzip.decompress((tmp_path / "people" / f"{shard}.cbor.gz").read_bytes()))
     assert data == {"people": {"عادل إمام": {"born": "1940-05-17"}}}
+
+
+def test_genres_read_for_older_elcinema_entries():
+    from mosalsalat.elcinema import refresh_elcinema_genres
+
+    class Fake:
+        def work(self, wid):
+            return {"genres": ["تاريخي"]}
+    state = {"sources": {"elcinema": {"a": {"data": {"id": 5}}, "b": {"data": {"id": 6, "genres": []}}, "c": {"data": None}}}}
+    assert refresh_elcinema_genres(state, ["a", "b", "c"], client=Fake()) == 1
+    assert state["sources"]["elcinema"]["a"]["data"]["genres"] == ["تاريخي"]
+
+
+def test_channel_countries_and_programme_texts():
+    import datetime as dt
+
+    class YT:
+        def channels(self, ids):
+            return iter([{"id": "UC1", "snippet": {"country": "EG"}}])
+
+        def videos(self, ids):
+            text = "ضيف الحلقة {}\nبرنامج حواري أسبوعي يستضيف نجوم الفن والثقافة في مصر والعالم العربي"
+            return iter([{"id": v, "snippet": {"description": text.format(v)}} for v in ids])
+    state = {"playlists": {}, "uploads": {}, "videos": {},
+             "channels": {"UC1": {"id": "UC1"}, "UC2": {"id": "UC2"}, "UC3": {"id": "UC3", "country": "SY"}}}
+    f = Fetcher(YT(), state)
+    assert f.fill_channel_countries() == 2
+    assert state["channels"]["UC1"]["country"] == "EG" and state["channels"]["UC2"]["country"] == ""
+    f.fetch_programme_texts({"show": ["v1", "v2"]}, dt.date(2026, 1, 1))
+    assert state["programmeTexts"]["show"]["text"].startswith("برنامج حواري أسبوعي")

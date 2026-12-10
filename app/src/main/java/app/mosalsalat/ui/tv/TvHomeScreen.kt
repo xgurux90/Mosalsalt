@@ -604,8 +604,8 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
         val disliked = user.disliked
         val now = System.currentTimeMillis() / 1000
         val ok: (Series) -> Boolean = { (kind == null || it.kind == kind) && (!kids || app.mosalsalat.data.CurrentProfile.sees(it)) && it.id !in disliked }
-        val pool = (if (kind == null) index.catalog.series else index.ofKind(kind)).filter(ok)
-        fun poster(list: List<Series>) = list.filter(ok).sortedByDescending { it.poster != null }.take(ROW)
+        val pool = (if (kind == null) index.catalog.series else index.ofKind(kind)).filter { ok(it) && !it.isFragment }
+        fun poster(list: List<Series>) = list.filter { ok(it) && !it.isFragment }.sortedByDescending { it.poster != null }.take(ROW)
         buildList {
             val mine = user.myList.keys.mapNotNull { index.byId[it] }.filter(ok)
             if (mine.isNotEmpty()) add(TvRow("mylist", titleMyList, mine.take(ROW)))
@@ -618,7 +618,7 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
             }
             add(TvRow("new", titleNew, index.newSince(now, 7).filter(ok).take(ROW)))
             if (kind == null && !kids) {
-                Labels.kinds.forEach { k -> add(TvRow("kind-$k", sectionTitles.getValue(k), Discover.featured(index.ofKind(k), now, ROW))) }
+                Labels.kinds.forEach { k -> add(TvRow("kind-$k", sectionTitles.getValue(k), Discover.featured(index.ofKind(k).filter { !it.isFragment }, now, ROW))) }
             }
             if (kind == Series.KIND_CARTOON || kids) {
                 add(TvRow("classics", titleClassics, pool.filter { it.kind == Series.KIND_CARTOON && !it.isEnglish }

@@ -200,6 +200,15 @@ private fun GeneratedPoster(series: Series) {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            series.logo?.let { logo ->
+                // Programmes: the channel that makes it.
+                AsyncImage(
+                    logo, null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.padding(bottom = 6.dp).size(maxWidth * 0.26f)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Color(0x33FFFFFF), androidx.compose.foundation.shape.CircleShape),
+                )
+            }
             Text(
                 series.title,
                 style = titleLettering(size),

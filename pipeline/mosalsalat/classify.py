@@ -21,7 +21,12 @@ _KEYWORDS: list[tuple[str, str]] = [
     (r"بدوي|بدويه|البيئه البدويه|bedouin", "bedouin"),
     (r"البيئه الشاميه|شامي|شاميه|الحاره الشاميه", "shami"),
     (r"رومانسي|رومانسيه|رومانس|قصه حب|romance|romantic", "romance"),
-    (r"بوليسي|جريمه|جرائم|تشويق|غموض|crime|thriller", "crime"),
+    (r"بوليسي|جريمه|جرائم|تشويق|اثاره|جاسوسي|جاسوسيه|مخابرات|crime|thriller", "crime"),
+    (r"غموض|لغز|mystery", "mystery"),
+    (r"خيال علمي|فانتازيا|خيالي|fantasy", "fantasy"),
+    (r"حربي|حربيه|\bwar\b", "war"),
+    (r"وثائقي|وثائقيه|documentary", "documentary"),
+    (r"سيره ذاتيه|biography", "history"),
     (r"اكشن|حركه|action", "action"),
     (r"رعب|horror", "horror"),
     (r"ديني|دينيه|سيره نبويه|religious", "religious"),
@@ -176,3 +181,24 @@ def clean_description(text: str, limit: int = 420) -> str | None:
         cut = out[:limit]
         out = cut[: cut.rfind(" ")] + "…" if " " in cut else cut
     return out
+
+
+def shared_description(descriptions: list[str], limit: int = 420) -> str | None:
+    """What a programme's episodes say about it: the lines its episode descriptions share
+    ("برنامج يومي يقدمه ... يذاع من الأحد إلى الخميس"), without each episode's own topic."""
+    seen: dict[str, str] = {}
+    counts: dict[str, int] = {}
+    for text in descriptions:
+        lines = set()
+        for line in (text or "").splitlines():
+            line = _HASHTAG.sub(" ", _URL.sub(" ", line)).strip(" -–—|•*:")
+            if len(line) < 25 or _SOCIAL.search(line) or not re.search(r"[\u0600-\u06FF]", line):
+                continue
+            k = normalize(line)
+            seen.setdefault(k, re.sub(r"\s+", " ", line))
+            lines.add(k)
+        for k in lines:
+            counts[k] = counts.get(k, 0) + 1
+    need = 2 if len([d for d in descriptions if d]) >= 2 else 99
+    shared = [seen[k] for k in seen if counts[k] >= need]
+    return clean_description("\n".join(shared), limit) if shared else None

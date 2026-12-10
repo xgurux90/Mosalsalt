@@ -84,6 +84,11 @@ class YouTube:
         items = self._get("channels", **params).get("items", [])
         return items[0] if items else None
 
+    def channels(self, ids: list[str]) -> Iterator[dict]:
+        """Channel details (snippet: title, country, pictures), 1 unit per 50 channels."""
+        for i in range(0, len(ids), 50):
+            yield from self._get("channels", part="snippet", id=",".join(ids[i:i + 50]), maxResults=50).get("items", [])
+
     def channel_playlists(self, channel_id: str) -> Iterator[dict]:
         token = None
         while True:

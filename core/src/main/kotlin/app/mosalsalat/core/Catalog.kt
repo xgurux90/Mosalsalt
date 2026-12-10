@@ -180,11 +180,17 @@ data class Series(
     val airs: Airs? = null,
     /** TV programmes keep their newest episodes; this many older ones are on YouTube only. */
     val older: Int = 0,
+    /** Programmes without a poster: the channel's picture, shown on the poster the app draws. */
+    val logo: String? = null,
     /** Language of the episodes when not Arabic: [LANG_EN] for English cartoons. */
     val lang: String? = null,
 ) {
     val isShow: Boolean get() = kind == KIND_SHOW
     val isEnglish: Boolean get() = lang == LANG_EN
+
+    /** A few episodes of a finished series (a partial upload): found by search and browsing,
+     *  kept out of Home rows. New series that have just started are not fragments. */
+    val isFragment: Boolean get() = kind != KIND_SHOW && !isOngoing && episodeCount in 1..FRAGMENT_EPISODES
     val episodeCount: Int get() = seasons.sumOf { it.size }
 
     /** False while only the series list is loaded (episodes come with its episode file). */
@@ -225,6 +231,7 @@ data class Series(
         const val KIND_CARTOON = "cartoon"
         const val LANG_EN = "en"
         const val LANG_AR = "ar"
+        const val FRAGMENT_EPISODES = 4
     }
 }
 
