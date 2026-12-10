@@ -91,3 +91,19 @@ def test_more_episode_number_styles():
     assert p("وادي الذئاب الجزء [10] - الحلقتان [1 + 2] مترجمة للعربية") == 1
     assert p("مسلسل لعبة القدر : 4 الأخيرة") == 4
     assert p("مسلسل باب الحارة الجزء 2 الحلقة") is None
+
+
+def test_compilations_and_clips():
+    from mosalsalat.parsing import is_compilation, is_strong_clip
+    for t in ["الحلقة 626 والحلقة 627 مع بعض", "مسلسل خط الرجعة الحلقة 4+5", "تجميعة مسلسل حريم طارق - الحلقات من 1 إلى 10",
+              "المسلسل الإذاعي الأم ׀ نسخة مجمعة", "مجمع حلقات من 11 إلى 15", "Postman Pat | 1 HOUR COMPILATION",
+              "ملخص عنبر الموت من الحلقة 1 لـ 7", "🐑 Episodes 21-22 🐑 Shaun the Sheep", "أفضل حلقات شباب البومب"]:
+        assert is_compilation(t), t
+    for t in ["مسلسل الندم الحلقة 12 كاملة HD", "مسلسل الولادة من الخاصرة 2 ساعات الجمر ـ الحلقة 4", "الحلقة 12 - 2026",
+              "مسلسل طايع - الحلقة 1 الأولى HD | Taye3 - Episode 01", "مراتي في ورطة 2 حلقات كاملة", "مسلسل مدبلج الحلقة 3"]:
+        assert not is_compilation(t), t
+    for t in ["مسلسل أسميتها جودان 2 - الحلقة 89 - أقوى مشهد", "برومو الحلقة 4 من مسلسل حدوتة حب", "Revenge 4x20 Promo",
+              "كواليس الحلقة 29", "Le BOY - أفضل لقطات سيتكوم البوي"]:
+        assert is_strong_clip(t), t
+    for t in ["مسلسل كواليس المدينة - الحلقة 10", "مسلسل بعاد السنين | لقاء الخميسي | الحلقة 12"]:
+        assert not is_strong_clip(t), t
