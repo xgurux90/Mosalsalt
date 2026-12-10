@@ -120,8 +120,10 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
         )
     }
     val season = series.seasons.getOrNull(seasonIdx)
-    val similar = remember(series, index, kids) {
-        Discover.similarTo(series, index.catalog.series, 20).filter { !kids || app.mosalsalat.data.CurrentProfile.sees(it) }
+    // Goes through every series: worked out off the main thread (the row is below the episodes).
+    val profileNow = app.mosalsalat.data.CurrentProfile.value
+    val similar by app.mosalsalat.ui.components.rememberCachedAsync(emptyList<Series>(), "tv.similar", series.id, index, kids, profileNow) {
+        Discover.similarTo(series, index.catalog.series, 20).filter { !kids || profileNow.sees(it) }
     }
     val people = remember(series, kids) { if (kids) emptyList() else (series.cast + series.directors).distinct().take(16) }
     val resources = androidx.compose.ui.platform.LocalResources.current

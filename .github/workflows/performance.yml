@@ -92,7 +92,7 @@ jobs:
 
       - name: Summary
         if: always()
-        run: python3 .github/scripts/bench_summary.py "${{ matrix.device }}" bench-out before >> "$GITHUB_STEP_SUMMARY"
+        run: python3 .github/scripts/bench_summary.py "${{ matrix.device }}" bench-out before | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()

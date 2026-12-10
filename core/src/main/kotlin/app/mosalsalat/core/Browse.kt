@@ -38,20 +38,35 @@ data class Filter(
 
 data class Facet<T>(val value: T, val count: Int)
 
-/** Pre-computed categories for browsing. */
-class CatalogIndex(val catalog: Catalog) {
+/**
+ * Pre-computed categories for browsing.
+ *
+ * [listKey] names the series list (the same list with more episodes loaded keeps it): an
+ * index made for the same list as [previous] takes over its categories and search words
+ * instead of working them out again, and pages can keep results that only depend on the list.
+ */
+class CatalogIndex(val catalog: Catalog, val listKey: Any = Any(), previous: CatalogIndex? = null) {
     val byId: Map<String, Series> = catalog.series.associateBy { it.id }
     val channels: Map<String, Channel> = catalog.channels.associateBy { it.id }
-    val search by lazy { SearchEngine(catalog) }
 
-    val countries: List<Facet<String>> = facet(catalog.series.flatMap { it.countries })
-    val genres: List<Facet<String>> = facet(catalog.series.flatMap { it.genres })
-    val ramadanSeasons: List<Facet<Int>> = facet(catalog.series.mapNotNull { it.ramadan })
+    /** This exact index (episodes included), for results that depend on the episodes too. */
+    val version: Any = Any()
+
+    // Only used while this index is being made (kept, it would chain every older index).
+    private var same: CatalogIndex? = previous?.takeIf { it.listKey == listKey }
+    private val searchHolder: Lazy<SearchEngine> = same?.searchHolder ?: lazy { SearchEngine(catalog) }
+    val search: SearchEngine get() = searchHolder.value
+
+    val countries: List<Facet<String>> = same?.countries ?: facet(catalog.series.flatMap { it.countries })
+    val genres: List<Facet<String>> = same?.genres ?: facet(catalog.series.flatMap { it.genres })
+    val ramadanSeasons: List<Facet<Int>> = same?.ramadanSeasons ?: facet(catalog.series.mapNotNull { it.ramadan })
         .sortedByDescending { it.value }
-    val decades: List<Facet<Int>> = facet(catalog.series.mapNotNull { s -> s.year?.let { it / 10 * 10 } })
+    val decades: List<Facet<Int>> = same?.decades ?: facet(catalog.series.mapNotNull { s -> s.year?.let { it / 10 * 10 } })
         .sortedByDescending { it.value }
-    val channelFacets: List<Facet<String>> = facet(catalog.series.map { it.channelId })
-    val people: List<Facet<String>> = facet(catalog.series.flatMap { it.cast })
+    val channelFacets: List<Facet<String>> = same?.channelFacets ?: facet(catalog.series.map { it.channelId })
+    val people: List<Facet<String>> = same?.people ?: facet(catalog.series.flatMap { it.cast })
+
+    init { same = null }
 
     /** Genres present among titles of one kind (all kinds when null). */
     fun genresFor(kind: String?): List<Facet<String>> =
@@ -97,8 +112,8 @@ object Discover {
     fun similarity(a: Series, b: Series): Double {
         if (a.id == b.id) return 0.0
         var s = 0.0
-        val castB = b.cast.toSet()
-        s += 3.0 * a.cast.count { it in castB }
+        // (Cast lists are short: a plain look-up beats making a set for each of 8,000+ series.)
+        s += 3.0 * a.cast.count { it in b.cast }
         s += 2.0 * a.directors.count { it in b.directors }
         s += 1.0 * a.genres.count { it in b.genres && it != "drama" }
         if (a.countries.any { it in b.countries }) s += 1.0

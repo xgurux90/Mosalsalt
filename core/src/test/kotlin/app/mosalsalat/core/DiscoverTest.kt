@@ -97,4 +97,17 @@ class KindTest {
         assertEquals(monday + 3 * 86_400 + 18 * 3_600, airs.nextAfter(monday + 19 * 3_600))
         assertEquals(null, Airs().nextAfter(monday))
     }
+
+    @Test fun sameListKeepsCategoriesAndSearch() {
+        val key = Any()
+        val first = CatalogIndex(Catalog(series = all), key)
+        val search = first.search
+        val more = CatalogIndex(Catalog(series = all.map { it.copy(title = it.title) }), key, previous = first)
+        assertTrue(more.search === search)
+        assertTrue(more.countries === first.countries)
+        assertTrue(more.version !== first.version)
+        val other = CatalogIndex(Catalog(series = all.take(2)), Any(), previous = first)
+        assertTrue(other.search !== search)
+        assertEquals(2, other.countries.sumOf { it.count })
+    }
 }

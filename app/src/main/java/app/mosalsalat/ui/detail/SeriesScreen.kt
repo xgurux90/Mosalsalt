@@ -197,7 +197,10 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    val similar = remember(series.id, index) { Discover.similarTo(series, index.catalog.series, 15) }
+    // Goes through every series: worked out off the main thread (the row is far down the page).
+    val similar by app.mosalsalat.ui.components.rememberCachedAsync(emptyList<Series>(), "s.similar", series.id, index) {
+        Discover.similarTo(series, index.catalog.series, 15)
+    }
     val nextUnwatched = remember(series, user.watched) {
         series.allEpisodes.firstOrNull { it.episode.v !in user.watched }
     }

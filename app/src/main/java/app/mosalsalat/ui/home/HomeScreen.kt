@@ -8,6 +8,8 @@ import app.mosalsalat.ui.plural
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import app.mosalsalat.ui.components.LoadEpisodes
+import app.mosalsalat.ui.components.rememberCached
+import app.mosalsalat.ui.components.rememberCachedAsync
 import app.mosalsalat.ui.components.FirstLoad
 import app.mosalsalat.ui.theme.titleLettering
 import androidx.compose.foundation.background
@@ -185,13 +187,13 @@ fun HomeScreen(nav: Nav) {
 @Composable
 private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: String) {
     // "Not for me" series are kept out of suggestions; loved ones seed more of the same.
-    val disliked = remember(user.ratings) { user.disliked }
-    val all = remember(index, kind, disliked) { index.ofKind(kind).filter { it.id !in disliked } }
+    val disliked = rememberCached("h.disliked", user.ratings) { user.disliked }
+    val all = rememberCached("h.all", index, kind, disliked) { index.ofKind(kind).filter { it.id !in disliked } }
     val isSeries = kind == Series.KIND_SERIES
-    val now = remember(index) { System.currentTimeMillis() / 1000 }
-    val featured = remember(all) { Discover.featured(all, now) }
-    val top10 = remember(all) { Discover.topThisWeek(all) }
-    val loved = remember(index, kind, user.ratings, user.lastWatched) {
+    val now = rememberCached("h.now", index) { System.currentTimeMillis() / 1000 }
+    val featured = rememberCached("h.featured", index, kind, disliked) { Discover.featured(all, now) }
+    val top10 = rememberCached("h.top10", index, kind, disliked) { Discover.topThisWeek(all) }
+    val loved by rememberCachedAsync<Pair<Series, List<Series>>?>(null, "h.loved", index, kind, user.ratings, user.lastWatched.keys) {
         val seeds = user.loved.filter { index.byId[it]?.kind == kind }
         Discover.becauseYouWatched(seeds, index, exclude = user.lastWatched.keys + user.ratings.keys)
             ?.let { (seed, list) -> seed to list.filter { it.kind == kind && it.id !in disliked } }?.takeIf { it.second.size >= 3 }
@@ -200,39 +202,40 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
     val homeScope = rememberCoroutineScope()
     // Continue watching needs those series' episodes (the series list has none).
     LoadEpisodes(user.lastWatched.entries.sortedByDescending { it.value.at }.take(30).map { it.key })
-    val continueItems = remember(index, kind, user.lastWatched, user.watched) {
+    val continueItems = rememberCached("h.continue", index, index.version, kind, user.lastWatched, user.watched) {
         user.continueWatching(index, CONTINUE_DAYS).filter { it.series.kind == kind }
     }
-    val myListNew = remember(index, kind, user.myList, user.seenCounts) {
+    val myListNew = rememberCached("h.mylistnew", index, index.version, kind, user.myList, user.seenCounts) {
         user.myList.keys.mapNotNull { index.byId[it] }.filter { it.kind == kind && user.newEpisodes(it) > 0 }
     }
-    val because = remember(index, kind, user.lastWatched) {
+    val because by rememberCachedAsync<Pair<Series, List<Series>>?>(null, "h.because", index, kind, disliked, user.lastWatched.keys,
+        user.lastWatched.entries.maxByOrNull { it.value.at }?.key) {
         val recent = user.lastWatched.entries.sortedByDescending { it.value.at }.map { it.key }
             .filter { index.byId[it]?.kind == kind }
             .filter { it !in disliked }
         Discover.becauseYouWatched(recent, index, exclude = user.lastWatched.keys + disliked)
             ?.let { (seed, list) -> seed to list.filter { it.kind == kind } }?.takeIf { it.second.size >= 3 }
     }
-    val newThisWeek = remember(index, kind, disliked) {
+    val newThisWeek = rememberCached("h.new", index, kind, disliked) {
         index.newSince(now, 7).filter { it.kind == kind && it.id !in disliked }.take(ROW_SIZE)
     }
-    val latestRamadan = remember(index, kind) { all.mapNotNull { it.ramadan }.maxOrNull() }
-    val ramadan = remember(index, kind) {
+    val latestRamadan = rememberCached("h.lr", index, kind, disliked) { all.mapNotNull { it.ramadan }.maxOrNull() }
+    val ramadan = rememberCached("h.ramadan", index, kind, latestRamadan) {
         latestRamadan?.let { index.browse(Filter(ramadan = it, kind = kind)).take(ROW_SIZE) }.orEmpty()
     }
     val homeCountries = Labels.favouriteCountries
-    val byCountry = remember(index, kind, homeCountries) {
+    val byCountry = rememberCached("h.country", index, kind, homeCountries) {
         if (kind == Series.KIND_CARTOON) emptyMap() else homeCountries.associateWith { c ->
             index.sort(index.browse(Filter(countries = setOf(c), kind = kind)), SortOrder.RECENT)
                 .sortedByDescending { it.poster != null }.take(ROW_SIZE)
         }
     }
-    val topRated = remember(all) { Discover.topRated(all) }
-    val ongoing = remember(index, kind) {
+    val topRated = rememberCached("h.toprated", index, kind, disliked) { Discover.topRated(all) }
+    val ongoing = rememberCached("h.ongoing", index, kind) {
         if (isSeries) index.browse(Filter(status = Series.STATUS_ONGOING, kind = kind)).take(ROW_SIZE) else emptyList()
     }
     val favouriteGenres = Labels.favouriteGenres
-    val genreRows = remember(index, kind, favouriteGenres) {
+    val genreRows = rememberCached("h.genres", index, kind, favouriteGenres) {
         // Favourite genres (first-start choice) first.
         (favouriteGenres + when (kind) {
             Series.KIND_SHOW -> listOf("talk", "religious", "fawazir", "cooking", "competition", "kidsshow", "sports", "documentary")
@@ -242,17 +245,17 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
             g to index.browse(Filter(genres = setOf(g), kind = kind)).sortedByDescending { it.poster != null }.take(ROW_SIZE)
         }.filter { it.second.size >= if (isSeries) 4 else 2 }
     }
-    val short = remember(all) { if (isSeries) Discover.shortSeries(all) else emptyList() }
-    val moods = remember(all) { if (isSeries) Discover.moods(all) else emptyList() }
+    val short = rememberCached("h.short", index, kind, disliked) { if (isSeries) Discover.shortSeries(all) else emptyList() }
+    val moods = rememberCached("h.moods", index, kind, disliked) { if (isSeries) Discover.moods(all) else emptyList() }
     // Started series 70%+ of the way through (episode lists of recently watched series are loaded above).
-    val almostDone = remember(index, kind, user.lastWatched, user.watched) {
+    val almostDone = rememberCached("h.almost", index, index.version, kind, user.lastWatched, user.watched) {
         user.almostDone(index).filter { it.first.kind == kind && it.first.id !in disliked }
     }
-    val classics = remember(all) {
+    val classics = rememberCached("h.classics", index, kind, disliked) {
         if (kind == Series.KIND_CARTOON) all.sortedWith(compareByDescending<Series> { it.poster != null }.thenByDescending { it.episodeCount })
             .take(ROW_SIZE) else emptyList()
     }
-    val decades = remember(all) {
+    val decades = rememberCached("h.decades", index, kind, disliked) {
         if (kind == Series.KIND_SHOW) emptyList()
         else listOf(2010, 2000, 1990, 1980).map { it to Discover.decade(all, it) }.filter { it.second.size >= 4 }
     }

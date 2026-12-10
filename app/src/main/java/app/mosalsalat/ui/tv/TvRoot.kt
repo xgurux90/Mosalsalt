@@ -469,7 +469,7 @@ fun TvRoot(
 private fun Screen(nav: TvNav, dest: TvDest) {
     key(dest) {
         val alpha = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { alpha.animateTo(1f, tween(180)) }
+        LaunchedEffect(Unit) { alpha.animateTo(1f, tween(140)) }
         Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha.value }) { ScreenContent(nav, dest) }
     }
 }
