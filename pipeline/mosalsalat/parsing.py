@@ -136,9 +136,37 @@ def parse_episode_number(title: str) -> int | None:
 
 
 def parse_trailing_number(title: str) -> int | None:
-    """Fallback for titles like "باب الحارة 12"."""
+    """Fallback for titles like "باب الحارة 12" (not a year: "إيقاعات صيفية 12-07-2023")."""
+    if looks_dated(title):
+        return None
     m = _RE_TRAILING_NUM.search(normalize(title))
-    return int(m.group(1)) if m else None
+    return int(m.group(1)) if m and not 1900 <= int(m.group(1)) <= 2099 else None
+
+
+# Air dates in (normalized) titles: "08 05 2023", "2023 05 08", "ليوم ...", "الجمعه 15 ماي 2026",
+# "7 اغسطس 2026": a programme's episodes, named by the day they aired.
+_MONTHS = (r"(?:يناير|فبراير|مارس|ابريل|مايو|ماي|يونيو|يونيه|يوليو|يوليوز|اغسطس|غشت|سبتمبر|اكتوبر|نوفمبر|ديسمبر|"
+           r"جانفي|فيفري|افريل|جوان|جويليه|اوت|كانون|شباط|اذار|نيسان|ايار|حزيران|تموز|اب|ايلول|تشرين)")
+_WEEKDAYS = r"(?:السبت|الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس|الجمعه)"
+_RE_DATED = re.compile(
+    r"(?<!\d)\d{1,2} \d{1,2} (?:19|20)\d{2}(?!\d)|(?<!\d)(?:19|20)\d{2} \d{1,2} \d{1,2}(?!\d)|(?:^|\s)ليوم(?:\s|$)|"
+    + r"(?<!\d)\d{1,2} " + _MONTHS + r"(?:\s|$)|" + _WEEKDAYS + r" \d{1,2}(?:\s|$)"
+)
+
+
+def looks_dated(title: str) -> bool:
+    """The title names an air date: a programme's episode, not a numbered drama episode."""
+    return bool(_RE_DATED.search(normalize(title)))
+
+
+def episode_number(title: str, name: str | None) -> int | None:
+    """parse_episode_number, not taking a number in the series' own name for the episode:
+    "100 سؤال - حلقة مع ..." has no episode number; "مسلسل 7 أرواح الحلقة 3" is 3."""
+    n = parse_episode_number(title)
+    if n is None or n < 0 or not name or str(n) not in normalize(name).split():
+        return n
+    t = normalize(title).replace(normalize(name), " ", 1)
+    return parse_episode_number(t)
 
 
 _SEASON_AR = r"(?:الجزء|جزء|الموسم|موسم)"
@@ -148,8 +176,11 @@ _RE_SEASON_JIM = re.compile(r"(?:^|\s)ج\s*" + _NUM + r"(?!\d)")
 _RE_SEASON_LATIN = re.compile(r"\b(?:season|part|s)\s*[.\-]?\s*(\d{1,2})(?!\d)")
 
 
+_RE_HALF_EPISODE = re.compile(r"(?:الجزء|جزء)\s+\S+(?:\s+\S+)?\s+من\s+(?:ال)?حلقه")
+
+
 def parse_season_number(title: str) -> int | None:
-    t = normalize(title)
+    t = _RE_HALF_EPISODE.sub(" ", normalize(title))
     m = _RE_SXXEXX.search(t)
     if m:
         return int(m.group(1))
@@ -251,8 +282,11 @@ _CHANNEL_SUFFIX = re.compile(
     rf"{_A}لتلفزيون|{_A}لتليفزيون|{_A}لقن{_A}{_H}|يوتيوب|youtube)\b.*$",
     re.IGNORECASE,
 )
-_GLUED_SEASON = re.compile(r"(?<=[\u0621-\u064A])ج\s*\d{1,2}\b")
-_TRAILING_JUNK = re.compile(rf"(?:\s+(?:من|في|على|و|مع|بعنو{_A}ن|مجمع{_H}?|ك{_A}مل{_H}?))+$")
+_GLUED_SEASON = re.compile(r"(?<=[\u0621-\u064A])(?<!برنام)ج\s*\d{1,2}\b")   # "الهيبةج2" (not "برنامج 30 دقيقة")
+_DATE_TAIL = re.compile(r"\s+ليوم(?:\s.*)?$")
+_TRAILING_JUNK = re.compile(
+    rf"(?:\s+(?:من|في|على|و|مع|بعنو{_A}ن|مجمع{_H}?|ك{_A}مل{_H}?|حلق{_A}ت|شهر|ين{_A}ير|فبر{_A}ير|م{_A}رس|{_A}بريل|م{_A}يو|"
+    rf"يونيو|يوليو|{_A}غسطس|سبتمبر|{_A}كتوبر|نوفمبر|ديسمبر))+$")
 
 
 # "عنبر المـ ـوت", "خـ/ـاطف": words broken up (to dodge filters) with tatweel
@@ -290,6 +324,7 @@ def tidy_title(title: str) -> str:
 
 def _finalize(title: str) -> str:
     t = _GLUED_SEASON.sub("", title)
+    t = _DATE_TAIL.sub("", t)
     t = _CHANNEL_SUFFIX.sub("", t)
     for _ in range(3):
         if len(t.split()) < 2:
@@ -438,6 +473,24 @@ _NON_SERIES = re.compile(
     re.IGNORECASE,
 )
 _GENERIC = {"مسلسلات", "مسلسل", "دراما", "drama", "series", "مسلسلات عربيه", "مسلسلات مصريه", "مسلسلات سوريه"}
+
+
+_GENERIC_NAME = re.compile(
+    r"^(?:ال)?(?:رومانسي|تركي|هندي|كوري|مدبلج|مترجم|كوميدي|مصري|سوري|خليجي|لبناني|اردني|عراقي|مغربي|جديد|"
+    r"قديم|كامل|حصري|اخير|اخيره|رمضاني|درامي|تاريخي|بدوي|صعيدي|بوليسي)$"
+)
+
+
+def is_generic_name(title: str) -> bool:
+    """A name that is only an ordinal or a describing word ("الأولى", "الخامسة", "الرومانسي"):
+    the cleaning took the wrong part of the title."""
+    t = normalize(title)
+    if not t:
+        return True
+    words = t.split()
+    if len(words) <= 2 and parse_ordinal(words) and len(words) == (2 if len(words) == 2 and _strip_al(words[1]) in _TEEN_SUFFIX else 1):
+        return True
+    return bool(_GENERIC_NAME.match(t)) or t in _GENERIC
 
 
 def is_non_series(title: str) -> bool:

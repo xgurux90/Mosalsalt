@@ -262,3 +262,106 @@ def test_english_list_goes_through_the_channel_setting():
     pl, videos = _en_playlist([f"Octonauts S2 E{n} - The Whale Shark" for n in range(1, 9)], title="Octonauts")
     del pl["lang"]
     assert season_candidates_from_playlist("PL3", pl, videos, default_kind="cartoon", lang="en")[0]["title"] == "Octonauts"
+
+
+def _ar_playlist(titles, title, d=2700, kind=None):
+    items = [[f"a{i}", t, i, 0] for i, t in enumerate(titles)]
+    videos = {f"a{i}": [d, 1, 1_600_000_000 + i * 86400] for i in range(len(titles))}
+    return {"title": title, "channelId": "UCar", "items": items, **({"kind": kind} if kind else {})}, videos
+
+
+def test_dated_programme_is_not_a_series():
+    from mosalsalat.build import season_candidates_from_playlist
+    pl, videos = _ar_playlist([f"أقوى أم في مصر - منافسة - {n} فبراير 2019 - الحلقة {n}" for n in range(1, 9)],
+                              "أقوى أم في مصر")
+    out = season_candidates_from_playlist("PLd", pl, videos)
+    assert out and out[0]["kind"] == "show"
+
+
+def test_english_clip_list_left_out_of_arabic_catalog():
+    from mosalsalat.build import season_candidates_from_playlist
+    pl, videos = _ar_playlist([f"Shrek's Best Dad Moments {chr(65 + n)} | Together Time" for n in range(6)], "شريك")
+    assert season_candidates_from_playlist("PLe", pl, videos, "cartoon") == []
+    # Latin titles with episode numbers (an Arabic series' English name) stay
+    pl, videos = _ar_playlist([f"Muhammad The Final Legacy HD Episode {n}" for n in range(1, 8)],
+                              "Muhammad The Final Legacy HD | مسلسل قمر بني هاشم")
+    assert season_candidates_from_playlist("PLq", pl, videos)
+
+
+def test_number_in_name_list():
+    from mosalsalat.build import season_candidates_from_playlist
+    pl, videos = _ar_playlist([f"مسلسل 7 أرواح الحلقة {n}" for n in range(1, 8)], "مسلسل 7 أرواح")
+    out = season_candidates_from_playlist("PL7", pl, videos)
+    assert [e["n"] for e in out[0]["episodes"]] == list(range(1, 8))
+
+
+def test_gaps_filled_from_another_upload():
+    from mosalsalat.build import FILLED, with_alternates
+    FILLED.clear()
+    top = {"episodes": [{"v": f"a{n}", "n": n, "e": 1, "d": 2700} for n in (1, 2, 4, 5)]}
+    other = {"episodes": [{"v": "b3", "n": 3, "e": 1, "d": 2600}, {"v": "b6", "n": 6, "e": 1, "d": 9000}]}
+    out = with_alternates(top, [other])
+    assert [e["n"] for e in out["episodes"]] == [1, 2, 3, 4, 5]   # 6 is three episodes in one video
+    assert FILLED["episodes"] == 1
+
+
+def _series(sid, title, ns, year=2018, cast=("أ", "ب"), d=2700):
+    return {"id": sid, "title": title, "kind": "series", "year": year, "cast": list(cast), "tmdbId": None,
+            "seasons": [{"n": 1, "episodes": [{"v": f"{sid}{n}", "n": n, "d": d} for n in ns]}]}
+
+
+def test_duplicate_titles():
+    from mosalsalat.build import merge_duplicate_titles
+    big = _series("s1", "البحر الأسود", [1, 2, 4, 5, 6])
+    copy = _series("s2", "البحر الأسود", [3])
+    other = _series("s3", "الحديقة السرية", range(1, 10), year=1991, cast=("x",))
+    korean = _series("s4", "الحديقة السرية", range(1, 20), year=2010, cast=("y",))
+    report = []
+    out = merge_duplicate_titles([big, copy, other, korean], report)
+    assert [s["id"] for s in out] == ["s1", "s3", "s4"]
+    assert [e["n"] for e in big["seasons"][0]["episodes"]] == [1, 2, 3, 4, 5, 6]
+    assert {s["title"] for s in out} == {"البحر الأسود", "الحديقة السرية (1991)", "الحديقة السرية (2010)"}
+
+
+def test_year_sources():
+    import datetime as dt
+    from mosalsalat.build import uploaded_as_aired, year_in_text
+    assert year_in_text("مسلسل الندم 2016", today=dt.date(2026, 1, 1)) == 2016
+    assert year_in_text("برنامج ليوم 08 05 2023", today=dt.date(2026, 1, 1)) is None
+    day = 86400
+    daily = [{"p": 1_600_000_000 + i * day} for i in range(30)]
+    bulk = [{"p": 1_600_000_000 + i * 60} for i in range(30)]
+    years_apart = [{"p": 1_600_000_000 + i * 200 * day} for i in range(30)]
+    assert uploaded_as_aired(daily) and not uploaded_as_aired(bulk) and not uploaded_as_aired(years_apart)
+
+
+def test_programme_description_from_what_episodes_share():
+    from mosalsalat.classify import shared_description
+    common = "برنامج يومي يقدمه الإعلامي خالد صلاح يناقش أهم قضايا الشارع المصري"
+    descs = [f"ضيف الحلقة رقم {n} الفنان فلان الفلاني يتحدث عن أعماله\n{common}\nاشترك في القناة" for n in range(3)]
+    assert shared_description(descs) == common
+    assert shared_description(descs[:1]) is None
+
+
+def test_missing_episode_searches_ask_for_each_number_in_turn():
+    import datetime as dt
+
+    class YT:
+        def __init__(self):
+            self.queries = []
+
+        def search_videos(self, q):
+            self.queries.append(q)
+            return {"items": [{"id": {"videoId": "v12"}, "snippet": {"title": "مسلسل الندم الحلقة 12"}},
+                              {"id": {"videoId": "x"}, "snippet": {"title": "مسلسل الندم الجزء 2 الحلقة 14"}}]}
+
+        def videos(self, ids):
+            return iter(())
+
+    state = {"playlists": {}, "uploads": {}, "channels": {}, "videos": {}}
+    f = Fetcher(YT(), state)
+    wanted = [{"key": "الندم", "title": "الندم", "season": 1, "n": [12, 14]}]
+    f.search_missing(wanted, dt.date(2026, 1, 1), 5)
+    assert state["foundEpisodes"]["الندم"]["1"] == {"12": "v12"}   # 14 is season 2's
+    f.search_missing(wanted, dt.date(2026, 1, 2), 5)
+    assert f.yt.queries == ["مسلسل الندم الحلقة 12", "مسلسل الندم الحلقة 14"]

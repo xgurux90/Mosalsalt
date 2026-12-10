@@ -199,7 +199,8 @@ internal class HomeLists(
 internal fun homeLists(index: CatalogIndex, kind: String, disliked: Set<String>, countries: List<String>, genres: List<String>): HomeLists {
     val isSeries = kind == Series.KIND_SERIES
     val now = System.currentTimeMillis() / 1000
-    val all = index.ofKind(kind).filter { it.id !in disliked }
+    val all = index.ofKind(kind).filter { it.id !in disliked && !it.isFragment }
+    fun shown(list: List<Series>) = list.filter { !it.isFragment }
     val latestRamadan = all.mapNotNull { it.ramadan }.maxOrNull()
     return HomeLists(
         all = all,
@@ -207,9 +208,9 @@ internal fun homeLists(index: CatalogIndex, kind: String, disliked: Set<String>,
         top10 = Discover.topThisWeek(all),
         newThisWeek = index.newSince(now, 7).filter { it.kind == kind && it.id !in disliked }.take(ROW_SIZE),
         latestRamadan = latestRamadan,
-        ramadan = latestRamadan?.let { index.browse(Filter(ramadan = it, kind = kind)).take(ROW_SIZE) }.orEmpty(),
+        ramadan = latestRamadan?.let { shown(index.browse(Filter(ramadan = it, kind = kind))).take(ROW_SIZE) }.orEmpty(),
         byCountry = if (kind == Series.KIND_CARTOON) emptyMap() else countries.associateWith { c ->
-            index.sort(index.browse(Filter(countries = setOf(c), kind = kind)), SortOrder.RECENT)
+            shown(index.sort(index.browse(Filter(countries = setOf(c), kind = kind)), SortOrder.RECENT))
                 .sortedByDescending { it.poster != null }.take(ROW_SIZE)
         },
         topRated = Discover.topRated(all),
@@ -220,7 +221,7 @@ internal fun homeLists(index: CatalogIndex, kind: String, disliked: Set<String>,
             Series.KIND_CARTOON -> listOf("action", "comedy", "fantasy", "kids", "family", "mystery", "romance")
             else -> listOf("bedouin", "shami", "comedy", "history", "crime", "saidi")
         }).distinct().map { g ->
-            g to index.browse(Filter(genres = setOf(g), kind = kind)).sortedByDescending { it.poster != null }.take(ROW_SIZE)
+            g to shown(index.browse(Filter(genres = setOf(g), kind = kind))).sortedByDescending { it.poster != null }.take(ROW_SIZE)
         }.filter { it.second.size >= if (isSeries) 4 else 2 },
         short = if (isSeries) Discover.shortSeries(all) else emptyList(),
         moods = if (isSeries) Discover.moods(all) else emptyList(),

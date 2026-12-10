@@ -117,3 +117,37 @@ def test_english_cartoon_titles():
     assert c("Nursery Rhymes") == ""
     assert c("كابتن ماجد") == ""
     assert c("Shrek - Full Movie") == ""
+
+
+def test_air_dates_and_years_are_not_episode_numbers():
+    from mosalsalat.parsing import looks_dated, parse_trailing_number
+    assert looks_dated("إيقاعات صيفية ليوم 12 - 07 - 2023")
+    assert looks_dated("هاديك حياتي : الجمعة 15 ماي 2026")
+    assert looks_dated("إلا خمسة - الحلقة الكاملة - 7 أغسطس 2026")
+    assert not looks_dated("مسلسل الندم الحلقة 5")
+    assert parse_trailing_number("إيقاعات صيفية ليوم 12 - 07 - 2023") is None
+    assert parse_trailing_number("برنامج 2023") is None
+    assert parse_trailing_number("باب الحارة 12") == 12
+
+
+def test_number_in_the_series_name():
+    from mosalsalat.parsing import episode_number
+    assert episode_number("100 سؤال - حلقة ممتعة مع قيصر السينما", "100 سؤال") is None
+    assert episode_number("مسلسل 7 أرواح الحلقة 7", "7 أرواح") == 7
+    assert episode_number("مسلسل 7 أرواح الحلقة 3", "7 أرواح") == 3
+
+
+def test_half_of_an_episode_is_not_a_season():
+    from mosalsalat.parsing import parse_season_number
+    assert parse_season_number("الجزء الثانى من الحلقة الثانية من مسلسل سيلا الجزء الاول") == 1
+    assert parse_season_number("مسلسل سيلا الجزء الثاني الحلقة 84") == 2
+
+
+def test_generic_names_and_leftover_words():
+    from mosalsalat.parsing import extract_series_title, is_generic_name
+    assert is_generic_name("الأولى") and is_generic_name("الخامسة") and is_generic_name("الرومانسي")
+    assert not is_generic_name("الشك") and not is_generic_name("سيلا")
+    assert extract_series_title("إلا خمسة حلقات أغسطس") == "إلا خمسة"
+    assert extract_series_title("ديدي ودوللي حلقات") == "ديدي ودوللي"
+    assert extract_series_title("برنامج 30 دقيقة ليوم 17- 01- 2026") == "برنامج 30 دقيقة"
+    assert extract_series_title("مسلسل الهيبةج2 الحلقة 3") == "الهيبة"

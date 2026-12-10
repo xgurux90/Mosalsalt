@@ -75,6 +75,7 @@ def parse_work(page: str) -> dict:
         out["nameEn"] = re.sub(r"\s+\d{1,2}$", "", html.unescape(m.group(1)).strip())   # "Deiaa Dayea 1"
     if m := re.search(r'/index/work/category/(\d+)">([^<]+)<', page):
         out["category"] = html.unescape(m.group(2)).strip()
+    out["genres"] = list(dict.fromkeys(html.unescape(g).strip() for g in re.findall(r'/index/work/genre/\d+/?">([^<]+)<', page)))
     out["countries"] = [c for c in (_COUNTRY_CODES.get(x) for x in re.findall(r'/index/work/country/([a-z]{2})"', page)) if c]
     out["countries"] = list(dict.fromkeys(out["countries"]))
     if m := re.search(r'<div class="stars-[a-z]+-\d+"><i[^>]*></i><div>([\d.]+)</div>', page):
@@ -252,6 +253,10 @@ class ElCinema:
             return None
         return min(candidates, key=lambda c: c[:3])[3]
 
+    def work(self, wid: int) -> dict | None:
+        page = self._get(f"/work/{wid}/")
+        return parse_work(page) if page else None
+
     def episodes(self, wid: int) -> dict[str, list[str]]:
         page = self._get(f"/work/{wid}/episodes")
         return parse_episodes(page) if page else {}
@@ -282,6 +287,29 @@ def refresh_elcinema(state: dict, wanted: list[dict], today: dt.date, limit: int
             log.warning("elCinema unavailable: %s", exc)
             break
         cache[w["key"]] = {"at": today.isoformat(), "data": data, "v": DATA_VERSION}
+        done += 1
+    return done
+
+
+def refresh_elcinema_genres(state: dict, keys: list[str], limit: int = 300, deadline: float | None = None,
+                            client: ElCinema | None = None) -> int:
+    """Genres of series found before they were read ("تاريخي", "كوميدي"): one work page each,
+    for the cached entries in [keys] (most watched first) that don't have them yet."""
+    cache = state.get("sources", {}).get("elcinema", {})
+    el = client or ElCinema()
+    done = 0
+    for key in keys:
+        if done >= limit or (deadline is not None and time.monotonic() > deadline):
+            break
+        data = (cache.get(key) or {}).get("data")
+        if not data or not data.get("id") or "genres" in data:
+            continue
+        try:
+            work = el.work(int(data["id"]))
+        except Exception as exc:   # optional source: never fail the run
+            log.warning("elCinema unavailable: %s", exc)
+            break
+        data["genres"] = (work or {}).get("genres", [])
         done += 1
     return done
 
