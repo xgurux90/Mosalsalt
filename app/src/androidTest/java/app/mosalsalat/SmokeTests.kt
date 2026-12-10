@@ -18,6 +18,7 @@ import app.mosalsalat.core.Series
 import app.mosalsalat.ui.tv.isTelevision
 import app.mosalsalat.util.CrashLog
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -143,6 +144,22 @@ class TvSmokeTest {
             repeat(3) { Setup.device.pressDPadDown() }
             repeat(3) { Setup.device.pressDPadRight() }
             rule.waitForIdle()
+        }
+        Setup.assertNoCrash()
+    }
+
+    /** Every side-menu icon is drawn at full size: none squeezed into an empty pill at the bottom. */
+    @Test fun sideMenuIconsAllShown() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            Setup.waitForCatalog(rule)
+            Thread.sleep(3_000)   // splash
+            val density = Setup.ctx.resources.displayMetrics.density
+            for (item in listOf(R.string.nav_search, R.string.nav_home, R.string.nav_mylist, R.string.settings)) {
+                val label = Setup.ctx.getString(item)
+                val node = rule.onAllNodes(hasContentDescription(label)).onFirst().fetchSemanticsNode()
+                val heightDp = node.boundsInRoot.height / density
+                assertTrue("$label icon is ${heightDp}dp tall", heightDp >= 20f)
+            }
         }
         Setup.assertNoCrash()
     }
