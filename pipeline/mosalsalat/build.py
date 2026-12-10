@@ -57,6 +57,8 @@ from .parsing import (
     title_variant,
     extract_series_title,
     looks_like_clip,
+    is_compilation,
+    is_strong_clip,
     parse_episode_number,
     parse_season_number,
     parse_trailing_number,
@@ -502,14 +504,121 @@ def _order_episodes(rows: list[dict]) -> list[dict]:
         for r in rest:
             nxt += 1
             r["n"] = nxt
+            r["guess"] = True   # numbered by place: not matched with other uploads' episode numbers
         return ordered + rest
     ordered = sorted(rows, key=lambda r: r["pos"])
     for idx, r in enumerate(ordered, 1):
         r["n"] = idx
+        r["guess"] = True
     return ordered
 
 
-def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_kind: str = KIND_SERIES) -> list[dict]:
+STRAYS: collections.Counter = collections.Counter()   # what drop_strays left out, for the report
+LONG_EPISODE = 2.5     # this many times the season's typical length: several episodes in one video
+SHORT_EPISODE = 0.4    # this share of it or less: a clip, not an episode
+# Another dub than the Arabic one (or its original): "Tom & Jerry em Português", Hindi stories.
+# Turkish isn't here: original Turkish series are listed as they are.
+_OTHER_LANGUAGE = re.compile(
+    r"portugu[eê]s|\bdeutsch\b|espa[ñn]ol|en fran[cç]ais|italiano|\bhindi\b|dublado|doblado|po polsku|"
+    r"bahasa|[\u0900-\u097F]|[\u0400-\u04FF]",
+    re.IGNORECASE,
+)
+_FULL_EPISODE = re.compile(r"كامل[ةه]?\b|بدون فواصل|full episode", re.IGNORECASE)
+MAX_OTHER_SERIES = 0.3  # more "other series" rows than this: a mixed list if unnumbered, else names just vary
+
+
+def drop_strays(rows: list[dict], kind: str, counts: collections.Counter | None = None) -> list[dict]:
+    """A season's videos without the ones that aren't one of its episodes: clips ("أقوى مشهد",
+    promos), compilations ("الحلقات 1-5", a 3-hour video among 45-minute ones), and, in a
+    numbered season, videos of another series or unnumbered videos without the series' name."""
+    if len(rows) < MIN_EPISODES or kind == KIND_SHOW:
+        return rows   # programmes vary in length and name their guests, not the programme
+    durations = [r["d"] for r in rows if r.get("d")]
+    median = statistics.median(durations) if durations else 0
+    compiled = [is_compilation(r["title"]) for r in rows]
+    compiled_ok = sum(compiled) >= 0.5 * len(rows)   # the channel posts two episodes a video
+    names = [series_key(r["t"]) if r.get("t") else "" for r in rows]
+    main = _majority([n for n in names if n], 0.4)
+    numbered = sum(1 for r in rows if r.get("n") is not None) >= 0.6 * len(rows)
+
+    def other(name: str) -> bool:
+        return bool(main and name and len(name) >= 3
+                    and not (main in name or name in main or _similar(name, main)))
+
+    others = sum(1 for n in names if other(n))
+    if others > MAX_OTHER_SERIES * len(rows) and not numbered:
+        if counts is not None:
+            counts["mixed list"] += len(rows)
+        return []   # unnumbered clips of several series ("السهرة كوميدي"): not one series' season
+    other_ok = others <= MAX_OTHER_SERIES * len(rows)
+    foreign = [bool(_OTHER_LANGUAGE.search(r["title"])) for r in rows]
+    foreign_ok = sum(foreign) >= 0.5 * len(rows)   # the whole list is that language
+    out = []
+    for r, comp, name, lang in zip(rows, compiled, names, foreign):
+        d = r.get("d") or 0
+        why = None
+        if lang and not foreign_ok:
+            why = "other language"
+        elif is_strong_clip(r["title"]) and not is_strong_clip(r.get("t") or ""):   # not "كواليس المدينة"
+            why = "clip"
+        elif comp and not compiled_ok and not is_compilation(r.get("t") or ""):
+            why = "compilation"
+        elif (len(rows) >= 5 and median >= 8 * 60 and d >= LONG_EPISODE * median
+              and not _FULL_EPISODE.search(r["title"])):   # a whole episode among split parts stays
+            why = "compilation"
+        elif len(rows) >= 5 and median >= 10 * 60 and d and d <= SHORT_EPISODE * median:
+            why = "clip"
+        elif other_ok and other(name):
+            why = "other series"
+        elif numbered and r.get("n") is None and not name:
+            why = "unnumbered"
+        if why:
+            if counts is not None:
+                counts[why] += 1
+            continue
+        out.append(r)
+    return out
+
+
+UNNAMED_LIST = 0.3     # a list whose videos name its series less often than this, with no common name: not one series
+SHARED_SERIES = 3      # a video in playlists of this many different series is no one's episode
+
+
+_PLAIN_WORDS = {
+    "الحلقه", "حلقه", "الحلقات", "حلقات", "كامله", "كامل", "مدبلج", "مدبلجه", "بالعربي", "بالعربيه", "العربيه", "عربي",
+    "كرتون", "اطفال", "للاطفال", "الاطفال", "رسوم", "متحركه", "الموسم", "الجزء", "مسلسل", "فيلم", "جديد", "جديده",
+    "episode", "episodes", "full", "cartoon", "cartoons", "kids", "children", "classic", "compilation", "official",
+    "arabic", "season", "part", "minutes", "hour", "hours", "the", "and", "for", "with", "new", "best", "funny",
+    "movie", "clip", "scene", "scenes", "video", "videos", "song", "songs", "show", "series", "channel", "family",
+}
+
+
+def _common_word(titles) -> bool:
+    """Most of the videos share a name word ("Aşk", "ميراكولوس"), so they are one series even
+    when its name isn't the list's ("العشق وماوي" of "Aşk ve Mavi 1. Bölüm" uploads)."""
+    titles = list(titles)
+    counts: collections.Counter = collections.Counter()
+    for t in titles:
+        words = {w for w in re.findall(r"\w+", normalize(t).lower()) if len(w) >= 3 and not w.isdigit()}
+        counts.update(words - _PLAIN_WORDS)
+    return bool(counts) and counts.most_common(1)[0][1] >= 0.6 * len(titles)
+
+
+def shared_videos(playlists: dict) -> set[str]:
+    """Videos that playlists of several different series all list ("كيكي", "ياماتو" and
+    "ديفلمان" made of the same Tom & Jerry compilation): such a video is an episode of none
+    of them, unless its own title names the series."""
+    seen: dict[str, set[str]] = collections.defaultdict(set)
+    for pl in playlists.values():
+        key = series_key(extract_series_title(pl["title"]) or pl["title"])
+        for item in pl.get("items", []):
+            if len(seen[item[0]]) < SHARED_SERIES:
+                seen[item[0]].add(key)
+    return {v for v, keys in seen.items() if len(keys) >= SHARED_SERIES}
+
+
+def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_kind: str = KIND_SERIES,
+                                    shared: set[str] | frozenset = frozenset()) -> list[dict]:
     trusted = pl.get("origin") == "config"
     default_kind = pl.get("kind") or default_kind
     kind0 = classify_kind(extract_series_title(pl["title"]) or pl["title"], pl["title"], default=default_kind)
@@ -586,6 +695,13 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_ki
         display = extract_series_title(pl["title"]) or display
     if not display:
         return []
+    if not title_from_items and not trusted and kind0 != KIND_SHOW and numbered_share < 0.5:
+        # Nothing in common between the videos' names, and few name the list's series either:
+        # a list called "كيكي" made of Tom & Jerry and Looney Tunes compilations.
+        name = series_key(display)
+        named = sum(1 for r in rows if name and name in normalize(r["title"]).replace(" ", ""))
+        if named < UNNAMED_LIST * len(rows) and not _common_word(r["title"] for r in rows):
+            return []
     display, trailing_season = split_trailing_season(display)
     if trailing_season and len(groups) == 1 and None in groups:
         groups = {trailing_season: groups[None]}
@@ -605,8 +721,21 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_ki
             r["n"] = None
             r["pos"] = r["p"] or r["pos"]
 
+    if not trusted and (is_compilation(display) or is_strong_clip(display)):
+        return []   # "2×2 تجميع حلقات", "أفضل حلقات شباب البومب": a compilation, not the series
+    if shared and kind != KIND_SHOW:
+        name = series_key(display)
+        before = sum(len(g) for g in groups.values())
+        groups = {k: [r for r in g if r["v"] not in shared or name in normalize(r["title"]).replace(" ", "")]
+                  for k, g in groups.items()}
+        gone = before - sum(len(g) for g in groups.values())
+        if gone:
+            STRAYS["shared with other series"] += gone
+        if gone > 0.5 * before:
+            return []   # a list made of other series' videos
     out = []
     for season, srows in groups.items():
+        srows = drop_strays(srows, kind, STRAYS)
         if len(srows) < MIN_EPISODES:
             continue
         out.append({
@@ -647,6 +776,7 @@ def season_candidates_from_uploads(channel_id: str, items: list, videos: dict, d
         })
     out = []
     for (k, s), rows in groups.items():
+        rows = drop_strays(rows, _majority([r["kind"] for r in rows], 0.5) or KIND_SERIES, STRAYS)
         if len(rows) < MIN_EPISODES:
             continue
         # uploads are newest-first: use publish time as fallback order
@@ -735,13 +865,13 @@ def with_alternates(top: dict, others: list[dict]) -> dict:
     for o in others:
         for e in o.get("episodes", []):
             n = e.get("n")
-            if isinstance(n, int) and n > 0 and e.get("e", 1) and e.get("v"):
+            if isinstance(n, int) and n > 0 and e.get("e", 1) and e.get("v") and not e.get("guess"):
                 alts[n].append(e["v"])
     if not alts:
         return top
     episodes = []
     for e in top.get("episodes", []):
-        found = [v for v in alts.get(e.get("n"), []) if v != e.get("v")][:MAX_ALTERNATES]
+        found = [] if e.get("guess") else [v for v in alts.get(e.get("n"), []) if v != e.get("v")][:MAX_ALTERNATES]
         episodes.append({**e, "alts": found} if found else e)
     return {**top, "episodes": episodes}
 
@@ -1084,6 +1214,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     marks = state.get("chapters", {})
     candidates: list[dict] = []
     channel_titles: dict[str, str] = {}
+    shared = shared_videos(state["playlists"])
+    STRAYS.clear()
     for pid, pl in state["playlists"].items():
         if pid in blocked_playlists or pid in pending or pl["channelId"] in blocked_channels:
             continue
@@ -1097,7 +1229,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         if pl.get("channelTitle"):
             channel_titles.setdefault(pl["channelId"], pl["channelTitle"])
         default_kind = (cfg or {}).get("kind") or pl.get("kind") or KIND_SERIES
-        for c in season_candidates_from_playlist(pid, pl, videos, default_kind):
+        for c in season_candidates_from_playlist(pid, pl, videos, default_kind, shared):
             c["countries"], c["curated"] = countries, curated
             candidates.append(c)
     for cid, items in state["uploads"].items():
@@ -1112,6 +1244,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         return c["curated"], len(c["episodes"]), c["source"] == "playlist"
 
     best = merge_counted_seasons(merge_numbered_seasons(pick_sources(candidates, score), score), score)
+    if STRAYS:
+        report.append("- videos left out of seasons: " + ", ".join(f"{n} {why}" for why, n in STRAYS.most_common()))
 
     by_series: dict[str, list[dict]] = collections.defaultdict(list)
     for (key, _), c in best.items():

@@ -139,3 +139,92 @@ def test_alternates_from_other_uploads():
     out = with_alternates(top, [other, third])
     assert [e.get("alts") for e in out["episodes"]] == [["b1", "c1"], None, ["c3"]]
     assert "alts" not in top["episodes"][0]   # the original is left alone
+
+
+def _row(vid, title, n, d=2700, t=None):
+    from mosalsalat.parsing import extract_series_title
+    return {"v": vid, "title": title, "pos": 0, "d": d, "e": 1, "p": 0, "n": n, "s": None,
+            "t": t if t is not None else extract_series_title(title)}
+
+
+def test_strays_left_out_of_a_season():
+    from mosalsalat.build import drop_strays
+    rows = [_row(f"v{n}", f"مسلسل الندم الحلقة {n}", n) for n in range(1, 11)]
+    rows += [
+        _row("clip", "مسلسل الندم - الحلقة 4 - أقوى مشهد", 4, d=500),
+        _row("two", "مسلسل الندم الحلقة 5 و 6", 5, d=5400),
+        _row("long", "مسلسل الندم الحلقات من 1 الى 10", None, d=27000),
+        _row("short", "مسلسل الندم الحلقة 7", 7, d=400),
+        _row("other", "مسلسل باب الحارة الحلقة 3", 3),
+        _row("lang", "Tom & Jerry em Português | Um Pouco de Ar Fresco", None, d=2600),
+    ]
+    out = drop_strays(rows, "series")
+    assert sorted(r["v"] for r in out) == sorted(f"v{n}" for n in range(1, 11))
+
+
+def test_double_episode_videos_kept_when_the_channel_posts_them_so():
+    from mosalsalat.build import drop_strays
+    rows = [_row(f"v{n}", f"مسلسل خط الرجعة الحلقة {2 * n - 1}+{2 * n}", 2 * n - 1, d=5400) for n in range(1, 8)]
+    assert len(drop_strays(rows, "series")) == 7
+
+
+def test_full_episode_among_split_parts_stays():
+    from mosalsalat.build import drop_strays
+    rows = [_row(f"p{n}", f"مسلسل البيت الكبير الحلقة {n} الجزء 1", n, d=640) for n in range(1, 9)]
+    rows.append(_row("full", "مسلسل البيت الكبير الحلقة 9 كاملة بدون فواصل", 9, d=2300))
+    assert "full" in {r["v"] for r in drop_strays(rows, "series")}
+
+
+def test_programmes_are_left_alone():
+    from mosalsalat.build import drop_strays
+    rows = [_row(f"v{n}", f"ضيف الليلة {n} | حلقة كاملة", None, d=1000 * n) for n in range(1, 8)]
+    assert len(drop_strays(rows, "show")) == 7
+
+
+def test_mixed_clip_list_is_not_a_season():
+    from mosalsalat.build import drop_strays
+    names = ["الكبير أوي", "العراف", "فيفا أطاطا", "الكبير أوي", "في بيتنا روبوت", "الكبير أوي", "العراف", "الكبير أوي"]
+    rows = [_row(f"c{i}", f"{n} | موقف مضحك رقم {i}", None, d=600, t=n) for i, n in enumerate(names)]
+    assert drop_strays(rows, "series") == []
+
+
+def test_videos_shared_by_many_series_lists():
+    from mosalsalat.build import season_candidates_from_playlist, shared_videos
+    junk = [[f"tj{i}", f"Tom and Jerry | Mega Compilation | Vol. {i}", i, 0] for i in range(6)]
+    playlists = {
+        f"PL{name}": {"channelId": "UCjunk", "title": f"{name} | كرتون كلاسيكي", "items": junk}
+        for name in ("كيكي", "ياماتو", "ديفلمان")
+    }
+    videos = {i[0]: [1300, 1, 0] for i in junk}
+    shared = shared_videos(playlists)
+    assert shared == {i[0] for i in junk}
+    for pid, pl in playlists.items():
+        assert season_candidates_from_playlist(pid, pl, videos, "cartoon", shared) == []
+
+
+def test_list_named_after_a_series_its_videos_never_name():
+    from mosalsalat.build import season_candidates_from_playlist
+    titles = ["Masha and the Bear | Soup Pursuit", "Little Bear | TOP EPISODES", "Ben 10 | Full Episode",
+              "PAW Patrol Bug Rescues", "Peppa Pig Full Episodes"]
+    pl = {"channelId": "UCjunk", "title": "الدب برنارد | كرتون أطفال",
+          "items": [[f"x{i}", t, i, 0] for i, t in enumerate(titles)]}
+    videos = {f"x{i}": [1300, 1, 0] for i in range(len(titles))}
+    assert season_candidates_from_playlist("PLx", pl, videos, "cartoon") == []
+
+
+def test_original_language_uploads_with_a_common_name_are_kept():
+    from mosalsalat.build import season_candidates_from_playlist
+    pl = {"channelId": "UCtr", "title": "مسلسل العشق وماوي",
+          "items": [[f"a{n}", f"Aşk ve Mavi {n}. Bölüm - atv", n, 0] for n in range(1, 8)]}
+    videos = {f"a{n}": [7000, 1, 0] for n in range(1, 8)}
+    out = season_candidates_from_playlist("PLa", pl, videos)
+    assert out and len(out[0]["episodes"]) == 7
+
+
+def test_place_numbers_are_not_matched_with_other_uploads():
+    from mosalsalat.build import _order_episodes, with_alternates
+    top = {"episodes": [{"v": "a1", "n": 1}, {"v": "a2", "n": 2}]}
+    unnumbered = {"episodes": _order_episodes([{"v": "x", "n": None, "pos": 0}, {"v": "y", "n": None, "pos": 1}])}
+    numbered = {"episodes": [{"v": "b2", "n": 2}]}
+    out = with_alternates(top, [unnumbered, numbered])
+    assert [e.get("alts") for e in out["episodes"]] == [None, ["b2"]]

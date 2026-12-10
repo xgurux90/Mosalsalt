@@ -377,6 +377,45 @@ def looks_like_clip(title: str) -> bool:
     return bool(_CLIP_WORDS.search(title or ""))
 
 
+# Clips even when they carry an episode number ("الحلقة 40 - أقوى مشهد", "برومو الحلقة 5").
+_STRONG_CLIP = re.compile(
+    r"(?:أقوى|اقوى|أجمل|اجمل|أفضل|افضل|أحلى|احلى)\s+(?:مشهد|مشاهد|لحظات|لقطات)|best\s+(?:moments|scenes)|funny\s+moments|"
+    r"highlights|ملخص|تلخيص|برومو|\bpromo\b|تريلر|trailer|teaser|(?:إعلان|اعلان)\s+(?:ال)?حلق|#shorts|"
+    r"كواليس\s+(?:ال)?(?:حلق|تصوير|مسلسل)|من\s+كواليس|behind\s+the\s+scenes|making\s+of",
+    re.IGNORECASE,
+)
+
+# One video holding several episodes or a whole season: "الحلقات 1-5", "من الحلقة 4 الى 20",
+# "نسخة مجمعة", "القصة الكاملة", "2 Hours". ("حلقة كاملة" is one full episode, not this.)
+_COMPILATION = re.compile(
+    r"الحلقات|حلقتين|حلقتان|الحلقتين|الحلقتان|(?<!\S)تجميع|مجمع(?:[ةه]|\s+(?:مسلسل|حلقات|الحلقات|اول|أول|\d))|مدمج|"
+    r"القص[ةه]\s+الكامل[ةه]|من\s+البداي[ةه]\s+(?:الى|إلى|حتى|لل)\s*النهاي[ةه]|(?:جميع|كل)\s+حلقات|\b\d+\s*حلقات\b(?!\s*كامل)|"
+    r"(?:أفضل|افضل|أجمل|اجمل|أقوى|اقوى)\s+(?:ال)?حلقات|full\s+episodes|compilation|marathon|ماراثون\s+حلقات|\b\d+\s*hours?\b|\[\d{2,3}\s*minutes\]|"
+    r"(?:لمدة|مدة)\s*\d+\s*(?:ساعات|ساعة|ساعه|دقيقة|دقيقه)|\|\s*\d+\s*ساعات\s*\||\d+\s*ساعات\s+(?:متواصل|من\s+(?:ال)?(?:ضحك|متع|حلق))",
+    re.IGNORECASE,
+)
+_EP_RANGE = re.compile(
+    r"(?:حلق[ةه]|episodes?|ep\.?)\s*(\d{1,3})\s*(?:و|&|\+|-|–|الى|إلى|ل|لـ|حتى|to|and)\s*(?:ال)?(?:حلق[ةه]\s*)?(\d{1,3})(?!\d)",
+    re.IGNORECASE,
+)
+
+
+def is_strong_clip(title: str) -> bool:
+    return bool(_STRONG_CLIP.search(title or ""))
+
+
+def is_compilation(title: str) -> bool:
+    """A video of several episodes (or a whole story), not one episode."""
+    t = to_western_digits(title or "")
+    if _COMPILATION.search(t):
+        return True
+    for m in _EP_RANGE.finditer(t):
+        a, b = int(m.group(1)), int(m.group(2))
+        if a < b <= a + 60:
+            return True
+    return False
+
+
 @dataclass
 class ParsedEpisode:
     episode: int | None
