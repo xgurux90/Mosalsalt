@@ -150,6 +150,9 @@ class CatalogRepository(
             ?: context.assets.open("catalog.json").buffered().use { Catalog.parse(it) }
 
     /** Rebuilds what the screens show: series list + loaded episodes + today's changes. */
+    /** Called (off the main thread) with each new series list, before the screens get it. */
+    var onNewList: ((CatalogIndex) -> Unit)? = null
+
     private var keyBase: Catalog? = null
     private var keyDelta: CatalogDelta? = null
     private var listKey: Any = Any()
@@ -160,9 +163,13 @@ class CatalogRepository(
         else b.copy(series = b.series.map { s -> loaded[s.id]?.let { s.copy(seasons = it) } ?: s })
         val current = delta?.let { merged.withDelta(it) } ?: merged
         // Loading episodes keeps the series list (and so its key): pages keep what they worked out.
-        if (b !== keyBase || delta !== keyDelta) { keyBase = b; keyDelta = delta; listKey = Any() }
+        val newList = b !== keyBase || delta !== keyDelta
+        if (newList) { keyBase = b; keyDelta = delta; listKey = Any() }
         val index = CatalogIndex(current, listKey, _state.value.index)
+        if (newList) runCatching { onNewList?.invoke(index) }.onFailure { Log.w(TAG, "warm-up", it) }
         _state.update { it.copy(index = index, refreshing = false, error = null, lastUpdated = updated, progress = null) }
+        // The search words, ready before the first search (in the background).
+        if (newList) scope.launch(Dispatchers.Default) { runCatching { index.search } }
     }
 
     // ---------------------------------------------------------------- episodes on demand

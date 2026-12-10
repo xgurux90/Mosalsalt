@@ -513,4 +513,4 @@ fun TvGrid(
 
 /** Longer text on the TV (story, biography, episode summary): read from the sofa, so bigger and airier. */
 @Composable
-private fun tvReading() = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp, lineHeight = 30.sp)
+internal fun tvReading() = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp, lineHeight = 30.sp)

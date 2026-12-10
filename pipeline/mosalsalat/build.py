@@ -33,7 +33,7 @@ import yaml
 from .arabic import has_arabic, normalize
 from . import chapters as chapter_marks
 from .classify import clean_description, country_hints, detect_ramadan, detect_status, merge_genres
-from .curation import (apply_corrections, collapse_notes, load_corrections, missing_numbers, needs_attention,
+from .curation import (apply_corrections, collapse_notes, load_corrections, internal_gaps, missing_numbers, needs_attention,
                        parse_issue, publish_guard, ranges, write_json)
 from .discovery import Discovery
 from .elcinema import DATA_VERSION as ELCINEMA_DATA_VERSION, PEOPLE_VERSION as ELCINEMA_PEOPLE_VERSION, refresh_elcinema, refresh_elcinema_extras
@@ -1262,6 +1262,14 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                     completeness[1]["missing"] = ranges(miss)
                     if len(miss) <= MISSING_MAX:
                         wanted_missing.append({"key": key, "title": first["title"], "season": 1, "n": miss})
+        # Holes inside a season's numbering (also where the total isn't known, and in later seasons).
+        if kind != KIND_SHOW:
+            for s in seasons:
+                if completeness.get(s["season"], {}).get("missing") is not None:
+                    continue
+                holes = internal_gaps([e["n"] for e in s["episodes"]])
+                if holes:
+                    completeness.setdefault(s["season"], {})["missing"] = ranges(holes)
         cast = meta.get("cast") or el.get("cast") or next((s["starring"] for s in seasons if s["starring"]), [])
         # elCinema: about the cast and directors (photos where TMDB has none), and episode titles / summaries.
         crew = cast + (meta.get("directors") or el.get("directors") or [])

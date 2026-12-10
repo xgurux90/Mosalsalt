@@ -164,3 +164,11 @@ def test_needs_attention_and_collapsed_notes():
     assert "عيلة خمس نجوم (`s0000000001`) / عيلة خمس نجومم (`s0000000009`)" in lines
     notes = C.collapse_notes(["- x"] + ["- no TMDB match: a", "- no TMDB match: a", "- no TMDB match: b"])
     assert notes == ["- x", "- no TMDB match: 2 titles (e.g. a، b)"]
+
+
+def test_internal_gaps():
+    from mosalsalat.curation import internal_gaps
+    assert internal_gaps([1, 2, 3, 5, 6, 7, 9, 10]) == [4, 8]
+    assert internal_gaps(list(range(1, 11))) == []
+    assert internal_gaps([1, 2, 3]) is None              # too few to tell
+    assert internal_gaps([1, 2, 3, 4, 5, 90]) is None    # most missing: numbering not trusted

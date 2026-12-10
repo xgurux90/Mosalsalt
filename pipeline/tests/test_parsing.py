@@ -80,3 +80,14 @@ def test_clip_detection():
     assert looks_like_clip("برومو مسلسل الهيبة")
     assert looks_like_clip("Al Hayba Official Trailer")
     assert not looks_like_clip("مسلسل الهيبة الحلقة 1")
+
+
+def test_more_episode_number_styles():
+    from mosalsalat.parsing import parse_episode_number as p
+    assert p("Paramparça Dizisi - Paramparça 24. Bölüm İzle") == 24
+    assert p("الدالتون بالعربية The Daltons (E71-S1) شفرة مورس") == 71
+    assert p("114 هوَس مايا الحلقة") == 114
+    assert p("Mosalsal Otroq Babi - 8 انت اطرق بابى - الحلقة (Arabic Dubbed)") == 8
+    assert p("وادي الذئاب الجزء [10] - الحلقتان [1 + 2] مترجمة للعربية") == 1
+    assert p("مسلسل لعبة القدر : 4 الأخيرة") == 4
+    assert p("مسلسل باب الحارة الجزء 2 الحلقة") is None

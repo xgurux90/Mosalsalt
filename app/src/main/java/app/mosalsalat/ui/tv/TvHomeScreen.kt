@@ -112,10 +112,17 @@ import app.mosalsalat.ui.seriesMeta
 import app.mosalsalat.util.YouTubeLinks
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 private const val ROW = 24
 private const val SLIDE_MS = 8000L
+
+/** The muted preview, in its own scope: only it follows focus moves. */
+@Composable
+private fun FocusedPreview(focus: HomeFocus) {
+    TvPreview(if (focus.bannerFocused) null else focus.card)
+}
 
 private data class TvRow(val key: String, val title: String, val items: List<Series>, val ranked: Boolean = false)
 
@@ -247,6 +254,10 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
         Discover.featured(pool.filter { it.backdrop != null }.ifEmpty { pool }, System.currentTimeMillis() / 1000, 7)
     }
     val rows = tvRows(index, user, kind, kids)
+    // The coming / current Ramadan has its own page (today's episodes, announced series).
+    val ramadanPage = !kids && index.catalog.ramadan?.let {
+        it.phase(app.mosalsalat.ui.ramadan.localToday()) != app.mosalsalat.core.RamadanSeason.Phase.AFTER
+    } == true
     // Continue watching needs those series' episodes (the series list has none).
     LoadEpisodes(user.lastWatched.entries.sortedByDescending { it.value.at }.take(30).map { it.key })
     val continueItems = remember(index, user.lastWatched, user.watched, kind, kids) {
@@ -264,21 +275,25 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
     // Moving down the page: the next two rows' posters are fetched now (to the disk cache), so
     // they are there when the rows scroll in instead of loading one by one.
     val context = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(focus.card, rows) {
-        val at = rows.indexOfFirst { it.key == memory.focusedRow }.takeIf { it >= 0 } ?: -1
-        delay(300)   // only once focus settles
-        for (row in rows.drop(at + 1).take(2)) {
-            for (s in row.items.take(8)) {
-                val url = s.poster ?: continue
-                context.imageLoader.enqueue(
-                    coil3.request.ImageRequest.Builder(context).data(url)
-                        .memoryCachePolicy(coil3.request.CachePolicy.DISABLED).build(),
-                )
+    // (Focus is followed here with snapshotFlow: reading it in the page itself would redraw the
+    // whole page at every move.)
+    LaunchedEffect(rows) {
+        androidx.compose.runtime.snapshotFlow { focus.card }.collectLatest {
+            val at = rows.indexOfFirst { it.key == memory.focusedRow }.takeIf { it >= 0 } ?: -1
+            delay(300)   // only once focus settles
+            for (row in rows.drop(at + 1).take(2)) {
+                for (s in row.items.take(8)) {
+                    val url = s.poster ?: continue
+                    context.imageLoader.enqueue(
+                        coil3.request.ImageRequest.Builder(context).data(url)
+                            .memoryCachePolicy(coil3.request.CachePolicy.DISABLED).build(),
+                    )
+                }
             }
         }
     }
     // A card that keeps focus for 2 s: its first episode plays muted behind the page.
-    TvPreview(if (focus.bannerFocused) null else focus.card)
+    FocusedPreview(focus)
     // Back: start of row → top of page → side menu.
     BackHandler(enabled = !chrome.railHasFocus) {
         val row = memory.focusedRow
@@ -312,7 +327,10 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
                         state = memory.column,
                         contentPadding = PaddingValues(bottom = 60.dp),
                         modifier = Modifier
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            // The extra layer is only needed while the rows above fade out.
+                            .graphicsLayer {
+                                compositingStrategy = if (fade.value > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                            }
                             .drawWithContent {
                                 drawContent()
                                 val f = fade.value
@@ -388,6 +406,15 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
                             }
                         }
                         rows.forEach { row ->
+                            // Above the Ramadan row, or above the first row while the season has no series yet.
+                            if (ramadanPage && (row.key == "ramadan" || (rows.none { it.key == "ramadan" } && row === rows.first()))) {
+                                item(key = "ramadan-page", contentType = "button") {
+                                    Row(Modifier.padding(start = TvPadH, top = 8.dp)) {
+                                        TvButton("☾  " + stringResource(R.string.ramadan_open), null,
+                                            onClick = { nav.go(TvDest.Ramadan) })
+                                    }
+                                }
+                            }
                             item(key = row.key, contentType = "row") {
                                 TvSeriesRow(
                                     row.title, row.key, row.items, memory,

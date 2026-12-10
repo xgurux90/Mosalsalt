@@ -184,15 +184,93 @@ fun HomeScreen(nav: Nav) {
     }
 }
 
+/** Home's rows that only depend on the series list (not on what was watched): built once per
+ *  list, section and favourites, and kept (see [HomeWarmup], which builds them at start-up). */
+internal class HomeLists(
+    val all: List<Series>, val featured: List<Series>, val top10: List<Series>, val newThisWeek: List<Series>,
+    val ramadan: List<Series>, val latestRamadan: Int?, val byCountry: Map<String, List<Series>>,
+    val topRated: List<Series>, val ongoing: List<Series>, val genreRows: List<Pair<String, List<Series>>>,
+    val short: List<Series>, val moods: List<Pair<String, List<Series>>>, val classics: List<Series>,
+    val decades: List<Pair<Int, List<Series>>>,
+)
+
+internal fun homeLists(index: CatalogIndex, kind: String, disliked: Set<String>, countries: List<String>, genres: List<String>): HomeLists {
+    val isSeries = kind == Series.KIND_SERIES
+    val now = System.currentTimeMillis() / 1000
+    val all = index.ofKind(kind).filter { it.id !in disliked }
+    val latestRamadan = all.mapNotNull { it.ramadan }.maxOrNull()
+    return HomeLists(
+        all = all,
+        featured = Discover.featured(all, now),
+        top10 = Discover.topThisWeek(all),
+        newThisWeek = index.newSince(now, 7).filter { it.kind == kind && it.id !in disliked }.take(ROW_SIZE),
+        latestRamadan = latestRamadan,
+        ramadan = latestRamadan?.let { index.browse(Filter(ramadan = it, kind = kind)).take(ROW_SIZE) }.orEmpty(),
+        byCountry = if (kind == Series.KIND_CARTOON) emptyMap() else countries.associateWith { c ->
+            index.sort(index.browse(Filter(countries = setOf(c), kind = kind)), SortOrder.RECENT)
+                .sortedByDescending { it.poster != null }.take(ROW_SIZE)
+        },
+        topRated = Discover.topRated(all),
+        ongoing = if (isSeries) index.browse(Filter(status = Series.STATUS_ONGOING, kind = kind)).take(ROW_SIZE) else emptyList(),
+        // Favourite genres (first-start choice) first.
+        genreRows = (genres + when (kind) {
+            Series.KIND_SHOW -> listOf("talk", "religious", "fawazir", "cooking", "competition", "kidsshow", "sports", "documentary")
+            Series.KIND_CARTOON -> listOf("action", "comedy", "fantasy", "kids", "family", "mystery", "romance")
+            else -> listOf("bedouin", "shami", "comedy", "history", "crime", "saidi")
+        }).distinct().map { g ->
+            g to index.browse(Filter(genres = setOf(g), kind = kind)).sortedByDescending { it.poster != null }.take(ROW_SIZE)
+        }.filter { it.second.size >= if (isSeries) 4 else 2 },
+        short = if (isSeries) Discover.shortSeries(all) else emptyList(),
+        moods = if (isSeries) Discover.moods(all) else emptyList(),
+        classics = if (kind == Series.KIND_CARTOON) all.sortedWith(compareByDescending<Series> { it.poster != null }
+            .thenByDescending { it.episodeCount }).take(ROW_SIZE) else emptyList(),
+        decades = if (kind == Series.KIND_SHOW) emptyList()
+        else listOf(2010, 2000, 1990, 1980).map { it to Discover.decade(all, it) }.filter { it.second.size >= 4 },
+    )
+}
+
+/** The cache key of [homeLists] (shared with the start-up warm-up, so Home finds them ready). */
+internal fun homeListsKey(index: CatalogIndex, kind: String, disliked: Set<String>, countries: List<String>, genres: List<String>) =
+    listOf("h.lists", index, kind, disliked, countries, genres)
+
+/** Builds the first Home section's rows off the main thread, at start-up. */
+object HomeWarmup {
+    fun warm(index: CatalogIndex, disliked: Set<String>) {
+        val kind = Labels.kinds.first()
+        val countries = Labels.favouriteCountries
+        val genres = Labels.favouriteGenres
+        app.mosalsalat.ui.components.ScreenCache.get(homeListsKey(index, kind, disliked, countries, genres)) {
+            homeLists(index, kind, disliked, countries, genres)
+        }
+    }
+}
+
 @Composable
 private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: String) {
     // "Not for me" series are kept out of suggestions; loved ones seed more of the same.
     val disliked = rememberCached("h.disliked", user.ratings) { user.disliked }
-    val all = rememberCached("h.all", index, kind, disliked) { index.ofKind(kind).filter { it.id !in disliked } }
+    val homeCountries = Labels.favouriteCountries
+    val favouriteGenres = Labels.favouriteGenres
+    val lists = remember(index, kind, disliked, homeCountries, favouriteGenres) {
+        app.mosalsalat.ui.components.ScreenCache.get(homeListsKey(index, kind, disliked, homeCountries, favouriteGenres)) {
+            homeLists(index, kind, disliked, homeCountries, favouriteGenres)
+        }
+    }
     val isSeries = kind == Series.KIND_SERIES
-    val now = rememberCached("h.now", index) { System.currentTimeMillis() / 1000 }
-    val featured = rememberCached("h.featured", index, kind, disliked) { Discover.featured(all, now) }
-    val top10 = rememberCached("h.top10", index, kind, disliked) { Discover.topThisWeek(all) }
+    val now = remember(index) { System.currentTimeMillis() / 1000 }
+    val featured = lists.featured
+    val top10 = lists.top10
+    val newThisWeek = lists.newThisWeek
+    val latestRamadan = lists.latestRamadan
+    val ramadan = lists.ramadan
+    val byCountry = lists.byCountry
+    val topRated = lists.topRated
+    val ongoing = lists.ongoing
+    val genreRows = lists.genreRows
+    val short = lists.short
+    val moods = lists.moods
+    val classics = lists.classics
+    val decades = lists.decades
     val loved by rememberCachedAsync<Pair<Series, List<Series>>?>(null, "h.loved", index, kind, user.ratings, user.lastWatched.keys) {
         val seeds = user.loved.filter { index.byId[it]?.kind == kind }
         Discover.becauseYouWatched(seeds, index, exclude = user.lastWatched.keys + user.ratings.keys)
@@ -216,48 +294,9 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
         Discover.becauseYouWatched(recent, index, exclude = user.lastWatched.keys + disliked)
             ?.let { (seed, list) -> seed to list.filter { it.kind == kind } }?.takeIf { it.second.size >= 3 }
     }
-    val newThisWeek = rememberCached("h.new", index, kind, disliked) {
-        index.newSince(now, 7).filter { it.kind == kind && it.id !in disliked }.take(ROW_SIZE)
-    }
-    val latestRamadan = rememberCached("h.lr", index, kind, disliked) { all.mapNotNull { it.ramadan }.maxOrNull() }
-    val ramadan = rememberCached("h.ramadan", index, kind, latestRamadan) {
-        latestRamadan?.let { index.browse(Filter(ramadan = it, kind = kind)).take(ROW_SIZE) }.orEmpty()
-    }
-    val homeCountries = Labels.favouriteCountries
-    val byCountry = rememberCached("h.country", index, kind, homeCountries) {
-        if (kind == Series.KIND_CARTOON) emptyMap() else homeCountries.associateWith { c ->
-            index.sort(index.browse(Filter(countries = setOf(c), kind = kind)), SortOrder.RECENT)
-                .sortedByDescending { it.poster != null }.take(ROW_SIZE)
-        }
-    }
-    val topRated = rememberCached("h.toprated", index, kind, disliked) { Discover.topRated(all) }
-    val ongoing = rememberCached("h.ongoing", index, kind) {
-        if (isSeries) index.browse(Filter(status = Series.STATUS_ONGOING, kind = kind)).take(ROW_SIZE) else emptyList()
-    }
-    val favouriteGenres = Labels.favouriteGenres
-    val genreRows = rememberCached("h.genres", index, kind, favouriteGenres) {
-        // Favourite genres (first-start choice) first.
-        (favouriteGenres + when (kind) {
-            Series.KIND_SHOW -> listOf("talk", "religious", "fawazir", "cooking", "competition", "kidsshow", "sports", "documentary")
-            Series.KIND_CARTOON -> listOf("action", "comedy", "fantasy", "kids", "family", "mystery", "romance")
-            else -> listOf("bedouin", "shami", "comedy", "history", "crime", "saidi")
-        }).distinct().map { g ->
-            g to index.browse(Filter(genres = setOf(g), kind = kind)).sortedByDescending { it.poster != null }.take(ROW_SIZE)
-        }.filter { it.second.size >= if (isSeries) 4 else 2 }
-    }
-    val short = rememberCached("h.short", index, kind, disliked) { if (isSeries) Discover.shortSeries(all) else emptyList() }
-    val moods = rememberCached("h.moods", index, kind, disliked) { if (isSeries) Discover.moods(all) else emptyList() }
     // Started series 70%+ of the way through (episode lists of recently watched series are loaded above).
     val almostDone = rememberCached("h.almost", index, index.version, kind, user.lastWatched, user.watched) {
         user.almostDone(index).filter { it.first.kind == kind && it.first.id !in disliked }
-    }
-    val classics = rememberCached("h.classics", index, kind, disliked) {
-        if (kind == Series.KIND_CARTOON) all.sortedWith(compareByDescending<Series> { it.poster != null }.thenByDescending { it.episodeCount })
-            .take(ROW_SIZE) else emptyList()
-    }
-    val decades = rememberCached("h.decades", index, kind, disliked) {
-        if (kind == Series.KIND_SHOW) emptyList()
-        else listOf(2010, 2000, 1990, 1980).map { it to Discover.decade(all, it) }.filter { it.second.size >= 4 }
     }
     val open: (Series, String) -> Unit = { s, key -> nav.openSeries(s.id, key) }
 

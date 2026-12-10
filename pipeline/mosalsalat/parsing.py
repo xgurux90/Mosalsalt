@@ -70,6 +70,19 @@ _RE_SXXEXX = re.compile(r"\bs\s*(\d{1,2})\s*e\s*(\d{1,4})\b")
 _RE_NUM_FIRST_AR = re.compile(_NUM + r"\s*" + _EP_MARKERS_AR)
 _RE_LAST_AR = re.compile(_EP_MARKERS_AR + r"\s+(?:ال)?(?:اخيره|ختاميه)")
 _RE_TRAILING_NUM = re.compile(r"(?:^|\s)" + _NUM + r"\s*$")
+# Turkish uploads: "Paramparça 24. Bölüm"
+_RE_EP_TR = re.compile(r"(?<!\d)" + _NUM + r"\s*\.?\s*b[oö]l[uü]m")
+# "(E71-S1)"
+_RE_EP_E_S = re.compile(r"\be\s*" + _NUM + r"\s*[-_ ]\s*s\s*\d{1,2}\b")
+# "الحلقتان [1 + 2]": two episodes in one video (numbered by the first)
+_RE_EP_TWO_AR = re.compile(r"(?:الحلقتان|حلقتان|الحلقتين|حلقتين)\s*[\[(]?\s*" + _NUM)
+# "لعبة القدر : 4 الأخيرة" -> 4 (the number of the last episode)
+_RE_NUM_LAST_AR = re.compile(r"(?<!\d)" + _NUM + r"\s*[-–]?\s*(?:و\s*)?(?:ال)?اخيره\b")
+# The word "episode" without a number next to it, and one number elsewhere:
+# "114 هوس مايا الحلقة", "Otroq Babi - 8 انت اطرق بابى - الحلقة"
+_RE_EP_WORD_ONLY = re.compile(r"(?:^|\s)(?:ال)?حلقه(?:\s|$)")
+_RE_LONE_NUM = re.compile(r"(?<![\d.])(\d{1,3})(?![\d.])")
+_RE_SEASON_BEFORE = re.compile(r"(?:الجزء|الموسم|جزء|موسم|ج|season|part|s)\s*[\[(]?\s*$")
 
 
 def parse_episode_number(title: str) -> int | None:
@@ -100,8 +113,25 @@ def parse_episode_number(title: str) -> int | None:
     if m:
         return int(m.group(1))
     m = _RE_NUM_FIRST_AR.search(t)
+    if m and not _RE_SEASON_BEFORE.search(t[:m.start()]):   # not "الجزء 2 الحلقة"
+        return int(m.group(1))
+    m = _RE_EP_TWO_AR.search(t)
     if m:
         return int(m.group(1))
+    m = _RE_EP_TR.search(t)
+    if m:
+        return int(m.group(1))
+    m = _RE_EP_E_S.search(t)
+    if m:
+        return int(m.group(1))
+    m = _RE_NUM_LAST_AR.search(t)
+    if m:
+        return int(m.group(1))
+    if _RE_EP_WORD_ONLY.search(t):
+        # Numbers that aren't a season ("الجزء 2") or a year: exactly one must be left.
+        nums = [m for m in _RE_LONE_NUM.finditer(t) if not _RE_SEASON_BEFORE.search(t[:m.start()])]
+        if len(nums) == 1 and int(nums[0].group(1)) > 0:
+            return int(nums[0].group(1))
     return None
 
 

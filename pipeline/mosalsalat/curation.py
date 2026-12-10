@@ -255,6 +255,18 @@ def missing_numbers(numbers: list[int], expected: int | None) -> list[int] | Non
     return [n for n in range(1, expected + 1) if n not in have]
 
 
+def internal_gaps(numbers: list[int]) -> list[int] | None:
+    """Numbers missing between 1 and the highest episode we have ("1-10, 12-30" -> [11]),
+    or None when the numbering can't be trusted (too few episodes, or most of them missing)."""
+    have = {n for n in numbers if isinstance(n, int) and n > 0}
+    if len(have) < 5:
+        return None
+    top = max(have)
+    if top > 400 or len(have) < 0.7 * top:
+        return None
+    return [n for n in range(1, top + 1) if n not in have]
+
+
 def ranges(numbers: list[int]) -> str:
     """[12, 13, 14, 15, 20] -> "12-15, 20"."""
     out: list[str] = []
