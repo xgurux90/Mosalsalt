@@ -196,6 +196,7 @@ private fun GeneratedPoster(series: Series) {
             series.title.length <= 16 -> 19f
             else -> 15f
         } * (maxWidth.value / 116f).coerceIn(0.8f, 1.6f)
+        val logoSize = maxWidth * 0.26f
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -204,7 +205,7 @@ private fun GeneratedPoster(series: Series) {
                 // Programmes: the channel that makes it.
                 AsyncImage(
                     logo, null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.padding(bottom = 6.dp).size(maxWidth * 0.26f)
+                    modifier = Modifier.padding(bottom = 6.dp).size(logoSize)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(Color(0x33FFFFFF), androidx.compose.foundation.shape.CircleShape),
                 )
