@@ -74,6 +74,31 @@ class AppBenchmarks {
         }
     }
 
+    /** TV only: moving quickly along the rows, as when the remote's arrow key is held. */
+    @Test fun tvRowFocus() {
+        org.junit.Assume.assumeTrue("TV only", tv)
+        rule.measureRepeated(
+            packageName = PACKAGE,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = CompilationMode.Partial(),
+            startupMode = StartupMode.WARM,
+            iterations = 5,
+            setupBlock = {
+                pressHome()
+                startActivityAndWait()
+                firstRunDone()
+                device.wait(Until.hasObject(By.scrollable(true)), 20_000)
+                Thread.sleep(2_000)
+                repeat(2) { device.pressDPadDown(); Thread.sleep(400) }
+            },
+        ) {
+            repeat(12) { device.pressDPadRight(); Thread.sleep(120) }
+            device.pressDPadDown(); Thread.sleep(200)
+            repeat(12) { device.pressDPadLeft(); Thread.sleep(120) }
+            Thread.sleep(600)
+        }
+    }
+
     @Test fun openSeries() = rule.measureRepeated(
         packageName = PACKAGE,
         metrics = listOf(FrameTimingMetric()),

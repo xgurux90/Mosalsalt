@@ -89,7 +89,7 @@ import app.mosalsalat.util.YouTubeLinks
 import kotlinx.coroutines.delay
 
 @Composable
-private fun ScreenTitle(text: String) {
+internal fun ScreenTitle(text: String) {
     Text(text, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(start = TvPadH, top = TvPadV + 8.dp, bottom = 8.dp).semantics { heading() })
 }

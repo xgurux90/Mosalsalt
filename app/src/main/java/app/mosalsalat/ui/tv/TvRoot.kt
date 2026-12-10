@@ -118,6 +118,7 @@ sealed interface TvDest {
     data object Profiles : TvDest
     data object Dedication : TvDest
     data object Licenses : TvDest
+    data object Ramadan : TvDest
     data class Detail(val id: String) : TvDest
     data class Person(val name: String) : TvDest
     data class Play(val seriesId: String, val videoId: String) : TvDest
@@ -172,6 +173,7 @@ class TvNav(start: List<TvDest>) {
             TvDest.Profiles -> "profiles"
             TvDest.Dedication -> "dedication"
             TvDest.Licenses -> "licenses"
+            TvDest.Ramadan -> "ramadan"
             is TvDest.Detail -> "detail:" + d.id
             is TvDest.Person -> "person:" + d.name
             is TvDest.Play -> "play:" + d.seriesId + ":" + d.videoId
@@ -187,6 +189,7 @@ class TvNav(start: List<TvDest>) {
                 "profiles" -> TvDest.Profiles
                 "dedication" -> TvDest.Dedication
                 "licenses" -> TvDest.Licenses
+                "ramadan" -> TvDest.Ramadan
                 "detail" -> TvDest.Detail(rest)
                 "person" -> TvDest.Person(rest)
                 "play" -> rest.split(':', limit = 2).takeIf { it.size == 2 }?.let { TvDest.Play(it[0], it[1]) }
@@ -484,6 +487,7 @@ private fun ScreenContent(nav: TvNav, dest: TvDest) {
         TvDest.Profiles -> TvProfilesScreen(nav)
         TvDest.Dedication -> TvDedicationScreen(nav)
         TvDest.Licenses -> TvLicensesScreen()
+        TvDest.Ramadan -> TvRamadanScreen(nav)
         is TvDest.Detail -> TvSeriesScreen(nav, dest.id)
         is TvDest.Person -> TvPersonScreen(nav, dest.name)
         is TvDest.Play -> TvPlayerScreen(nav, dest.seriesId, dest.videoId)

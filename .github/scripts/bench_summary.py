@@ -16,6 +16,8 @@ WANT = [  # (test, metric, statistic, what it is)
     ("scrollHome", "frameOverrunMs", "P90", "Home scrolling: late by, slowest 10% (ms)"),
     ("openSeries", "frameDurationCpuMs", "P50", "Open a series: frame time, typical (ms)"),
     ("openSeries", "frameDurationCpuMs", "P90", "Open a series: frame time, slowest 10% (ms)"),
+    ("tvRowFocus", "frameDurationCpuMs", "P50", "TV: moving along rows, frame time, typical (ms)"),
+    ("tvRowFocus", "frameDurationCpuMs", "P90", "TV: moving along rows, frame time, slowest 10% (ms)"),
 ]
 WORSE = 0.10
 

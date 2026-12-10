@@ -121,6 +121,11 @@ class AppContainer(app: Application) {
             val d = userData.data.value
             d.lastWatched.entries.sortedByDescending { it.value.at }.take(40).map { it.key } + d.myList.keys
         }
+        // A new series list: the phone's first Home rows are built before the screens get it
+        // (off the main thread), so Home appears with them at once.
+        if (!isTelevision(app)) {
+            catalog.onNewList = { index -> app.mosalsalat.ui.home.HomeWarmup.warm(index, userData.data.value.disliked) }
+        }
     }
 
     /** Phone <-> TV sync over the home network (the TV answers, the phone asks). */
