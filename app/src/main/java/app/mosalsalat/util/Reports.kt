@@ -49,6 +49,7 @@ object CrashLog {
         val app = context.applicationContext
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         val lifecycle = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle
+        started = android.os.SystemClock.elapsedRealtime()
         Thread({
             while (true) {
                 val answered = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -63,14 +64,12 @@ object CrashLog {
                     !android.os.Debug.isDebuggerConnected() &&
                     !File(app.filesDir, FILE).exists()
                 if (frozen) {
-                    val stack = android.os.Looper.getMainLooper().thread.stackTrace
-                    runCatching {
-                        File(app.filesDir, FILE).writeText(
-                            deviceInfo() + "\nFreeze: the app did not respond for ${FREEZE_MS / 1000} s\n" +
-                                "Time: ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())}\n\n" +
-                                compact("main thread:\n" + stack.joinToString("\n") { "\tat $it" }).take(12_000),
-                        )
-                    }
+                    val mainThread = android.os.Looper.getMainLooper().thread
+                    val first = mainThread.stackTrace
+                    runCatching { Thread.sleep(2_000) }
+                    val stillStuck = !answered.get()
+                    val later = if (stillStuck) mainThread.stackTrace else emptyArray()
+                    runCatching { File(app.filesDir, FILE).writeText(freezeReport(app, first, stillStuck, later)) }
                     return@Thread   // one report per start
                 }
                 main.removeCallbacks(ping)
@@ -78,6 +77,87 @@ object CrashLog {
             }
         }, "freeze-watch").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
     }
+
+    /** The screen on show, set by the phone and TV navigation (for freeze reports). */
+    @Volatile var screen: String = "start"
+
+    /** What the video player was doing ("playing", "preview", or nothing), for freeze reports. */
+    @Volatile var video: String = "none"
+
+    @Volatile private var started = 0L
+
+    /**
+     * A freeze report short enough for a GitHub issue link (about 1,800 characters): what was
+     * on screen first, then only the top of the main thread and the app's own lines, which
+     * are what tell the freezes apart (Android's drawing and message-loop lines are the same
+     * in every report).
+     */
+    internal fun freezeReport(
+        app: Context,
+        first: Array<StackTraceElement>,
+        stillStuck: Boolean,
+        later: Array<StackTraceElement>,
+    ): String {
+        val drawing = isStuckDrawing(first)
+        val lightOn = drawing && isTv(app) && turnOnTvLight(app)
+        return buildString {
+            appendLine(deviceInfo())
+            appendLine("Freeze: the app did not respond for ${FREEZE_MS / 1000} s" +
+                if (stillStuck) " (still stuck 2 s later)" else " (then recovered)")
+            appendLine("Time: ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())}")
+            appendLine("Screen: $screen; video: $video; open for ${(android.os.SystemClock.elapsedRealtime() - started) / 60_000} min")
+            appendLine("Memory: ${memoryLine(app)}; WebView: ${webViewLine(app)}")
+            if (drawing) appendLine("Waiting on: the graphics chip (drawing a frame)")
+            if (lightOn) appendLine("Done: TV light mode turned on (no previews or moving artwork)")
+            appendLine()
+            append(compact("main thread:\n" + shortStack(first)))
+            if (stillStuck && !later.contentEquals(first)) {
+                appendLine()
+                append(compact("2 s later:\n" + shortStack(later, top = 6)))
+            }
+        }.take(12_000)
+    }
+
+    /** The first [top] lines, then the app's own lines further down (with a count of what was left out). */
+    internal fun shortStack(stack: Array<StackTraceElement>, top: Int = 10, ownMax: Int = 12): String {
+        val lines = stack.take(top).map { "\tat $it" }.toMutableList()
+        val own = stack.drop(top).filter { it.className.startsWith("app.mosalsalat") }.take(ownMax)
+        lines += own.map { "\tat $it" }
+        val skipped = stack.size - top.coerceAtMost(stack.size) - own.size
+        if (skipped > 0) lines += "\t… $skipped Android lines left out"
+        return lines.joinToString("\n")
+    }
+
+    /** The main thread is waiting for the graphics thread to finish a frame. */
+    internal fun isStuckDrawing(stack: Array<StackTraceElement>): Boolean =
+        stack.take(4).any { it.className.endsWith("HardwareRenderer") || it.className.endsWith("ThreadedRenderer") }
+
+    private fun isTv(context: Context): Boolean = runCatching {
+        val ui = context.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+        ui?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+            context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+    }.getOrDefault(false)
+
+    /**
+     * A TV whose graphics can't keep up gets light mode (no muted previews or moving artwork)
+     * from the next start, unless the viewer chose light mode on or off themselves.
+     */
+    private fun turnOnTvLight(context: Context): Boolean {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        if (prefs.contains("tv_light")) return false
+        return prefs.edit().putBoolean("tv_light", true).commit()
+    }
+
+    private fun memoryLine(context: Context): String = runCatching {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val info = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        "${info.totalMem / (1024 * 1024)} MB, ${info.availMem / (1024 * 1024)} MB free" + if (info.lowMemory) ", low" else ""
+    }.getOrDefault("?")
+
+    private fun webViewLine(context: Context): String = runCatching {
+        val pkg = androidx.webkit.WebViewCompat.getCurrentWebViewPackage(context) ?: return "none"
+        "${pkg.packageName.substringAfterLast('.')} ${pkg.versionName}"
+    }.getOrDefault("?")
 
     private const val FREEZE_MS = 5_000L
 

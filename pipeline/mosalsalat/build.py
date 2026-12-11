@@ -1019,7 +1019,9 @@ def with_alternates(top: dict, others: list[dict]) -> dict:
         return top
     episodes = []
     for e in top.get("episodes", []):
-        found = [] if e.get("guess") else [v for v in alts.get(e.get("n"), []) if v != e.get("v")][:MAX_ALTERNATES]
+        # The same video can come from two lists (a playlist and the channel's uploads): once each.
+        found = [] if e.get("guess") else [
+            v for v in dict.fromkeys(alts.get(e.get("n"), [])) if v != e.get("v")][:MAX_ALTERNATES]
         episodes.append({**e, "alts": found} if found else e)
     return {**top, "episodes": _fill_gaps(episodes, others)}
 

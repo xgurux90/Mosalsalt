@@ -51,6 +51,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
@@ -108,6 +109,21 @@ fun isTelevision(context: Context): Boolean {
     val ui = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
     return ui?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+}
+
+/** A plain name for freeze reports (class names are shortened in release builds). */
+private fun TvDest.label(): String = when (this) {
+    is TvDest.Section -> "home" + (kind?.let { " ($it)" } ?: "")
+    TvDest.Search -> "search"
+    TvDest.MyList -> "my list"
+    TvDest.Settings -> "settings"
+    TvDest.Profiles -> "profiles"
+    TvDest.Dedication -> "dedication"
+    TvDest.Licenses -> "licences"
+    TvDest.Ramadan -> "ramadan"
+    is TvDest.Detail -> "series $id"
+    is TvDest.Person -> "person"
+    is TvDest.Play -> "player $videoId"
 }
 
 /** Screens of the TV interface. */
@@ -433,6 +449,14 @@ fun TvRoot(
                 // The video sits underneath everything; it only takes the screen while playing.
                 val playing = current is TvDest.Play
                 LaunchedEffect(playing) { if (!playing) host?.player?.pause() }
+                SideEffect {
+                    app.mosalsalat.util.CrashLog.screen = "TV " + current.label()
+                    app.mosalsalat.util.CrashLog.video = when {
+                        playing -> "playing"
+                        chrome.preview != null -> "muted preview"
+                        else -> "none"
+                    }
+                }
                 if (host != null) key(host) {
                     AndroidView(
                         factory = {

@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -232,6 +233,10 @@ fun AppRoot(
     val controller = rememberNavController()
     val backStack by controller.currentBackStackEntryAsState()
     val route = backStack?.destination?.route.orEmpty()
+    SideEffect {
+        app.mosalsalat.util.CrashLog.screen = "phone " + route.substringBefore('?').substringBefore('/').ifEmpty { "start" }
+        app.mosalsalat.util.CrashLog.video = if (route.startsWith("player")) "playing" else "none"
+    }
     // The tab the pages on screen belong to (stays lit while a series from it is open).
     var currentTab by rememberSaveable { mutableStateOf(Routes.HOME) }
     LaunchedEffect(route) { tabs.firstOrNull { it.route == route.substringBefore('?') }?.let { currentTab = it.route } }

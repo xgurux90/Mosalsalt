@@ -18,7 +18,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -127,11 +127,22 @@ class PhoneFeatureTest {
         ActivityScenario.launch<MainActivity>(F.intent().putExtra(MainActivity.EXTRA_SERIES_ID, series.id)).use {
             val label = F.str(R.string.episode_n, third.n)
             rule.waitUntil(20_000) { rule.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() }
-            rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(label) and hasClickAction())
-            rule.onAllNodes(hasText(label) and hasClickAction()).onFirst().performTouchInput { longClick() }
+            // The episode row (it has a long-press action); "Most watched episodes" cards above
+            // it can carry the same "Episode 3" text but only play.
+            val row = hasText(label) and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(
+                androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
+            rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(row)
+            // The row's own long-press action: after scrolling, the row can sit under the
+            // bottom bar, where a finger press would land on the bar instead.
+            Log.i("PERF", "Feature phone: long-press test on ${series.id} (${series.seasons.size} seasons), " +
+                "rows with \"$label\": ${rule.onAllNodes(row).fetchSemanticsNodes().size}")
+            rule.onAllNodes(row).onFirst().performSemanticsAction(
+                androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
             rule.waitForIdle()
+            runCatching { rule.waitUntil(3_000) { firstThree.all { it in F.app.container.userData.data.value.watched } } }
             val watched = F.app.container.userData.data.value.watched
-            Log.i("PERF", "Feature phone: long-press episode ${third.n} -> first 3 watched: ${firstThree.all { it in watched }}")
+            Log.i("PERF", "Feature phone: long-press episode ${third.n} -> first 3 watched: ${firstThree.all { it in watched }}" +
+                " (watched in series: ${series.allEpisodes.count { it.episode.v in watched }})")
             assertTrue("episodes 1-3 should be marked watched", firstThree.all { it in watched })
         }
         F.app.container.userData.setSeasonWatched(series.id, firstThree, false)
