@@ -365,3 +365,12 @@ def test_missing_episode_searches_ask_for_each_number_in_turn():
     assert state["foundEpisodes"]["الندم"]["1"] == {"12": "v12"}   # 14 is season 2's
     f.search_missing(wanted, dt.date(2026, 1, 2), 5)
     assert f.yt.queries == ["مسلسل الندم الحلقة 12", "مسلسل الندم الحلقة 14"]
+
+
+def test_alternates_listed_once():
+    from mosalsalat.build import with_alternates
+    top = {"episodes": [{"v": "a1", "n": 1, "d": 2400}, {"v": "a2", "n": 2, "d": 2400}]}
+    # The same other upload seen twice (its playlist and its channel's uploads).
+    other = {"episodes": [{"v": "b1", "n": 1, "d": 2400}, {"v": "b2", "n": 2, "d": 2400}]}
+    out = with_alternates(top, [other, dict(other)])
+    assert [e.get("alts") for e in out["episodes"]] == [["b1"], ["b2"]]

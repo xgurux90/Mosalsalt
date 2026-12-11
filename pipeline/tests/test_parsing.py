@@ -151,3 +151,24 @@ def test_generic_names_and_leftover_words():
     assert extract_series_title("ديدي ودوللي حلقات") == "ديدي ودوللي"
     assert extract_series_title("برنامج 30 دقيقة ليوم 17- 01- 2026") == "برنامج 30 دقيقة"
     assert extract_series_title("مسلسل الهيبةج2 الحلقة 3") == "الهيبة"
+
+
+def test_programme_word_is_not_the_name():
+    from mosalsalat.parsing import classify_kind, is_generic_name
+    # The name is what follows "برنامج", quoted or not.
+    assert extract_series_title('حصرياااا الحلقة 18 من برنامج " رامز ايلون مصر " #رامز_جلال') == "رامز ايلون مصر"
+    assert extract_series_title('حلقة جديدة من برنامج "نبض الحياة" | حلقة كاملة') == "نبض الحياة"
+    assert extract_series_title("حلقات برنامج رامز ايلون مصر") == "رامز ايلون مصر"
+    assert extract_series_title('حلقات برنامج "أسوياء" - مصطفى حسني - 2024') == "أسوياء"
+    assert extract_series_title("برنامج") == ""
+    # A programme named "برنامج …" keeps its name.
+    assert extract_series_title("برنامج 30 دقيقة الحلقة 4") == "برنامج 30 دقيقة"
+    # Names of mixed lists are not names.
+    for name in ("منوعات", "برنامج", "برامج", "مختارات", "حلقات"):
+        assert is_generic_name(name), name
+    assert not is_generic_name("نبض الحياة")
+    # ... but such lists still hold programmes: "برامج رمضان 2021" is not thrown away.
+    assert classify_kind("برامج", "برامج رمضان 2021") is not None
+    # Whatever a playlist calls "برنامج" is a programme, even when the name leaves the word out.
+    assert classify_kind("100 سؤال", "حلقات برنامج 100 سؤال - راغد شلهوب") == "show"
+    assert classify_kind("توب شيف", "توب شيف - الموسم التاسع") == "show"

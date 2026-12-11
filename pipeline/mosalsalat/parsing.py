@@ -342,7 +342,20 @@ _MOSALSAL_AFTER = re.compile(r"مسلسل\s+(.+)")
 
 def extract_series_title(title: str) -> str:
     """Best-effort series name from an episode or playlist title."""
-    return _finalize(_extract_raw(title))
+    name = _finalize(_extract_raw(title))
+    if name and _ONLY_PROGRAMME.match(normalize(name)):
+        # "الحلقة 18 من برنامج "رامز ايلون مصر"", "حلقات برنامج أسوياء": the name follows the word.
+        m = _PROGRAMME_WORD.search(to_western_digits(title))
+        name = _finalize(_extract_raw(m.group(1))) if m else ""
+        if name and _ONLY_PROGRAMME.match(normalize(name)):
+            name = ""
+    return name
+
+
+# A name that is only the word "programme" ("برنامج", "حلقات برنامج", "جميع حلقات البرنامج").
+_ONLY_PROGRAMME = re.compile(r"^(?:(?:جميع\s+)?(?:ال)?حلقات\s+(?:ال)?برنامج(?:\s|$)|(?:ال)?برنامج$)")
+_PROGRAMME_WORD = re.compile(rf"(?:^|\s){_A}?{_A}?برن{_A}مج\s+(.+)")
+_PROGRAMME_WORD_ANY = re.compile(rf"برن{_A}مج")
 
 
 def _extract_raw(title: str) -> str:
@@ -469,10 +482,14 @@ def parse_episode_title(title: str) -> ParsedEpisode:
 _NON_SERIES = re.compile(
     rf"^(?:مع\s|برن{_A}مج|سهر{_A}?{_H}\s|حلق{_H}\s+خ{_A}ص{_H}|لق{_A}ء|حو{_A}ر|{_A}لحي{_A}{_H}\s+{_A}ليوم)"
     rf"|برن{_A}مج|توك\s*شو|talk\s*show|news|{_A}خب{_A}ر|{_A}لإعلامي|{_A}لاعلامي|{_A}علامي{_H}?\s|مطبخ|"
-    rf"كور{_H}\s|{_A}لشيف|فضيل{_H}|^{_A}لشيخ\s|ستوديو|{_A}لس{_A}ع{_H}\s+\d|ملخص|مب{_A}ر{_A}{_H}",
+    rf"كور{_H}\s|شيف(?:\s|$)|top\s*chef|فضيل{_H}|^{_A}لشيخ\s|ستوديو|{_A}لس{_A}ع{_H}\s+\d|ملخص|مب{_A}ر{_A}{_H}",
     re.IGNORECASE,
 )
 _GENERIC = {"مسلسلات", "مسلسل", "دراما", "drama", "series", "مسلسلات عربيه", "مسلسلات مصريه", "مسلسلات سوريه"}
+# Names of a channel's mixed lists ("منوعات", "برامج رمضان 2021"), never a programme's own name.
+# (Only for naming: a list called this can still hold programmes, found by their videos' names.)
+_MIXED_NAMES = {"برنامج", "برامج", "البرامج", "منوعات", "المنوعات", "حلقات", "فيديوهات", "فيديو", "اغاني",
+                "كليبات", "مقاطع", "متفرقات", "مختارات", "حلقات كامله", "برامج منوعه"}
 
 
 _GENERIC_NAME = re.compile(
@@ -490,7 +507,7 @@ def is_generic_name(title: str) -> bool:
     words = t.split()
     if len(words) <= 2 and parse_ordinal(words) and len(words) == (2 if len(words) == 2 and _strip_al(words[1]) in _TEEN_SUFFIX else 1):
         return True
-    return bool(_GENERIC_NAME.match(t)) or t in _GENERIC
+    return bool(_GENERIC_NAME.match(t)) or t in _GENERIC or t in _MIXED_NAMES
 
 
 def is_non_series(title: str) -> bool:
@@ -517,7 +534,7 @@ _SHOW_GENRES: list[tuple[str, re.Pattern]] = [(g, re.compile(p, re.IGNORECASE)) 
                   rf"دع{_A}ء|قصص\s+{_A}ل{_A}نبي{_A}ء|{_A}لإم{_A}م|{_A}لام{_A}م|{_A}لدكتور\s+علي\s+جمع{_H}|مصطفى\s+حسني|عمرو\s+خ{_A}لد|"
                   rf"رمض{_A}ني{_A}ت|{_A}لصي{_A}م"),
     ("fawazir", rf"فو{_A}زير|فزور{_H}"),
-    ("cooking", rf"مطبخ|{_A}لشيف|طبخ|{_A}كل{_A}ت|وصف{_A}ت|حلوي{_A}ت"),
+    ("cooking", rf"مطبخ|شيف(?:\s|$)|top\s*chef|طبخ|{_A}كل{_A}ت|وصف{_A}ت|حلوي{_A}ت"),
     ("competition", rf"مس{_A}بق{_A}ت|مس{_A}بق{_H}|ك{_A}مير{_A}\s+خفي{_H}|{_A}لك{_A}مير{_A}\s+{_A}لخفي{_H}|مق{_A}لب|ر{_A}مز\s"),
     ("sports", rf"كور{_H}\s|ري{_A}ضي|ري{_A}ض{_H}|{_A}لملعب|{_A}لدوري"),
     ("documentary", rf"وث{_A}ئقي|وث{_A}ئقي{_H}"),
@@ -554,6 +571,10 @@ def classify_kind(title: str, *context: str, default: str = KIND_SERIES) -> str 
     # Whatever a playlist / video calls "مسلسل" is a drama series.
     if "مسلسل" in " ".join((t,) + context[:1]):
         return KIND_SERIES
+    # ... and whatever it calls "برنامج" a programme (the name itself may leave the word out:
+    # "حلقات برنامج 100 سؤال" is listed as "100 سؤال").
+    if _PROGRAMME_WORD_ANY.search(" ".join(context[:1])):
+        return KIND_SHOW
     if show_genre(t) or default == KIND_SHOW:
         return KIND_SHOW
     if default == KIND_CARTOON:

@@ -127,8 +127,12 @@ class PhoneFeatureTest {
         ActivityScenario.launch<MainActivity>(F.intent().putExtra(MainActivity.EXTRA_SERIES_ID, series.id)).use {
             val label = F.str(R.string.episode_n, third.n)
             rule.waitUntil(20_000) { rule.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() }
-            rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(label) and hasClickAction())
-            rule.onAllNodes(hasText(label) and hasClickAction()).onFirst().performTouchInput { longClick() }
+            // The episode row (it has a long-press action); "Most watched episodes" cards above
+            // it can carry the same "Episode 3" text but only play.
+            val row = hasText(label) and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(
+                androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
+            rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(row)
+            rule.onAllNodes(row).onFirst().performTouchInput { longClick() }
             rule.waitForIdle()
             val watched = F.app.container.userData.data.value.watched
             Log.i("PERF", "Feature phone: long-press episode ${third.n} -> first 3 watched: ${firstThree.all { it in watched }}")
