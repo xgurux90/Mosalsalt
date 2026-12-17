@@ -498,6 +498,11 @@ _GENERIC_NAME = re.compile(
 )
 
 
+def _is_ordinal_word(word: str) -> bool:
+    w = _strip_al(word)
+    return w == "و" or w in _UNITS or w in _TEN or w in _TENS or w in _TEEN_SUFFIX
+
+
 def is_generic_name(title: str) -> bool:
     """A name that is only an ordinal or a describing word ("الأولى", "الخامسة", "الرومانسي"):
     the cleaning took the wrong part of the title."""
@@ -505,8 +510,8 @@ def is_generic_name(title: str) -> bool:
     if not t:
         return True
     words = t.split()
-    if len(words) <= 2 and parse_ordinal(words) and len(words) == (2 if len(words) == 2 and _strip_al(words[1]) in _TEEN_SUFFIX else 1):
-        return True
+    if len(words) <= 3 and parse_ordinal(words) and all(_is_ordinal_word(w) for w in words):
+        return True   # "التاسعة", "الحادي عشر", "الثانية والعشرون"
     return bool(_GENERIC_NAME.match(t)) or t in _GENERIC or t in _MIXED_NAMES
 
 
@@ -582,6 +587,39 @@ def classify_kind(title: str, *context: str, default: str = KIND_SERIES) -> str 
     if len(t.split()) > 8:
         return None
     return KIND_SERIES
+
+
+_DUBBED = re.compile(
+    r"(?:^|[^\w])(?:ال)?(?:مدبلج|مترجم|دوبلاج|ترك[يى]|هند[يى]|كور[يى]|ايران[يى]|مكسيك[يى]|برازيل[يى]|باكستان[يى])"
+    r"(?:ه|ات)?(?!\w)|\b(?:dizi(?:si)?|dubbed|turkish|korean|hindi|bollywood)\b|[şğıİ]",
+    re.IGNORECASE,
+)
+
+
+def looks_dubbed(*texts: str) -> bool:
+    """A dubbed or subtitled foreign series: "تركي مدبلج", "Paramparça Dizisi", "دوبلاج عربي"."""
+    return any(t and _DUBBED.search(normalize(t) + " " + t) for t in texts)
+
+
+_MASCULINE_ORDINALS = {"اول", "حادي", "ثاني", "ثالث", "رابع", "خامس", "سادس", "سابع", "ثامن", "تاسع", "عاشر"}
+
+
+def split_ordinal_suffix(title: str) -> tuple[str, int | None]:
+    """"باب الحارة الأول" -> ("باب الحارة", 1); "يوميات مدير عام الحادي عشر" -> (…, 11).
+    Only the masculine form that goes with الجزء; feminine ones are usually part of the
+    name ("الزوجة الثانية", "فرصة ثانية")."""
+    words = (title or "").split()
+    tail = 2 if len(words) >= 3 and normalize(words[-1]) in _TEEN_SUFFIX else 1
+    if len(words) - tail < 1:
+        return title, None
+    first = normalize(words[-tail])
+    if not first.startswith("ال") or first[2:] not in _MASCULINE_ORDINALS or (first == "الحادي" and tail == 1):
+        return title, None
+    n = parse_ordinal([normalize(w) for w in words[-tail:]])
+    base = " ".join(words[:-tail])
+    if not n or not has_arabic(base) or is_generic_name(base):
+        return title, None
+    return base, n
 
 
 _TRAILING_SEASON = re.compile(r"^(.*\S)\s+(\d{1,2})$")
@@ -686,10 +724,71 @@ _EN_NOISE = re.compile(
     re.IGNORECASE,
 )
 _EN_GENERIC = re.compile(
-    r"^(?:kids|children|cartoons?|animation|shows?|tv|movies?|songs?|nursery\s+rhymes|learning|stories|"
-    r"bedtime\s+stories|classic|classics|favou?rites?|funny|best|top|the|and|for|of|\W|\d)*$",
+    r"^(?:(?:kids|children|cartoons?|animation|shows?|tv\d*|movies?|songs?|nursery\s+rhymes|learning|stories|"
+    r"bedtime\s+stories|classic|classics|favou?rites?|funny|best|top|the|and|for|of|with|s|"
+    # studios, channels and playlist labels, not a show's name ("Disney", "Recently Added", "Arabic")
+    r"marvel|disney|nickelodeon|nick|pbs|dreamworks|xilam|lego|city|zealand|"
+    r"arabic|english|hindi|sub|subbed|dub|dubbed|triple|double|recently\s+added|latest|presents|tcc|reacts?|"
+    r"item|items|special|specials|christmas|halloween|valentine|day|podcast)\b\W*|\W|\d)*$",
     re.IGNORECASE,
 )
+
+# Not a cartoon: live action, adult comedy, game and toy-building videos.
+_EN_NOT_CARTOON = re.compile(
+    r"\b(?:live[\s-]*action|power\s+rangers|classic\s+mr\.?\s*bean|mr\.?\s*bean\s*[|:-]?\s*official|"
+    r"ricky\s+gervais|spitting\s+image|minecraft|fortnite|roblox|build\s+challenge|brick\s*beat|bricks\s+on\s+track|"
+    r"unboxing|toy\s+review|react(?:s|ion)?)\b",
+    re.IGNORECASE,
+)
+
+# Video titles in other languages ("Ganze Folge", "Episódio Completo", "Musim 3", Japanese, Cyrillic, Hindi).
+_FOREIGN_SCRIPT = re.compile(r"[\u0400-\u04ff\u0900-\u097f\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af"
+                             r"ăîșțşţãõçñøåæœßěščřžůő]", re.IGNORECASE)   # (not é: "Pokémon")
+_FOREIGN_WORDS = re.compile(
+    r"\b(?:folge|staffel|ganze|neue|temporada|episodio|episódio|epis[oó]dio|completo|completa|cap[ií]tulo|"
+    r"sezon(?:ul)?|musim|lengkap|řada|sesong|saison|épisode|aflevering|afsnit|jakso|bölüm|tập|odcinek|"
+    r"hindi|tamil|telugu|urdu|español|portugu[eê]s|français|deutsch|italiano|nuova|nuevo|nueva|novidades|yeni|"
+    r"und|der|das|los|las|del|des|les|dos|não|ein|eine|yang|dengan|untuk|ile|och|ist|"
+    r"dello|della|delle|degli|segreti|proibito|avventure|puntata|segredos|proibido|aventuras|aventures|"
+    r"geheimen|verboden|avonturen|een|het|voor|abenteuer|aventuri|limite|sezona|epizoda|kielletyn|forbudt\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def is_foreign_language(title: str) -> bool:
+    """A video title in a language other than English (or Arabic): another script, or
+    common words of German, Spanish, Portuguese, French, Italian, Indonesian, Turkish, Hindi..."""
+    return bool(_FOREIGN_SCRIPT.search(title or "") or _FOREIGN_WORDS.search(title or ""))
+
+
+def is_not_english_cartoon(title: str) -> bool:
+    """Live action, an adult comedy, or game / toy-building videos rather than a cartoon."""
+    return bool(_EN_NOT_CARTOON.search(title or ""))
+
+
+_EN_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*"
+_RE_EN_DATED = re.compile(
+    rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s+{_EN_MONTH},?\s+(?:19|20)\d\d\b|\b{_EN_MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+(?:19|20)\d\d\b",
+    re.IGNORECASE,
+)
+
+
+def looks_dated_english(title: str) -> bool:
+    """"Full Episode | 24th August, 2020": a daily TV serial named by air date, not a cartoon."""
+    return bool(_RE_EN_DATED.search(title or ""))
+
+
+def english_key(title: str) -> str:
+    """Grouping key for English shows: "Zig & Sharko" = "Zig and Sharko", "The Octonauts" =
+    "Octonauts", "Ben and Holly's" = "Ben and Holly s". ("LEGO" stays: "LEGO Ninjago" lists
+    are the 2011 series, plain "Ninjago" ones are often the 2019 reboot or Dragons Rising.)"""
+    t = (title or "").lower().replace("&", " and ")
+    t = re.sub(r"['’`]", "", t)
+    t = re.sub(r"[^\w\s]", " ", t)
+    words = [w for w in t.split() if w not in ("the", "a")]
+    while words and words[-1] in ("series", "item", "items", "podcast", "dub", "dubbed", "official"):
+        words.pop()
+    return "".join(words)
 
 
 def clean_english_cartoon_title(title: str) -> str:

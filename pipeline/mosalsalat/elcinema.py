@@ -15,7 +15,7 @@ import time
 
 import requests
 
-from .arabic import normalize
+from .arabic import has_arabic, normalize
 
 log = logging.getLogger(__name__)
 
@@ -24,13 +24,19 @@ USER_AGENT = "MosalsalatCatalog/1.0 (personal catalog builder)"
 FOUND_TTL_DAYS = 90
 MISSING_TTL_DAYS = 30
 REQUEST_GAP_S = 1.0
+FOREIGN_VERSION = 1       # dubbed series looked up among foreign works too
 DATA_VERSION = 3          # bump to look series up again after parsing changes
 SUMMARY_CHARS = 240
 BIO_CHARS = 1200
 PEOPLE_VERSION = 2        # bump to read person pages again after parsing changes
 
 _COUNTRY_CODES = {"sy": "SY", "eg": "EG", "jo": "JO", "lb": "LB", "kw": "KW", "sa": "SA", "ae": "AE",
-                  "iq": "IQ", "ps": "PS", "ma": "MA", "tn": "TN", "dz": "DZ", "qa": "QA", "bh": "BH", "om": "OM"}
+                  "iq": "IQ", "ps": "PS", "ma": "MA", "tn": "TN", "dz": "DZ", "qa": "QA", "bh": "BH", "om": "OM",
+                  "ly": "LY", "sd": "SD", "ye": "YE",
+                  # where dubbed series come from
+                  "tr": "TR", "in": "IN", "kr": "KR", "ir": "IR", "pk": "PK", "mx": "MX", "br": "BR",
+                  "us": "US", "gb": "GB", "jp": "JP", "cn": "CN", "es": "ES", "co": "CO", "ar": "AR"}
+_ARAB = {"SY", "EG", "JO", "LB", "KW", "SA", "AE", "IQ", "PS", "MA", "TN", "DZ", "QA", "BH", "OM", "LY", "SD", "YE"}
 
 
 def _text(s: str) -> str:
@@ -67,12 +73,16 @@ def parse_search(page: str) -> list[tuple[int, str]]:
 def parse_work(page: str) -> dict:
     """The details of a work page."""
     out: dict = {}
-    if m := re.search(r'<span class="left notranslate"[^>]*>([^<]+)</span>', page):
+    # An Arabic work: <span class="left notranslate">الاسم</span> <span class="left">(2007)</span>
+    # <span class="right" dir="ltr">English</span>. A foreign one: the English name (and the
+    # original one) on the right, then the year, then the Arabic name: <span class="left" dir="rtl">.
+    if m := re.search(r'<span class="left notranslate"[^>]*>([^<]+)</span>', page) \
+            or re.search(r'<span class="left" dir="rtl">([^<]+)</span>', page):
         out["title"] = html.unescape(m.group(1)).strip()
-    if m := re.search(r'<span class="left">\s*\((\d{4})\)\s*</span>', page):
+    if m := re.search(r'<span class="(?:left|right)">\s*\((\d{4})\)\s*</span>', page):
         out["year"] = int(m.group(1))
-    if m := re.search(r'<span class=\s*"right" dir="ltr">([^<]+)</span>', page):
-        out["nameEn"] = re.sub(r"\s+\d{1,2}$", "", html.unescape(m.group(1)).strip())   # "Deiaa Dayea 1"
+    if m := re.search(r'<span class=\s*"right" dir="ltr">([^<]+)<', page):
+        out["nameEn"] = re.sub(r"\s+(?:S?\d{1,2})$", "", html.unescape(m.group(1)).strip())   # "Deiaa Dayea 1"
     if m := re.search(r'/index/work/category/(\d+)">([^<]+)<', page):
         out["category"] = html.unescape(m.group(2)).strip()
     out["genres"] = list(dict.fromkeys(html.unescape(g).strip() for g in re.findall(r'/index/work/genre/\d+/?">([^<]+)<', page)))
@@ -215,21 +225,27 @@ class ElCinema:
         r.raise_for_status()
         return r.text
 
-    def find(self, title: str, countries: list[str], year: int | None, episodes: int | None = None) -> dict | None:
+    def find(self, title: str, countries: list[str], year: int | None, episodes: int | None = None,
+             foreign: bool = False) -> dict | None:
         """The elCinema series for [title], or None if there's no clear match.
 
         A result counts when its name (without part markers like "ج2") is the same
         title, it is a TV series or programme, and its country doesn't contradict ours.
         [year] must be reliable (TMDB / Wikidata, not the YouTube upload year): it rules
         out works more than 3 years away. Among several matches, the one whose episode
-        count is closest to ours wins, then the closest year, then the first part."""
+        count is closest to ours wins, then the closest year, then the first part.
+        [foreign]: a dubbed or subtitled series ("تركي مدبلج"). Foreign works are listed by
+        their English name, so the first few are opened to read their Arabic one, and their
+        country (Turkey) doesn't have to be ours (the channel's)."""
         page = self._get("/search/work/", q=title)
         if not page:
             return None
         key = normalize(base_title(title)).replace(" ", "")
-        hits = [(wid, name) for wid, name in parse_search(page)
-                if normalize(base_title(name)).replace(" ", "") == key]
+        found = parse_search(page)
+        hits = [(wid, name) for wid, name in found if normalize(base_title(name)).replace(" ", "") == key]
         hits.sort(key=lambda h: (part_number(h[1]) or 1, h[0]))
+        if foreign and len(hits) < 4:
+            hits += [(wid, name) for wid, name in found[:6] if not has_arabic(name)][:4 - len(hits)]
         candidates = []
         for wid, name in hits[:4]:
             work_page = self._get(f"/work/{wid}/")
@@ -238,7 +254,14 @@ class ElCinema:
             work = parse_work(work_page)
             if not is_tv(work):
                 continue
-            if countries and work.get("countries") and not set(countries) & set(work["countries"]):
+            outside = work.get("countries") and not set(work["countries"]) & _ARAB
+            if not has_arabic(name):   # a foreign work: its Arabic name is on its page
+                arabic = work.get("title") or ""
+                if normalize(base_title(arabic)).replace(" ", "") != key:
+                    continue
+                name = arabic
+            if countries and work.get("countries") and not set(countries) & set(work["countries"]) \
+                    and not (foreign and outside):
                 continue
             if year and work.get("year") and abs(work["year"] - year) > 3:
                 continue
@@ -277,16 +300,19 @@ def refresh_elcinema(state: dict, wanted: list[dict], today: dt.date, limit: int
         if done >= limit or (deadline is not None and time.monotonic() > deadline):
             break
         entry = cache.get(w["key"])
-        if entry and entry.get("v") == DATA_VERSION:
+        retry = w.get("foreign") and entry and not entry.get("data") and entry.get("foreign") != FOREIGN_VERSION
+        if entry and entry.get("v") == DATA_VERSION and not retry:
             ttl = FOUND_TTL_DAYS if entry.get("data") else MISSING_TTL_DAYS
             if (today - dt.date.fromisoformat(entry["at"])).days < ttl:
                 continue
         try:
-            data = el.find(w["title"], w.get("countries") or [], w.get("year"), w.get("episodes"))
+            data = el.find(w["title"], w.get("countries") or [], w.get("year"), w.get("episodes"),
+                           foreign=bool(w.get("foreign")))
         except Exception as exc:   # optional source: never fail the run
             log.warning("elCinema unavailable: %s", exc)
             break
-        cache[w["key"]] = {"at": today.isoformat(), "data": data, "v": DATA_VERSION}
+        cache[w["key"]] = {"at": today.isoformat(), "data": data, "v": DATA_VERSION,
+                           **({"foreign": FOREIGN_VERSION} if w.get("foreign") else {})}
         done += 1
     return done
 
