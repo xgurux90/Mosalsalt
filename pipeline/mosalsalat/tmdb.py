@@ -7,6 +7,7 @@ import time
 import requests
 
 from .arabic import has_arabic, normalize
+from .parsing import english_key
 
 log = logging.getLogger(__name__)
 API = "https://api.themoviedb.org/3/"
@@ -49,18 +50,20 @@ class Tmdb:
         return None
 
     def find_series(self, title: str, countries: list[str], year_hint: int | None,
-                    any_language: bool = False) -> dict | None:
-        """Best TMDB match. Arabic originals only, unless [any_language] (dubbed cartoons)."""
-        data = self._get("search/tv", query=title, language="ar", include_adult="false")
+                    any_language: bool = False, english: bool = False) -> dict | None:
+        """Best TMDB match. Arabic originals only, unless [any_language] (dubbed cartoons).
+        [english]: an English show, searched and compared by its English name ("Oggy and the
+        Cockroaches" is "Oggy et les Cafards" originally and "أوغي والصراصير" in Arabic)."""
+        data = self._get("search/tv", query=title, language="en" if english else "ar", include_adult="false")
         if not data:
             return None
-        want = normalize(title).replace(" ", "")
+        key = english_key if english else (lambda t: normalize(t).replace(" ", ""))
+        want = key(title)
         best, best_score = None, 0.0
         for r in data.get("results", [])[:10]:
             if r.get("original_language") != "ar" and not any_language:
                 continue
-            names = {normalize(r.get("name", "")).replace(" ", ""),
-                     normalize(r.get("original_name", "")).replace(" ", "")}
+            names = {key(r.get("name", "")), key(r.get("original_name", ""))}
             if want in names:
                 score = 1.0
             elif any(want and n and (want in n or n in want) for n in names):
@@ -78,6 +81,12 @@ class Tmdb:
             year = (r.get("first_air_date") or "")[:4]
             if year_hint and year.isdigit() and abs(int(year) - year_hint) <= 1:
                 score += 0.2
+            if english and 16 not in (r.get("genre_ids") or []):
+                # A live-action show only counts when nothing animated matches, and only by its
+                # exact name ("Mr Bean" lists are the cartoon, unless no cartoon is found).
+                if score < 1.0:
+                    continue
+                score -= 0.15
             if score > best_score:
                 best, best_score = r, score
         if not best or best_score < 0.8:

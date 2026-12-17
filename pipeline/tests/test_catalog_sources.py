@@ -496,3 +496,77 @@ def test_channel_countries_and_programme_texts():
     assert state["channels"]["UC1"]["country"] == "EG" and state["channels"]["UC2"]["country"] == ""
     f.fetch_programme_texts({"show": ["v1", "v2"]}, dt.date(2026, 1, 1))
     assert state["programmeTexts"]["show"]["text"].startswith("برنامج حواري أسبوعي")
+
+
+ELCINEMA_FOREIGN_WORK = """
+<h1>
+      <span class="right" dir="ltr">
+        Resurrection: Ertugrul S1
+          <span class="original_title notranslate">(Diriliş: Ertuğrul S1)</span>
+      </span>
+    <span class="right">
+       (2015)
+    </span>
+      <span class="left" dir="rtl">قيامة أرطغرل ج1</span>
+  </h1>
+<ul class="list-separator">
+  <li><a href="/index/work/category/3">مسلسل</a></li>
+  <li><a href="/index/work/country/tr">تركيا</a></li>
+</ul>
+"""
+
+
+def test_elcinema_dubbed_series_found_among_foreign_works():
+    from mosalsalat.elcinema import ElCinema, parse_work, refresh_elcinema
+    w = parse_work(ELCINEMA_FOREIGN_WORK)
+    assert w["title"] == "قيامة أرطغرل ج1" and w["year"] == 2015 and w["countries"] == ["TR"]
+    assert w["nameEn"] == "Resurrection: Ertugrul"
+    search = '<a href="/work/2046110/">Resurrection: Ertugrul S1</a><a href="/work/7/">Other Show</a>'
+
+    class Fake(ElCinema):
+        def __init__(self):
+            super().__init__(gap=0)
+        def _get(self, path, **params):
+            if path.startswith("/search"):
+                return search
+            return ELCINEMA_FOREIGN_WORK if path == "/work/2046110/" else "<h1></h1>"
+
+    # listed by its English name: only looked into for a dubbed series, whose channel's country isn't Turkey
+    assert Fake().find("قيامة أرطغرل", ["EG"], None) is None
+    assert Fake().find("قيامة أرطغرل", ["EG"], None, foreign=True)["year"] == 2015
+    assert Fake().find("وادي الذئاب", ["EG"], None, foreign=True) is None   # its Arabic name differs
+
+    # missed before, as an Arabic series: looked up again once as a dubbed one, then cached
+    today = dt.date(2026, 1, 1)
+    state = {"sources": {"elcinema": {"k": {"at": "2025-12-30", "data": None, "v": 3}}}}
+    wanted = [{"key": "k", "title": "قيامة أرطغرل", "countries": ["EG"], "year": None, "foreign": True}]
+    assert refresh_elcinema(state, wanted, today, client=Fake()) == 1
+    assert state["sources"]["elcinema"]["k"]["data"]["year"] == 2015
+    assert refresh_elcinema(state, wanted, today, client=Fake()) == 0
+
+
+def test_tmdb_english_show_found_by_english_name():
+    from mosalsalat.tmdb import Tmdb
+
+    class Fake(Tmdb):
+        def __init__(self, results):
+            self.results, self.asked = results, []
+        def _get(self, path, **params):
+            self.asked.append(params.get("language"))
+            return {"results": self.results}
+        def details(self, tv_id):
+            return {"tmdbId": tv_id}
+
+    oggy = {"id": 1, "name": "Oggy and the Cockroaches", "original_name": "Oggy et les Cafards",
+            "original_language": "fr", "genre_ids": [16, 35]}
+    t = Fake([oggy])
+    assert t.find_series("Oggy & the Cockroaches", [], None, any_language=True, english=True) == {"tmdbId": 1}
+    assert t.asked == ["en"]
+    # the cartoon wins over a live-action show with the same name
+    live = {"id": 2, "name": "Mr. Bean", "original_language": "en", "genre_ids": [35]}
+    cartoon = {"id": 3, "name": "Mr. Bean: The Animated Series", "original_language": "en", "genre_ids": [16]}
+    assert Fake([live, cartoon]).find_series("Mr Bean", [], None, any_language=True, english=True) == {"tmdbId": 3}
+    # only the live-action one: found (and then left out of the cartoons)
+    assert Fake([live]).find_series("Mr Bean", [], None, any_language=True, english=True) == {"tmdbId": 2}
+    assert Fake([dict(live, name="Mr. Bean Live")]).find_series("Mr Bean", [], None, any_language=True,
+                                                                  english=True) is None

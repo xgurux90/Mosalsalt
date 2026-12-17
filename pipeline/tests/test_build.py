@@ -374,3 +374,49 @@ def test_alternates_listed_once():
     other = {"episodes": [{"v": "b1", "n": 1, "d": 2400}, {"v": "b2", "n": 2, "d": 2400}]}
     out = with_alternates(top, [other, dict(other)])
     assert [e.get("alts") for e in out["episodes"]] == [["b1"], ["b2"]]
+
+
+def test_ordinal_named_lists_become_seasons():
+    from mosalsalat.build import fold_ordinal_titles
+    from mosalsalat.parsing import series_key
+
+    def cand(title, season=1, kind="series"):
+        return {"key": series_key(title), "title": title, "season": season, "kind": kind}
+    plain, first, second = cand("باب الحارة"), cand("باب الحارة الاول"), cand("باب الحارة الثاني", 2)
+    pair = [cand("كان ياما كان الأول"), cand("كان ياما كان الثاني")]
+    alone = cand("الرجل الثالث")
+    show = cand("مهرجان لبرثة التراثي الرابع", kind="show")
+    cands = [plain, first, second, *pair, alone, show]
+    assert fold_ordinal_titles(cands) == 4
+    assert (first["key"], first["season"]) == (plain["key"], 1) and second["season"] == 2
+    assert first["title"] == "باب الحارة"
+    assert [c["season"] for c in pair] == [1, 2] and pair[0]["key"] == pair[1]["key"] == series_key("كان ياما كان")
+    assert alone["title"] == "الرجل الثالث" and show["title"] == "مهرجان لبرثة التراثي الرابع"
+
+
+def test_english_lists_in_other_languages_or_live_action_are_left_out():
+    from mosalsalat.build import EN_LISTS, season_candidates_from_playlist
+    EN_LISTS.clear()
+    pl, videos = _en_playlist([f"Oggy und die Kakerlaken - Ganze Folge {n}" for n in range(1, 11)],
+                              title="Oggy und die Kakerlaken")
+    assert season_candidates_from_playlist("PLde", pl, videos) == []
+    pl, videos = _en_playlist([f"Power Rangers Samurai Episode {n}" for n in range(1, 11)], title="Power Rangers")
+    assert season_candidates_from_playlist("PLpr", pl, videos) == []
+    pl, videos = _en_playlist([f"Baal Veer - Episode {n} - {n}th August, 2020" for n in range(4, 14)], title="Baal Veer")
+    assert season_candidates_from_playlist("PLbv", pl, videos) == []
+    assert EN_LISTS["other language"] == EN_LISTS["not a cartoon"] == EN_LISTS["TV serial by air date"] == 1
+
+
+def test_english_spellings_share_a_show_and_keep_their_id():
+    from mosalsalat.build import season_candidates_from_playlist
+    from mosalsalat.parsing import cartoon_key
+    a, va = _en_playlist([f"Zig & Sharko | Season 1 Episode {n}" for n in range(1, 9)], title="Zig & Sharko")
+    b, vb = _en_playlist([f"Zig and Sharko - Season 2 Episode {n}" for n in range(1, 9)], title="Zig and Sharko S2")
+    ca, cb = season_candidates_from_playlist("PLa", a, va)[0], season_candidates_from_playlist("PLb", b, vb)[0]
+    assert ca["key"] == cb["key"]
+    assert ca["idKey"] == "en:" + cartoon_key("Zig & Sharko")   # the id the app already knows
+    # a video shared with other lists stays when it names the show, however it's spelled
+    shared = {"e0", "e1", "e2", "e3", "e4"}
+    c, vc = _en_playlist([f"Oggy and the Cockroaches - Episode {n} (S01E{n})" for n in range(1, 9)],
+                         title="Oggy and the Cockroaches Season 1")
+    assert len(season_candidates_from_playlist("PLo", c, vc, shared=shared)[0]["episodes"]) == 8

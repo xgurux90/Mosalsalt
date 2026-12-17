@@ -37,7 +37,7 @@ from .classify import (channel_country, clean_description, country_hints, detect
 from .curation import (apply_corrections, collapse_notes, load_corrections, internal_gaps, missing_numbers, needs_attention,
                        parse_issue, publish_guard, ranges, write_json)
 from .discovery import Discovery
-from .elcinema import (DATA_VERSION as ELCINEMA_DATA_VERSION, PEOPLE_VERSION as ELCINEMA_PEOPLE_VERSION, refresh_elcinema,
+from .elcinema import (DATA_VERSION as ELCINEMA_DATA_VERSION, FOREIGN_VERSION as ELCINEMA_FOREIGN_VERSION, PEOPLE_VERSION as ELCINEMA_PEOPLE_VERSION, refresh_elcinema,
                        refresh_elcinema_extras, refresh_elcinema_genres)
 from .feeds import Feeds
 from .images import Pictures, merge_same_uploads, same_uploads
@@ -55,12 +55,18 @@ from .parsing import (
     is_cartoon,
     is_descriptor_only,
     show_genre,
+    split_ordinal_suffix,
+    looks_dubbed,
     split_trailing_season,
     title_variant,
     extract_series_title,
     looks_like_clip,
     LANG_EN,
     clean_english_cartoon_title,
+    english_key,
+    is_foreign_language,
+    is_not_english_cartoon,
+    looks_dated_english,
     episode_number,
     is_generic_name,
     looks_dated,
@@ -703,6 +709,16 @@ def english_cartoon_candidates(pid: str, pl: dict, videos: dict, trusted: bool,
     if len(rows) < MIN_EPISODES:
         EN_LISTS["too few episodes"] += 1
         return []
+    titles = [r["title"] for r in rows]
+    if is_foreign_language(pl["title"]) or sum(1 for t in titles if is_foreign_language(t)) >= 0.4 * len(rows):
+        EN_LISTS["other language"] += 1
+        return []   # "Ganze Folge", "Episódio Completo": the same show dubbed for another country
+    if sum(1 for t in titles if looks_dated_english(t)) >= 0.5 * len(rows):
+        EN_LISTS["TV serial by air date"] += 1
+        return []   # "Full Episode | 24th August, 2020": a daily live-action serial
+    if is_not_english_cartoon(pl["title"]) or sum(1 for t in titles if is_not_english_cartoon(t)) >= 0.5 * len(rows):
+        EN_LISTS["not a cartoon"] += 1
+        return []   # live action (Power Rangers, classic Mr Bean), game or toy-building videos
     durations = [r["d"] for r in rows if r["d"]]
     if durations and not min_median <= statistics.median(durations) <= 40 * 60:
         EN_LISTS["clips or long compilations"] += 1
@@ -710,16 +726,19 @@ def english_cartoon_candidates(pid: str, pl: dict, videos: dict, trusted: bool,
     if sum(1 for r in rows if r["n"] is not None) < 0.5 * len(rows) and not trusted:
         EN_LISTS["episodes not numbered"] += 1
         return []
-    name = _majority([cartoon_key(r["t"]) for r in rows if r["t"]], 0.4)
-    display = next((r["t"] for r in rows if r["t"] and cartoon_key(r["t"]) == name), None) if name else None
+    name = _majority([english_key(r["t"]) for r in rows if r["t"]], 0.4)
+    display = next((r["t"] for r in rows if r["t"] and english_key(r["t"]) == name), None) if name else None
     display = display or clean_english_cartoon_title(extract_series_title(pl["title"]) or pl["title"])
     if not display or is_compilation(display) or is_strong_clip(display):
         EN_LISTS["no show name"] += 1
         return []
-    key = cartoon_key(display)
+    if is_not_english_cartoon(display):
+        EN_LISTS["not a cartoon"] += 1
+        return []
+    key = english_key(display)
     if shared:
         before = len(rows)
-        rows = [r for r in rows if r["v"] not in shared or key in normalize(r["title"]).replace(" ", "")]
+        rows = [r for r in rows if r["v"] not in shared or key in english_key(r["title"])]
         if before - len(rows):
             STRAYS["shared with other series"] += before - len(rows)
         if len(rows) < 0.5 * before:
@@ -739,7 +758,9 @@ def english_cartoon_candidates(pid: str, pl: dict, videos: dict, trusted: bool,
             continue
         out.append({
             "key": f"{LANG_EN}:{key}", "title": display, "season": season or 1, "kind": KIND_CARTOON,
-            "lang": LANG_EN, "playlistId": pid, "channelId": pl["channelId"], "source": "playlist",
+            # the id as it was before spellings were merged ("Zig & Sharko" / "Zig and Sharko"),
+            # so watch history and lists keep working
+            "idKey": f"{LANG_EN}:{cartoon_key(display)}", "lang": LANG_EN, "playlistId": pid, "channelId": pl["channelId"], "source": "playlist",
             "variant": "", "texts": [pl["title"], pl.get("description", "")], "starring": [],
             "episodes": _order_episodes(srows),
         })
@@ -969,6 +990,33 @@ def _similar(a: str, b: str, ratio: float = 0.8) -> bool:
     return difflib.SequenceMatcher(None, a.replace(" ", ""), b.replace(" ", "")).ratio() >= ratio
 
 
+def fold_ordinal_titles(candidates: list[dict]) -> int:
+    """"باب الحارة الأول" and "كان ياما كان الثاني" are seasons of "باب الحارة" and
+    "كان ياما كان", not titles of their own. Folded when the plain name is listed too, or when
+    the name comes with two or more different ordinals; "الرجل الثالث" alone stays as it is."""
+    def key_of(kind: str, title: str) -> str:
+        return cartoon_key(title) if kind == KIND_CARTOON else series_key(title)
+
+    plain = {c["key"] for c in candidates if c["kind"] != KIND_SHOW and c.get("lang") != LANG_EN}
+    split: list[tuple[dict, str, int]] = []
+    for c in candidates:
+        if c["kind"] == KIND_SHOW or c.get("lang") == LANG_EN:
+            continue
+        base, n = split_ordinal_suffix(c["title"])
+        if n and c["season"] in (1, n):   # 1: nothing else in the name said which season
+            split.append((c, base, n))
+    ordinals: dict[str, set[int]] = collections.defaultdict(set)
+    for c, base, n in split:
+        ordinals[key_of(c["kind"], base)].add(n)
+    folded = 0
+    for c, base, n in split:
+        k = key_of(c["kind"], base)
+        if k in plain or len(ordinals[k]) >= 2:
+            c.update(title=base, key=k, season=n)
+            folded += 1
+    return folded
+
+
 def pick_sources(candidates: list[dict], score) -> dict[tuple[str, int], dict]:
     """Best copy of every (series, season). Same-named but different productions are
     kept apart and labelled with their cast or year instead of being dropped."""
@@ -1002,6 +1050,8 @@ def pick_sources(candidates: list[dict], score) -> dict[tuple[str, int], dict]:
 
 
 MAX_ALTERNATES = 2
+TMDB_ENGLISH_VERSION = 1   # English shows looked up by their English name
+TMDB_DUBBED_VERSION = 1    # dubbed series looked up among all languages, not Arabic originals only
 EN_LISTS: collections.Counter = collections.Counter()   # English cartoon lists read / accepted / why not
 FILLED: collections.Counter = collections.Counter()   # gaps filled from other uploads, for the report
 
@@ -1515,6 +1565,9 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     def score(c: dict) -> tuple:
         return c["curated"], len(c["episodes"]), c["source"] == "playlist"
 
+    folded = fold_ordinal_titles(candidates)
+    if folded:
+        report.append(f"- lists named \"X الأول / الثاني …\" taken as seasons of X: {folded}")
     best = merge_counted_seasons(merge_numbered_seasons(pick_sources(candidates, score), score), score)
     if EN_LISTS:
         why = ", ".join(f"{n} {k}" for k, n in EN_LISTS.most_common() if k not in ("read", "accepted"))
@@ -1575,6 +1628,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                 or is_descriptor_only(first["title"]):
             continue   # a genre word or label, not a series name
 
+        english = first.get("lang") == LANG_EN
+        dubbed = kind == KIND_SERIES and looks_dubbed(*[t for s in seasons for t in s["texts"][:1]])
         meta = None
         if tmdb and kind != KIND_SHOW:   # TMDB rarely knows Arabic TV programmes
             cached = tmdb_cache.get(key)
@@ -1586,6 +1641,10 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                 if tmdb_index else None
             if cached and not cached.get("data") and idx_id and cached.get("idx") != idx_id:
                 cached = None
+            if english and cached and cached.get("en") != TMDB_ENGLISH_VERSION:
+                cached = None   # found or missed by the older search, which compared Arabic names
+            if dubbed and cached and not cached.get("data") and cached.get("dub") != TMDB_DUBBED_VERSION:
+                cached = None   # missed by the older search, which only took Arabic originals
             ttl = TMDB_FOUND_TTL if cached and cached.get("data") else TMDB_MISSING_TTL
             if cached and (today - dt.date.fromisoformat(cached["at"])).days < ttl:
                 meta = cached.get("data")
@@ -1595,20 +1654,28 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                 try:
                     # The local list first (exact name, right country / year), then a search.
                     meta = tmdb.details(idx_id) if idx_id else None
-                    if not meta:
+                    if not meta and english:
+                        # by its English name (YouTube's upload year says nothing about an old cartoon)
+                        meta = tmdb.find_series(first["title"], [], None, any_language=True, english=True)
+                    elif not meta:
                         meta = tmdb.find_series(first["title"], countries,
                                                 first_upload.year if first_upload else None,
-                                                any_language=kind == KIND_CARTOON)
+                                                any_language=kind == KIND_CARTOON or dubbed)
                 except Exception as exc:  # network hiccups must not kill the run
                     log.warning("TMDB lookup failed for %s: %s", first["title"], exc)
                     meta = cached.get("data") if cached else None
                 tmdb_cache[key] = {"at": today.isoformat(), "data": meta, "v": TMDB_CACHE_VERSION,
-                                   **({"idx": idx_id} if idx_id else {})}
-        elif tmdb_cache.get(key):
+                                   **({"idx": idx_id} if idx_id else {}),
+                                   **({"en": TMDB_ENGLISH_VERSION} if english else {}),
+                                   **({"dub": TMDB_DUBBED_VERSION} if dubbed else {})}
+        elif tmdb_cache.get(key) and (not english or tmdb_cache[key].get("en") == TMDB_ENGLISH_VERSION):
             meta = tmdb_cache[key].get("data")
 
         meta = meta or {}
         kids_share = made_for_kids_share(all_eps, state.get("kidsVideos", {}))
+        if english and meta.get("tmdbId") and 16 not in meta.get("genreIds", []):
+            EN_LISTS["not a cartoon (TMDB)"] += 1
+            continue   # TMDB knows it, and it isn't animation: a live-action show
         if kind == KIND_CARTOON and meta.get("tmdbId") and 16 not in meta.get("genreIds", []):
             kind = KIND_SERIES   # TMDB knows it, and it isn't animation: a dubbed drama
         for name, img in (meta.get("profiles") or {}).items():
@@ -1627,12 +1694,13 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         # elCinema for what TMDB doesn't have (looked up on the next full run if new).
         el = (elcinema.get(key) or {}).get("data") or {}
         el_entry = elcinema.get(key)
-        if (not el_entry or el_entry.get("v") != ELCINEMA_DATA_VERSION) and kind != KIND_CARTOON \
-                and not (meta.get("poster") and meta.get("overview")):
+        retry = dubbed and el_entry and not el.get("year") and el_entry.get("foreign") != ELCINEMA_FOREIGN_VERSION
+        if (not el_entry or el_entry.get("v") != ELCINEMA_DATA_VERSION or retry) and kind != KIND_CARTOON \
+                and not (meta.get("poster") and meta.get("overview") and first_air):
             # (no YouTube upload year here: old series are often uploaded decades later)
             wanted_elcinema.append({"key": key, "title": first["title"], "countries": countries,
                                     "year": (first_air.year if first_air else None) or wd.get("year"),
-                                    "episodes": len(first["episodes"])})
+                                    "episodes": len(first["episodes"]), **({"foreign": True} if dubbed else {})})
         el_arab = [c for c in el.get("countries") or [] if c in ARAB_COUNTRIES]
         if el_arab:
             countries = el_arab
@@ -1738,7 +1806,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                 if len(newest) >= 2:
                     wanted_texts[key] = [e["v"] for e in newest]
         series_out.append({
-            "id": _series_id(key),
+            "id": _series_id(first.get("idKey") or key),
             "title": first["title"],
             "titleEn": meta.get("nameEn") or el.get("nameEn"),
             "overview": overview,
@@ -1790,9 +1858,10 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     state["arwikiWanted"] = list(dict.fromkeys(wanted_articles))
     state["arwikiSearchWanted"] = wanted_search
     views_by = {x["id"]: x.get("views", 0) for x in series_out}
-    wanted_missing.sort(key=lambda w: -views_by.get(_series_id(w["key"]), 0))
-    wanted_elcinema.sort(key=lambda w: -views_by.get(_series_id(w["key"]), 0))
-    wanted_search.sort(key=lambda w: -views_by.get(_series_id(w["key"]), 0))
+    id_of = {k: _series_id(by_series[k][0].get("idKey") or k) for k in by_series if by_series[k][0].get("idKey")}
+    wanted_missing.sort(key=lambda w: -views_by.get(id_of.get(w["key"]) or _series_id(w["key"]), 0))
+    wanted_elcinema.sort(key=lambda w: -views_by.get(id_of.get(w["key"]) or _series_id(w["key"]), 0))
+    wanted_search.sort(key=lambda w: -views_by.get(id_of.get(w["key"]) or _series_id(w["key"]), 0))
     state["missingWanted"] = wanted_missing
     state["programmeTextsWanted"] = dict(sorted(wanted_texts.items(), key=lambda kv: -views_by.get(_series_id(kv[0]), 0)))
     state["elcinemaWanted"] = wanted_elcinema

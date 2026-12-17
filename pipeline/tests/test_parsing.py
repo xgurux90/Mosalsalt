@@ -172,3 +172,49 @@ def test_programme_word_is_not_the_name():
     # Whatever a playlist calls "برنامج" is a programme, even when the name leaves the word out.
     assert classify_kind("100 سؤال", "حلقات برنامج 100 سؤال - راغد شلهوب") == "show"
     assert classify_kind("توب شيف", "توب شيف - الموسم التاسع") == "show"
+
+
+def test_compound_ordinals_are_not_names():
+    from mosalsalat.parsing import is_generic_name
+    for t in ["الثانية والعشرون", "الحادية و الثلاثون", "التاسعة", "الحادي عشر", "الخامسة عشرة"]:
+        assert is_generic_name(t), t
+    for t in ["باب الحارة الاول", "عشرون عاما", "الزوجة الثانية"]:
+        assert not is_generic_name(t), t
+
+
+def test_ordinal_suffix_is_a_season():
+    from mosalsalat.parsing import split_ordinal_suffix
+    assert split_ordinal_suffix("باب الحارة الأول") == ("باب الحارة", 1)
+    assert split_ordinal_suffix("كان ياما كان الرابع") == ("كان ياما كان", 4)
+    assert split_ordinal_suffix("يوميات مدير عام الحادي عشر") == ("يوميات مدير عام", 11)
+    for t in ["الزوجة الثانية", "فرصة ثانية", "البهجة ثاني", "الاول", "الحادي عشر"]:
+        assert split_ordinal_suffix(t) == (t, None), t
+
+
+def test_dubbed_series_hints():
+    from mosalsalat.parsing import looks_dubbed
+    for t in ["قيامة أرطغرل الجزء الثاني /مدبلج للعربية", "Paramparça Dizisi 2014-2016", "المسلسل التركى يونس إمرى",
+              "أليف دوبلاج عربي", "مسلسلات كورية (اميرتي انتِ)"]:
+        assert looks_dubbed(t), t
+    for t in ["مسلسل الليالي البيض", "اشتركي في القناة", "مسلسل المهندس", "مسلسل باب الحارة الجزء 1"]:
+        assert not looks_dubbed(t), t
+
+
+def test_english_cleanup_helpers():
+    from mosalsalat.parsing import (clean_english_cartoon_title, english_key, is_foreign_language,
+                                    is_not_english_cartoon, looks_dated_english)
+    assert english_key("Zig & Sharko") == english_key("Zig and Sharko")
+    assert english_key("The Octonauts") == english_key("Octonauts")
+    assert english_key("LEGO Ninjago") != english_key("Ninjago")
+    assert english_key("Zig & Sharko Item") == english_key("Zig and Sharko")
+    for t in ["Oggy und die Kakerlaken - Ganze Folge", "LEGO Ninjago I segreti dello Spinjitzu proibito",
+              "LEGO City FĂRĂ LIMITE", "レゴ フレンズ", "Pokemon episode 1 in hindi"]:
+        assert is_foreign_language(t), t
+    for t in ["PAW Patrol Season 1 Episode 5", "Pokémon Journeys", "Oggy - visit youtube.com"]:
+        assert not is_foreign_language(t), t
+    assert is_not_english_cartoon("Power Rangers Samurai Episode 3")
+    assert is_not_english_cartoon("Classic Mr Bean | Full Episodes")
+    assert not is_not_english_cartoon("Mr Bean The Animated Series")
+    assert looks_dated_english("Baal Veer - Full Episode | 24th August, 2020")
+    for t in ["Marvel", "Disney", "Recently Added", "TCC Presents", "TV3 Zealand Kids"]:
+        assert clean_english_cartoon_title(t) == "", t
