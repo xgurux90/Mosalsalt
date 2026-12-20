@@ -126,16 +126,16 @@ class MainActivity : AppCompatActivity() {
             // The TV always uses a dark look; the light theme is for phones.
             val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
             val theme = when {
-                television && (chosen == Settings.THEME_CREAM || chosen == Settings.THEME_AUTO) -> Settings.THEME_GOLD
-                chosen == Settings.THEME_AUTO -> if (systemDark) Settings.THEME_GOLD else Settings.THEME_CREAM
+                television && (chosen == Settings.THEME_PAPER || chosen == Settings.THEME_AUTO) -> Settings.THEME_VELVET
+                chosen == Settings.THEME_AUTO -> if (systemDark) Settings.THEME_VELVET else Settings.THEME_PAPER
                 else -> chosen
             }
             LaunchedEffect(theme) {
-                val light = theme == Settings.THEME_CREAM
+                val light = app.mosalsalat.ui.theme.isLightTheme(theme)
                 enableEdgeToEdge(
                     statusBarStyle = if (light) SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                     else SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-                    navigationBarStyle = if (light) SystemBarStyle.light(0xE6F8F2E7.toInt(), 0x801B1B1B.toInt())
+                    navigationBarStyle = if (light) SystemBarStyle.light(0xE6F7F4EF.toInt(), 0x801B1B1B.toInt())
                     else SystemBarStyle.dark(0x801B1B1B.toInt()),
                 )
             }

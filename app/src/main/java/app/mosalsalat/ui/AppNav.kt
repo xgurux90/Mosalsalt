@@ -40,8 +40,37 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -202,10 +231,29 @@ private val tabs = listOf(
     Tab(Routes.MY_LIST, R.string.nav_mylist, Icons.Filled.Bookmarks),
 )
 
-/** A destination whose content can take part in shared-element transitions. */
+/** The status bar and bottom bar space around the pages (the app Scaffold's padding). */
+private val LocalChromePadding = staticCompositionLocalOf { PaddingValues(0.dp) }
+
+/**
+ * Room the floating bottom bar takes over a page that is drawn under it: such pages add it
+ * to the bottom padding of their lists, so the last row can scroll clear of the bar.
+ */
+val LocalBarSpace = compositionLocalOf { 0.dp }
+
+/** How far the bottom bar has slid away while scrolling: 0 shown, 1 hidden. Read it only while drawing. */
+val LocalBarHidden = staticCompositionLocalOf<State<Float>> { androidx.compose.runtime.mutableFloatStateOf(0f) }
+
+/**
+ * A destination whose content can take part in shared-element transitions.
+ * [underTop]: drawn up to the top edge, under the status bar (Home's full-bleed banner).
+ * [underBar]: drawn under the floating bottom bar (adds [LocalBarSpace] to its lists).
+ * Each page keeps its own padding, so pages don't jump while one fades into another.
+ */
 private fun NavGraphBuilder.screen(
     route: String,
     arguments: List<NamedNavArgument> = emptyList(),
+    underTop: Boolean = false,
+    underBar: Boolean = false,
     content: @Composable (NavBackStackEntry) -> Unit,
 ) {
     composable(
@@ -217,7 +265,73 @@ private fun NavGraphBuilder.screen(
         popEnterTransition = { fadeIn(tween(160)) },
         popExitTransition = { fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.98f) },
     ) { entry ->
-        CompositionLocalProvider(LocalNavScope provides this) { content(entry) }
+        val navScope = this
+        val chrome = LocalChromePadding.current
+        val dir = LocalLayoutDirection.current
+        Box(
+            Modifier.fillMaxSize().padding(
+                start = chrome.calculateStartPadding(dir),
+                end = chrome.calculateEndPadding(dir),
+                top = if (underTop) 0.dp else chrome.calculateTopPadding(),
+                bottom = if (underBar) 0.dp else chrome.calculateBottomPadding(),
+            ),
+        ) {
+            CompositionLocalProvider(
+                LocalNavScope provides navScope,
+                LocalBarSpace provides if (underBar) chrome.calculateBottomPadding() else 0.dp,
+            ) { content(entry) }
+        }
+    }
+}
+
+/**
+ * The bottom bar: a rounded bar floating over the page, in the theme's colours, with the
+ * current tab lit in the accent colour. It slides away (by [hidden], drawn only: nothing is
+ * laid out again) while a page scrolls down and comes back when it scrolls up.
+ */
+@Composable
+private fun FloatingBar(currentTab: String, hidden: State<Float>, onTab: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().graphicsLayer { translationY = hidden.value * size.height }) {
+        app.mosalsalat.ui.components.OfflineBanner()
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = colors.surfaceContainerHigh,
+            contentColor = colors.onSurface,
+            shadowElevation = 8.dp,
+            modifier = Modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp).fillMaxWidth(),
+        ) {
+            Row(Modifier.selectableGroup().padding(horizontal = 6.dp, vertical = 6.dp)) {
+                tabs.forEach { tab ->
+                    val selected = currentTab == tab.route
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(20.dp))
+                            .selectable(selected = selected, onClick = { onTab(tab.route) }, role = Role.Tab)
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            Modifier
+                                .background(if (selected) colors.primary else Color.Transparent, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 16.dp, vertical = 3.dp),
+                        ) {
+                            Icon(tab.icon, null, tint = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp))
+                        }
+                        Text(
+                            stringResource(tab.label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) colors.primary else colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -242,6 +356,24 @@ fun AppRoot(
     LaunchedEffect(route) { tabs.firstOrNull { it.route == route.substringBefore('?') }?.let { currentTab = it.route } }
     val nav = remember(controller) { Nav(controller) { currentTab } }
     val showBar = !route.startsWith("player") && route != Routes.DEDICATION
+    // The bar slides away while a page scrolls down and back when it scrolls up (or another page opens).
+    val barHidden = remember { mutableStateOf(false) }
+    val barShift = remember { Animatable(0f) }
+    LaunchedEffect(route) { barHidden.value = false }
+    LaunchedEffect(Unit) {
+        snapshotFlow { barHidden.value }.collectLatest { h -> barShift.animateTo(if (h) 1f else 0f, tween(220)) }
+    }
+    val barScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                when {
+                    consumed.y < -4f -> barHidden.value = true
+                    consumed.y > 4f || available.y > 4f -> barHidden.value = false
+                }
+                return Offset.Zero
+            }
+        }
+    }
     val container = LocalContainer.current
 
     // One YouTube player for the app, started just after launch (not during it) and
@@ -335,34 +467,27 @@ fun AppRoot(
     CompositionLocalProvider(LocalPhonePlayerHost provides playerHost) {
     Scaffold(
         bottomBar = {
-            if (showBar) androidx.compose.foundation.layout.Column {
-                app.mosalsalat.ui.components.OfflineBanner()
-                NavigationBar {
-                    tabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentTab == tab.route,
-                            onClick = { nav.tab(tab.route) },
-                            icon = { Icon(tab.icon, null) },
-                            label = { Text(stringResource(tab.label)) },
-                        )
-                    }
-                }
-            }
+            if (showBar) FloatingBar(currentTab, barShift.asState(), onTab = { nav.tab(it) })
         },
     ) { padding ->
         SharedTransitionLayout {
-            CompositionLocalProvider(LocalSharedScope provides this) {
+            CompositionLocalProvider(
+                LocalSharedScope provides this,
+                LocalChromePadding provides padding,
+                LocalBarHidden provides barShift.asState(),
+            ) {
                 NavHost(
                     navController = controller,
                     startDestination = Routes.HOME,
-                    modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+                    modifier = Modifier.consumeWindowInsets(padding).nestedScroll(barScroll),
                 ) {
-                    screen(Routes.HOME) { HomeScreen(nav) }
+                    screen(Routes.HOME, underTop = true, underBar = true) { HomeScreen(nav) }
                     screen(
                         Routes.browsePattern,
                         arguments = Routes.browseArgs.map { name ->
                             navArgument(name) { type = NavType.StringType; nullable = true; defaultValue = null }
                         },
+                        underBar = true,
                     ) { entry ->
                         val a = entry.arguments
                         val initial = Filter(
@@ -378,7 +503,7 @@ fun AppRoot(
                         )
                         BrowseScreen(nav, initial)
                     }
-                    screen(Routes.SEARCH) { SearchScreen(nav) }
+                    screen(Routes.SEARCH, underBar = true) { SearchScreen(nav) }
                     screen(Routes.MY_LIST) { MyListScreen(nav) }
                     screen(Routes.SETTINGS) { SettingsScreen(nav) }
                     screen(Routes.STATS) { StatsScreen(nav) }
@@ -395,6 +520,7 @@ fun AppRoot(
                             navArgument("id") { type = NavType.StringType },
                             navArgument("k") { type = NavType.StringType; nullable = true; defaultValue = null },
                         ),
+                        underBar = true,
                     ) { entry ->
                         SeriesScreen(nav, entry.arguments?.getString("id").orEmpty(), entry.arguments?.getString("k"))
                     }

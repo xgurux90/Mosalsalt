@@ -17,12 +17,10 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
 import app.mosalsalat.R
 import app.mosalsalat.data.Settings
-
-val Gold = Color(0xFFE2A63B)
-val Teal = Color(0xFF3BB3A9)
-val NewBadge = Color(0xFFE5484D)
 
 /** IBM Plex Sans Arabic: clean modern Arabic with matching Latin. */
 val PlexArabic = FontFamily(
@@ -66,74 +64,138 @@ private val AppTypography = Typography().let { t ->
     )
 }
 
-private val GoldScheme = darkColorScheme(
-    primary = Gold,
-    onPrimary = Color(0xFF1E1300),
-    primaryContainer = Color(0xFF4A3510),
-    onPrimaryContainer = Color(0xFFFFDDA6),
-    secondary = Teal,
-    onSecondary = Color(0xFF00201D),
-    secondaryContainer = Color(0xFF12413D),
-    onSecondaryContainer = Color(0xFFB4F1E9),
-    background = Color(0xFF0D0E12),
-    onBackground = Color(0xFFE8E6E3),
-    surface = Color(0xFF0D0E12),
-    onSurface = Color(0xFFE8E6E3),
-    surfaceVariant = Color(0xFF20232B),
-    onSurfaceVariant = Color(0xFFB9B5AE),
-    surfaceContainer = Color(0xFF16181E),
-    surfaceContainerLow = Color(0xFF16181E),
-    surfaceContainerHigh = Color(0xFF20232B),
-    surfaceContainerHighest = Color(0xFF2A2D36),
-    outline = Color(0xFF4A4D57),
-    outlineVariant = Color(0xFF30333C),
+/** Velvet (the default): deep wine with a rose-gold accent and crimson for what's new. */
+private val VelvetScheme = darkColorScheme(
+    primary = Color(0xFFECB59E),
+    onPrimary = Color(0xFF2A0F0D),
+    primaryContainer = Color(0xFF5A2A2A),
+    onPrimaryContainer = Color(0xFFFFDCCF),
+    secondary = Color(0xFFC22A43),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFF4A1220),
+    onSecondaryContainer = Color(0xFFFFD9DE),
+    tertiary = Color(0xFFE8C27A),
+    onTertiary = Color(0xFF2A1A00),
+    background = Color(0xFF1A0A10),
+    onBackground = Color(0xFFF7E9E3),
+    surface = Color(0xFF1A0A10),
+    onSurface = Color(0xFFF7E9E3),
+    surfaceVariant = Color(0xFF3A1C24),
+    onSurfaceVariant = Color(0xFFC7A7A3),
+    surfaceContainerLowest = Color(0xFF14070C),
+    surfaceContainerLow = Color(0xFF210E15),
+    surfaceContainer = Color(0xFF2B1219),
+    surfaceContainerHigh = Color(0xFF36171F),
+    surfaceContainerHighest = Color(0xFF42202A),
+    surfaceBright = Color(0xFF42202A),
+    surfaceDim = Color(0xFF1A0A10),
+    outline = Color(0xFF7A565B),
+    outlineVariant = Color(0xFF4A2A32),
 )
 
-/** True black for OLED screens like the Galaxy S10+. */
-private val BlackScheme = GoldScheme.copy(
+/** Majlis: warm brown with saffron and turquoise (the old gold look, warmer). */
+private val MajlisScheme = darkColorScheme(
+    primary = Color(0xFFE8A12F),
+    onPrimary = Color(0xFF241400),
+    primaryContainer = Color(0xFF4F3510),
+    onPrimaryContainer = Color(0xFFFFDDA6),
+    secondary = Color(0xFF2EA59B),
+    onSecondary = Color(0xFF00201D),
+    secondaryContainer = Color(0xFF0F3F3A),
+    onSecondaryContainer = Color(0xFFB4F1E9),
+    tertiary = Color(0xFF2EA59B),
+    onTertiary = Color(0xFF00201D),
+    background = Color(0xFF14100C),
+    onBackground = Color(0xFFF4E8D4),
+    surface = Color(0xFF14100C),
+    onSurface = Color(0xFFF4E8D4),
+    surfaceVariant = Color(0xFF2E2419),
+    onSurfaceVariant = Color(0xFFB6A58A),
+    surfaceContainerLowest = Color(0xFF0F0C09),
+    surfaceContainerLow = Color(0xFF1B150F),
+    surfaceContainer = Color(0xFF241B13),
+    surfaceContainerHigh = Color(0xFF2E2419),
+    surfaceContainerHighest = Color(0xFF382C1F),
+    surfaceBright = Color(0xFF382C1F),
+    surfaceDim = Color(0xFF14100C),
+    outline = Color(0xFF6A5A45),
+    outlineVariant = Color(0xFF3A2F22),
+)
+
+/** True black for OLED screens like the Galaxy S10+ (Velvet's colours on black). */
+private val BlackScheme = VelvetScheme.copy(
     background = Color.Black,
     surface = Color.Black,
-    surfaceVariant = Color(0xFF16171B),
-    surfaceContainer = Color(0xFF0B0B0D),
-    surfaceContainerLow = Color(0xFF0B0B0D),
-    surfaceContainerHigh = Color(0xFF16171B),
-    surfaceContainerHighest = Color(0xFF1E1F24),
+    surfaceVariant = Color(0xFF1E1014),
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF0B0507),
+    surfaceContainer = Color(0xFF120A0D),
+    surfaceContainerHigh = Color(0xFF1E1014),
+    surfaceContainerHighest = Color(0xFF29161C),
+    surfaceBright = Color(0xFF29161C),
+    surfaceDim = Color.Black,
 )
 
-/** Light "cream" daytime theme. */
-private val CreamScheme = lightColorScheme(
-    primary = Color(0xFF8A5A0B),
+/** Paper: the light daytime theme, ink on warm paper with a vermilion accent. */
+private val PaperScheme = lightColorScheme(
+    primary = Color(0xFFC2361F),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFDDA6),
-    onPrimaryContainer = Color(0xFF2B1900),
-    secondary = Color(0xFF006A63),
+    primaryContainer = Color(0xFFFFDAD3),
+    onPrimaryContainer = Color(0xFF3E0600),
+    secondary = Color(0xFF151311),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFB4F1E9),
-    onSecondaryContainer = Color(0xFF00201D),
-    background = Color(0xFFF8F2E7),
-    onBackground = Color(0xFF221A10),
-    surface = Color(0xFFF8F2E7),
-    onSurface = Color(0xFF221A10),
-    surfaceVariant = Color(0xFFEDE2CF),
-    onSurfaceVariant = Color(0xFF5C5143),
-    surfaceContainer = Color(0xFFF1E8D8),
-    surfaceContainerLow = Color(0xFFF5EDE0),
-    surfaceContainerHigh = Color(0xFFEADFCB),
-    surfaceContainerHighest = Color(0xFFE3D6BF),
-    outline = Color(0xFF8E8272),
-    outlineVariant = Color(0xFFD3C6B2),
+    secondaryContainer = Color(0xFFE8E2D9),
+    onSecondaryContainer = Color(0xFF151311),
+    tertiary = Color(0xFFC2361F),
+    onTertiary = Color.White,
+    background = Color(0xFFF7F4EF),
+    onBackground = Color(0xFF151311),
+    surface = Color(0xFFF7F4EF),
+    onSurface = Color(0xFF151311),
+    surfaceVariant = Color(0xFFECE6DD),
+    onSurfaceVariant = Color(0xFF5F5A53),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFFBF9F5),
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color(0xFFEFE9E0),
+    surfaceContainerHighest = Color(0xFFE6DFD4),
+    surfaceBright = Color.White,
+    surfaceDim = Color(0xFFE6DFD4),
+    outline = Color(0xFF8F887E),
+    outlineVariant = Color(0xFFD8D1C6),
 )
+
+/** The light theme(s): system bars get dark icons. */
+fun isLightTheme(theme: String) = theme == Settings.THEME_PAPER
 
 @Composable
 fun colorSchemeFor(theme: String): ColorScheme = when {
     theme == Settings.THEME_BLACK -> BlackScheme
-    theme == Settings.THEME_CREAM -> CreamScheme
+    theme == Settings.THEME_PAPER -> PaperScheme
+    theme == Settings.THEME_MAJLIS -> MajlisScheme
     theme == Settings.THEME_DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
         dynamicDarkColorScheme(LocalContext.current)
-    else -> GoldScheme
+    else -> VelvetScheme
 }
 
 @Composable
-fun MosalsalatTheme(theme: String = Settings.THEME_GOLD, content: @Composable () -> Unit) {
+fun MosalsalatTheme(theme: String = Settings.THEME_VELVET, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colorSchemeFor(theme), typography = AppTypography, content = content)
+}
+
+/** A small round sample of a theme for the theme choice: its page colour with its accent. */
+@Composable
+fun ThemeSwatch(theme: String) {
+    val (page, accent) = when (theme) {
+        Settings.THEME_MAJLIS -> MajlisScheme.background to MajlisScheme.primary
+        Settings.THEME_PAPER -> PaperScheme.background to PaperScheme.primary
+        Settings.THEME_BLACK -> BlackScheme.background to BlackScheme.primary
+        else -> VelvetScheme.background to VelvetScheme.primary
+    }
+    androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.size(18.dp)) {
+        val r = size.minDimension / 2
+        drawCircle(page, r)
+        drawCircle(accent, r * 0.45f, center.copy(x = center.x + r * 0.3f, y = center.y + r * 0.3f))
+        drawCircle(Color(0x66808080), r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+    }
 }

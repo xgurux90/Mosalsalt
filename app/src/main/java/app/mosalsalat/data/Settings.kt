@@ -59,9 +59,9 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("locale_init", false)
         set(v) = prefs.edit { putBoolean("locale_init", v) }
 
-    private val _theme = MutableStateFlow(prefs.getString("theme", THEME_GOLD) ?: THEME_GOLD)
+    private val _theme = MutableStateFlow(normalizeTheme(prefs.getString("theme", null)))
 
-    /** One of [THEME_GOLD], [THEME_BLACK], [THEME_DYNAMIC]. */
+    /** One of [THEME_VELVET], [THEME_MAJLIS], [THEME_PAPER], [THEME_BLACK], [THEME_DYNAMIC], [THEME_AUTO]. */
     val theme: StateFlow<String> = _theme.asStateFlow()
 
     fun setTheme(value: String) {
@@ -218,12 +218,24 @@ class Settings(context: Context) {
         set(v) = prefs.edit { putBoolean("asked_notif", v) }
 
     companion object {
-        const val THEME_GOLD = "gold"
+        /** Deep wine and rose gold (the default). */
+        const val THEME_VELVET = "velvet"
+        /** Warm brown, saffron and turquoise. */
+        const val THEME_MAJLIS = "majlis"
+        /** Light: ink on paper with a vermilion accent (phones only). */
+        const val THEME_PAPER = "paper"
         const val THEME_BLACK = "black"
         const val THEME_DYNAMIC = "dynamic"
-        const val THEME_CREAM = "cream"
-        /** Follows the phone: Cream in light mode, Gold in dark mode. */
+        /** Follows the phone: Paper in light mode, Velvet in dark mode. */
         const val THEME_AUTO = "auto"
+
+        /** Saved choices from older versions: dark gold is now Majlis, cream is now Paper. */
+        fun normalizeTheme(saved: String?): String = when (saved) {
+            "gold" -> THEME_MAJLIS
+            "cream" -> THEME_PAPER
+            THEME_VELVET, THEME_MAJLIS, THEME_PAPER, THEME_BLACK, THEME_DYNAMIC, THEME_AUTO -> saved
+            else -> THEME_VELVET
+        }
         const val SUBS_OFF = "off"
         val TEXT_SCALES = listOf(1f, 1.15f, 1.3f)
 

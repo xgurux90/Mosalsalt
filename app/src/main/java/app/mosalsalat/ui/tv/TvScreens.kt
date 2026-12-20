@@ -405,6 +405,20 @@ fun TvSettingsScreen(nav: TvNav) {
                         onClick = { settings.setTextScale(sc) })
                 }
             }
+            // Colours: the dark themes (Paper, the light one, is for phones).
+            val theme by settings.theme.collectAsStateWithLifecycle()
+            Section(stringResource(R.string.settings_theme))
+            Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                for ((value, label) in listOf(
+                    Settings.THEME_VELVET to R.string.theme_velvet,
+                    Settings.THEME_MAJLIS to R.string.theme_majlis,
+                    Settings.THEME_BLACK to R.string.theme_black,
+                )) {
+                    val chosen = theme == value || (value == Settings.THEME_VELVET && (theme == Settings.THEME_PAPER || theme == Settings.THEME_AUTO))
+                    TvButton(stringResource(label), if (chosen) Icons.Filled.Check else null, primary = chosen,
+                        onClick = { settings.setTheme(value) })
+                }
+            }
             // Arrange Home: Select shows / hides a part; the button under it moves it up (earlier on Home).
             run {
                 val S = app.mosalsalat.ui.home.HomeSections
