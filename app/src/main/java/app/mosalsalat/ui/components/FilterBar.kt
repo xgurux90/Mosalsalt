@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package app.mosalsalat.ui.components
 
@@ -91,14 +91,29 @@ fun FilterBar(
     onChange: (Filter) -> Unit,
     modifier: Modifier = Modifier,
     showSort: Boolean = true,
+    /** Wrap onto several lines (the filters sheet) instead of one scrolling line. */
+    wrap: Boolean = false,
 ) {
-    Row(
-        modifier
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    if (wrap) {
+        androidx.compose.foundation.layout.FlowRow(
+            modifier.padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) { FilterChips(index, filter, onChange, showSort) }
+    } else {
+        Row(
+            modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { FilterChips(index, filter, onChange, showSort) }
+    }
+}
+
+@Composable
+private fun FilterChips(index: CatalogIndex, filter: Filter, onChange: (Filter) -> Unit, showSort: Boolean) {
+    run {
         Labels.kinds.forEach { k ->
             FilterChip(
                 selected = filter.kind == k,

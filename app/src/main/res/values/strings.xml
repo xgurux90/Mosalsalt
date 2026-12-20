@@ -146,7 +146,6 @@
     <string name="row_similar">مسلسلات مشابهة</string>
     <string name="row_top_rated">الأعلى تقييماً</string>
     <string name="settings_theme">المظهر</string>
-    <string name="theme_gold">ذهبي داكن</string>
     <string name="theme_black">أسود</string>
     <string name="theme_dynamic">ألوان الجهاز</string>
     <string name="share">مشاركة</string>
@@ -209,7 +208,6 @@
     <string name="tv_stop">إيقاف</string>
     <string name="tv_switch_profile">تبديل الملف</string>
     <string name="tv_who_watching">من يشاهد؟</string>
-    <string name="theme_cream">كريمي فاتح</string>
     <string name="ep_up_next">التالية لك</string>
     <string name="ep_minutes_left">متبقٍ %1$d د</string>
     <string name="tv_use_youtube_app">التشغيل في تطبيق يوتيوب</string>
@@ -431,4 +429,15 @@
     <string name="kids_allowed_search">ابحث عن مسلسل</string>
     <string name="kids_allowed_help">يرى الطفل المسلسلات المختارة فقط، في كل الشاشات.</string>
     <string name="done">تم</string>
+    <string name="theme_velvet">مخملي</string>
+    <string name="theme_majlis">مجلس</string>
+    <string name="theme_paper">ورقي فاتح</string>
+    <string name="home_menu">القائمة</string>
+    <string name="filters">الفلاتر</string>
+    <string name="series_tab_episodes">الحلقات</string>
+    <string name="series_tab_details">التفاصيل</string>
+    <string name="series_tab_similar">مشابهة</string>
+    <string name="search_trending">رائج الآن</string>
+    <string name="search_browse_genres">تصفّح حسب النوع</string>
+    <string name="more_actions">المزيد</string>
 </resources>

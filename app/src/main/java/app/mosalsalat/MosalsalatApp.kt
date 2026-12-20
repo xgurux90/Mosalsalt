@@ -42,6 +42,7 @@ class MosalsalatApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        warmFonts()
         CrashLog.install(this)
         CrashLog.watchFreezes(this)
         container = AppContainer(this)
@@ -56,6 +57,20 @@ class MosalsalatApp : Application(), SingletonImageLoader.Factory {
             runCatching { CatalogRefreshWorker.schedule(this@MosalsalatApp) }
             preconnect()
         }
+    }
+
+    /** Reads the app's fonts on a background thread while the app starts. The first screen needs
+     *  them (the app name is in calligraphy), and Android keeps a loaded font, so the first frame
+     *  finds them ready instead of reading them from the APK on the main thread. */
+    private fun warmFonts() {
+        Thread({
+            for (id in FIRST_SCREEN_FONTS) {
+                runCatching {
+                    if (android.os.Build.VERSION.SDK_INT >= 26) resources.getFont(id)
+                    else androidx.core.content.res.ResourcesCompat.getFont(this, id)
+                }
+            }
+        }, "font-warmup").apply { priority = Thread.NORM_PRIORITY - 1 }.start()
     }
 
     /** Opens the connections to the artwork servers now (DNS + TLS, ~0.3–1 s on slow networks),
@@ -100,6 +115,11 @@ class MosalsalatApp : Application(), SingletonImageLoader.Factory {
             .build()
     }
 }
+
+private val FIRST_SCREEN_FONTS = intArrayOf(
+    R.font.ibm_plex_arabic_regular, R.font.ibm_plex_arabic_medium, R.font.aref_ruqaa_bold,
+    R.font.ibm_plex_arabic_semibold, R.font.ibm_plex_arabic_bold,
+)
 
 private val PRECONNECT = listOf("https://i.ytimg.com/", "https://image.tmdb.org/")
 

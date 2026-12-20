@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,12 +50,32 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Tab
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Surface
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import app.mosalsalat.ui.LocalBarSpace
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -99,7 +118,6 @@ import app.mosalsalat.ui.components.SectionHeader
 import app.mosalsalat.ui.components.SeriesRow
 import app.mosalsalat.ui.components.Top10Row
 import app.mosalsalat.ui.components.flagOf
-import app.mosalsalat.ui.components.sharedPoster
 import app.mosalsalat.ui.components.shimmer
 import app.mosalsalat.ui.countryLabel
 import app.mosalsalat.ui.genreLabel
@@ -120,66 +138,166 @@ fun HomeScreen(nav: Nav) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val kind = Labels.kinds[tab]
 
-    Scaffold(
-        topBar = {
-            Column {
-            TopAppBar(
-                title = {
-                    Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            index?.let { idx ->
-                                Discover.surprise(idx.ofKind(kind).ifEmpty { idx.catalog.series })?.let {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    nav.openSeries(it.id)
-                                }
-                            }
-                        },
-                        enabled = index != null,
-                    ) { Icon(Icons.Filled.Casino, stringResource(R.string.surprise_me)) }
-                    IconButton(onClick = nav::stats) { Icon(Icons.Filled.BarChart, stringResource(R.string.stats_title)) }
-                    IconButton(onClick = nav::settings) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
-                },
-            )
-            PrimaryTabRow(selectedTabIndex = tab) {
-                Labels.kinds.forEachIndexed { i, k ->
-                    Tab(
-                        selected = tab == i,
-                        onClick = { tab = i },
-                        text = { Text(stringResource(Labels.kindRes(k)), fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal) },
-                    )
-                }
-            }
-            }
-        },
-    ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = state.refreshing,
-            onRefresh = { container.catalog.refreshAsync() },
-            modifier = Modifier.fillMaxSize().padding(padding),
-        ) {
-            if (index == null || index.catalog.series.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (state.refreshing) {
-                        FirstLoad(state.progress)
-                    } else {
-                        EmptyState(
-                            title = stringResource(R.string.catalog_empty_title),
-                            body = state.error?.let { stringResource(R.string.catalog_error, it) }
-                                ?: stringResource(R.string.catalog_empty_body),
-                            art = if (state.error != null) EmptyArt.OFFLINE else EmptyArt.SPARKLE,
-                        ) {
-                            Button(onClick = { container.catalog.refreshAsync() }) { Text(stringResource(R.string.retry)) }
-                        }
+    val listState = rememberLazyListState()
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    // Height of the bar over the top of Home (it changes with the text size).
+    val density = LocalDensity.current
+    var headerHeight by remember { mutableStateOf(statusTop + 100.dp) }
+
+    PullToRefreshBox(
+        isRefreshing = state.refreshing,
+        onRefresh = { container.catalog.refreshAsync() },
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        if (index == null || index.catalog.series.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(top = headerHeight), contentAlignment = Alignment.Center) {
+                if (state.refreshing) {
+                    FirstLoad(state.progress)
+                } else {
+                    EmptyState(
+                        title = stringResource(R.string.catalog_empty_title),
+                        body = state.error?.let { stringResource(R.string.catalog_error, it) }
+                            ?: stringResource(R.string.catalog_empty_body),
+                        art = if (state.error != null) EmptyArt.OFFLINE else EmptyArt.SPARKLE,
+                    ) {
+                        Button(onClick = { container.catalog.refreshAsync() }) { Text(stringResource(R.string.retry)) }
                     }
                 }
-            } else if (index.ofKind(kind).isEmpty()) {
-                EmptyState(stringResource(R.string.kind_empty))
-            } else {
-                HomeContent(nav, index, user, kind)
             }
+        } else if (index.ofKind(kind).isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(top = headerHeight)) { EmptyState(stringResource(R.string.kind_empty)) }
+        } else {
+            HomeContent(nav, index, user, kind, listState, headerHeight)
+        }
+        HomeTopBar(
+            statusTop = statusTop,
+            tab = tab,
+            onTab = { tab = it },
+            listState = listState,
+            onSurprise = if (index == null) null else ({
+                Discover.surprise(index.ofKind(kind).ifEmpty { index.catalog.series })?.let {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    nav.openSeries(it.id)
+                }
+            }),
+            onStats = nav::stats,
+            onSettings = nav::settings,
+            modifier = Modifier.onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
+        )
+    }
+}
+
+/**
+ * The top of Home, over the banner: the app's name, the Series / Programmes / Cartoons switch
+ * and one menu button (surprise me, stats, settings). Clear over the artwork; it fills in with the
+ * page colour once the banner has scrolled away (the fill is drawn only, nothing recomposes).
+ */
+@Composable
+private fun HomeTopBar(
+    statusTop: Dp,
+    tab: Int,
+    onTab: (Int) -> Unit,
+    listState: LazyListState,
+    onSurprise: (() -> Unit)?,
+    onStats: () -> Unit,
+    onSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val scrolled by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 120 }
+    }
+    val fill = animateFloatAsState(if (scrolled) 1f else 0f, label = "home-bar")
+    val page = colors.background
+    val light = page.luminance() > 0.5f
+    Column(
+        modifier
+            .fillMaxWidth()
+            .drawBehind {
+                // A soft shade keeps the status bar and the switch readable over bright artwork.
+                drawRect(Brush.verticalGradient(listOf(Color(if (light) 0x55000000 else 0x88000000), Color.Transparent)))
+                drawRect(page.copy(alpha = fill.value * 0.97f))
+            }
+            .padding(top = statusTop),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.app_name),
+                // No blurred shadow: the bar sits on a dark fade already, and it is redrawn on every scroll frame.
+                style = titleLettering(24f, shadow = false),
+                color = colors.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            HomeMenu(onSurprise, onStats, onSettings)
+        }
+        KindSwitch(tab, onTab, Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp))
+    }
+}
+
+/** Series / Programmes / Cartoons as one small pill with the chosen part lit. */
+@Composable
+private fun KindSwitch(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = colors.surfaceContainerHigh.copy(alpha = 0.88f),
+        contentColor = colors.onSurface,
+        modifier = modifier,
+    ) {
+        Row(Modifier.selectableGroup().padding(3.dp)) {
+            Labels.kinds.forEachIndexed { i, k ->
+                val selected = tab == i
+                Text(
+                    stringResource(Labels.kindRes(k)),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) colors.onPrimary else colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (selected) colors.primary else Color.Transparent)
+                        .selectable(selected = selected, onClick = { onTab(i) }, role = Role.Tab)
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+/** One button for the extras that used to crowd the top of Home. */
+@Composable
+private fun HomeMenu(onSurprise: (() -> Unit)?, onStats: () -> Unit, onSettings: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)) {
+            IconButton(onClick = { open = true }) {
+                Icon(Icons.Filled.MoreVert, stringResource(R.string.home_menu))
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (onSurprise != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.surprise_me)) },
+                    leadingIcon = { Icon(Icons.Filled.Casino, null) },
+                    onClick = { open = false; onSurprise() },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.stats_title)) },
+                leadingIcon = { Icon(Icons.Filled.BarChart, null) },
+                onClick = { open = false; onStats() },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.settings)) },
+                leadingIcon = { Icon(Icons.Filled.Settings, null) },
+                onClick = { open = false; onSettings() },
+            )
         }
     }
 }
@@ -251,7 +369,7 @@ object HomeWarmup {
 }
 
 @Composable
-private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: String) {
+private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: String, listState: LazyListState, headerHeight: Dp) {
     // "Not for me" series are kept out of suggestions; loved ones seed more of the same.
     val disliked = rememberCached("h.disliked", user.ratings) { user.disliked }
     val homeCountries = Labels.favouriteCountries
@@ -475,10 +593,12 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
             }
         },
     )
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     app.mosalsalat.ui.ScrollToTopOnReselect(app.mosalsalat.ui.Routes.HOME) { listState.animateScrollToItem(0) }
-    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
-        if (featured.isNotEmpty()) {
+    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp + LocalBarSpace.current)) {
+        if (featured.isEmpty()) {
+            // No banner: the rows start below the bar at the top.
+            item(key = "top-space") { Spacer(Modifier.height(headerHeight)) }
+        } else {
             item(key = "featured") {
                 FeaturedBanner(
                     featured,
@@ -502,6 +622,10 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
     }
 }
 
+/**
+ * The full-bleed banner at the top of Home: the artwork runs edge to edge (under the status bar
+ * and the bar over it) and fades into the page, with the title, details and buttons on the fade.
+ */
 @Composable
 private fun FeaturedBanner(
     items: List<Series>,
@@ -517,86 +641,67 @@ private fun FeaturedBanner(
             if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % items.size)
         }
     }
-    Column(Modifier.padding(top = 4.dp)) {
-        HorizontalPager(
-            state = pager,
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            pageSpacing = 10.dp,
-        ) { page ->
-            val s = items[page]
+    val page = MaterialTheme.colorScheme.background
+    val onPage = MaterialTheme.colorScheme.onBackground
+    val light = page.luminance() > 0.5f
+    Box(Modifier.fillMaxWidth().heroHeight()) {
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { i ->
+            val s = items[i]
             val key = "banner/${s.id}"
             Box(
                 Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 10f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .shimmer()
+                    .fillMaxSize()
+                    .then(s.color?.let { Modifier.background(Color(0xFF000000.toInt() or it)) } ?: Modifier.shimmer())
                     .clickable { onOpen(s, key) },
             ) {
                 AsyncImage(
-                    model = s.backdrop ?: s.thumb,
+                    model = s.backdrop ?: s.art ?: s.thumb,
                     contentDescription = s.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
+                // Into the page colour at the bottom, where the text sits.
                 Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x33000000), Color(0xF0000000)))),
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent, 0.42f to Color.Transparent,
+                            0.72f to page.copy(alpha = 0.82f), 1f to page,
+                        ),
+                    ),
                 )
-                Row(
-                    Modifier.align(Alignment.BottomStart).padding(14.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    if (s.poster != null) {
-                        AsyncImage(
-                            model = s.poster,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .width(64.dp)
-                                .aspectRatio(2f / 3f)
-                                .sharedPoster(key)
-                                .clip(RoundedCornerShape(8.dp)),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(s.title, style = titleLettering(26f), color = Color.White,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            listOfNotNull(
-                                s.year?.toString(),
-                                s.countries.firstOrNull()?.let { flagOf(it) },
-                                s.genres.firstOrNull()?.let { genreLabel(it) },
-                                plural(R.plurals.episodes_count, s.episodeCount, s.episodeCount),
-                            ).joinToString(" • "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xDDFFFFFF),
-                            maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { onPlay(s) }) {
-                                Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(R.string.watch_now))
-                            }
-                            val listed = inMyList(s)
-                            FilledTonalButton(onClick = { container.userData.toggleMyList(s) }) {
-                                Icon(if (listed) Icons.Filled.Check else Icons.Filled.Add, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(R.string.nav_mylist))
-                            }
+                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 26.dp)) {
+                    Text(s.title, style = titleLettering(30f, shadow = !light), color = onPage,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(
+                            s.year?.toString(),
+                            s.countries.firstOrNull()?.let { flagOf(it) },
+                            s.genres.firstOrNull()?.let { genreLabel(it) },
+                            plural(R.plurals.episodes_count, s.episodeCount, s.episodeCount),
+                        ).joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = onPage.copy(alpha = 0.8f),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onPlay(s) }) {
+                            Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.watch_now), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        val listed = inMyList(s)
+                        FilledTonalButton(onClick = { container.userData.toggleMyList(s) }) {
+                            Icon(if (listed) Icons.Filled.Check else Icons.Filled.Add, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.nav_mylist), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-        ) {
+        // Which slide: small dots at the bottom edge.
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) {
             repeat(items.size) { i ->
                 val selected = i == pager.currentPage
                 Box(
@@ -612,6 +717,14 @@ private fun FeaturedBanner(
             }
         }
     }
+}
+
+/** The banner's height: a little taller than wide on phones, kept to 520 dp on big screens. */
+private fun Modifier.heroHeight(): Modifier = layout { measurable, constraints ->
+    val w = constraints.maxWidth
+    val h = minOf((w * 1.08f).toInt(), 520.dp.roundToPx())
+    val p = measurable.measure(constraints.copy(minWidth = w, maxWidth = w, minHeight = h, maxHeight = h))
+    layout(w, h) { p.place(0, 0) }
 }
 
 /** Title of a mood row (Discover.moods). */

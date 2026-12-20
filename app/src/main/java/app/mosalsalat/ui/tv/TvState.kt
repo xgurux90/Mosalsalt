@@ -112,7 +112,7 @@ val LocalTvChrome = staticCompositionLocalOf { TvChrome() }
 
 /** Colour taken from the series on screen; the focus glow and tints follow it. */
 val LocalTvAccent = staticCompositionLocalOf<State<androidx.compose.ui.graphics.Color>> {
-    mutableStateOf(androidx.compose.ui.graphics.Color(0xFFE8A93A))
+    mutableStateOf(androidx.compose.ui.graphics.Color(0xFFECB59E))
 }
 
 /** True while a kids profile is active. */

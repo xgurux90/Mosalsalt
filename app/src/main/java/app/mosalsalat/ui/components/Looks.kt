@@ -48,11 +48,12 @@ import coil3.compose.AsyncImage
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Accent colour per kind: series gold, programmes teal, cartoons coral. */
+/** Accent colour per kind, from the theme: series the accent, programmes the second colour, cartoons coral. */
+@Composable
 fun kindAccent(kind: String): Color = when (kind) {
-    Series.KIND_SHOW -> Color(0xFF3BB3A9)
+    Series.KIND_SHOW -> MaterialTheme.colorScheme.tertiary
     Series.KIND_CARTOON -> Color(0xFFE8775A)
-    else -> Color(0xFFE2A63B)
+    else -> MaterialTheme.colorScheme.primary
 }
 
 /**
@@ -112,12 +113,13 @@ enum class BadgeStyle { NEW, RAMADAN, ONGOING, COMPLETE, COUNT, NEUTRAL }
 
 @Composable
 fun AppBadge(text: String, style: BadgeStyle, modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
     val (bg, fg) = when (style) {
-        BadgeStyle.NEW -> Color(0xFFE5484D) to Color.White
-        BadgeStyle.RAMADAN -> Color(0xE612413D) to Color(0xFFB4F1E9)
-        BadgeStyle.ONGOING -> Color(0xE6E2A63B) to Color(0xFF1E1300)
-        BadgeStyle.COMPLETE -> Color(0xCC2A2D36) to Color(0xFFE8E6E3)
-        BadgeStyle.COUNT -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
+        BadgeStyle.NEW -> c.secondary to c.onSecondary
+        BadgeStyle.RAMADAN -> c.tertiary.copy(alpha = 0.92f) to c.onTertiary
+        BadgeStyle.ONGOING -> c.primary.copy(alpha = 0.92f) to c.onPrimary
+        BadgeStyle.COMPLETE -> c.surfaceContainerHighest.copy(alpha = 0.85f) to c.onSurface
+        BadgeStyle.COUNT -> c.primary to c.onPrimary
         BadgeStyle.NEUTRAL -> Color(0xB3000000) to Color.White
     }
     Box(modifier.background(bg, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp)) {

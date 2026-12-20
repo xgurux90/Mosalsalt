@@ -144,7 +144,6 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="row_similar">More like this</string>
     <string name="row_top_rated">Top rated</string>
     <string name="settings_theme">Appearance</string>
-    <string name="theme_gold">Dark gold</string>
     <string name="theme_black">Pure black</string>
     <string name="theme_dynamic">Device colours</string>
     <string name="share">Share</string>
@@ -207,7 +206,6 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="tv_stop">Stop</string>
     <string name="tv_switch_profile">Switch profile</string>
     <string name="tv_who_watching">Who\'s watching?</string>
-    <string name="theme_cream">Cream (light)</string>
     <string name="ep_up_next">Up next</string>
     <string name="ep_minutes_left">%1$d min left</string>
     <string name="tv_use_youtube_app">Play in the YouTube app</string>
@@ -429,4 +427,15 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="kids_allowed_search">Find a series</string>
     <string name="kids_allowed_help">The child sees only the chosen series, on every screen.</string>
     <string name="done">Done</string>
+    <string name="theme_velvet">Velvet</string>
+    <string name="theme_majlis">Majlis</string>
+    <string name="theme_paper">Paper (light)</string>
+    <string name="home_menu">Menu</string>
+    <string name="filters">Filters</string>
+    <string name="series_tab_episodes">Episodes</string>
+    <string name="series_tab_details">Details</string>
+    <string name="series_tab_similar">More like this</string>
+    <string name="search_trending">Trending now</string>
+    <string name="search_browse_genres">Browse by category</string>
+    <string name="more_actions">More</string>
 </resources>

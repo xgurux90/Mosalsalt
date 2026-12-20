@@ -34,6 +34,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The numbers swing with the runner's hardware: note it, to tell a slow machine from a slow app.
+      - name: Runner hardware
+        run: |
+          echo "::notice::$(lscpu | sed -n 's/^Model name: *//p' | head -1), $(nproc) cores"
+
       - name: Bundle the latest catalog snapshot
         run: |
           mkdir -p app/src/main/assets

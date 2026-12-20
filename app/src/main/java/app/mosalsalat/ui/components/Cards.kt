@@ -5,6 +5,7 @@ package app.mosalsalat.ui.components
 import androidx.compose.ui.semantics.heading
 
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 
 import androidx.compose.material.icons.filled.VisibilityOff
 
@@ -78,7 +79,6 @@ import app.mosalsalat.core.Series
 import app.mosalsalat.data.ContinueItem
 import app.mosalsalat.data.resumePoint
 import app.mosalsalat.ui.seriesMeta
-import app.mosalsalat.ui.theme.NewBadge
 import app.mosalsalat.ui.theme.titleLettering
 import app.mosalsalat.util.YouTubeLinks
 import coil3.compose.AsyncImage
@@ -121,6 +121,7 @@ fun PosterImage(
     sharedKey: String? = null,
 ) {
     val now = remember { System.currentTimeMillis() / 1000 }
+    val newLabel = stringResource(R.string.badge_new)
     Box(
         modifier
             .sharedPoster(sharedKey)
@@ -140,28 +141,17 @@ fun PosterImage(
             GeneratedPoster(series)
         }
         if (showBadges) {
-            val isNew = series.updatedAt >= now - WEEK
-            when {
-                badge != null -> AppBadge(badge, BadgeStyle.COUNT, Modifier.align(Alignment.TopStart).padding(5.dp))
-                isNew -> AppBadge(stringResource(R.string.badge_new), BadgeStyle.NEW, Modifier.align(Alignment.TopStart).padding(5.dp))
-                series.isOngoing -> AppBadge(stringResource(R.string.status_ongoing), BadgeStyle.ONGOING,
-                    Modifier.align(Alignment.TopStart).padding(5.dp))
-            }
-            val flags = series.countries.take(2).joinToString(" ") { flagOf(it) }
-            if (series.isEnglish) {
-                AppBadge("EN", BadgeStyle.NEUTRAL, Modifier.align(Alignment.TopEnd).padding(5.dp))
-            } else if (flags.isNotBlank()) {
-                Text(flags, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp))
-            }
-            Row(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(5.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                series.ramadan?.let {
-                    // with big text the poster is too narrow for both: the Ramadan year gives way
-                    AppBadge("☾ $it", BadgeStyle.RAMADAN, Modifier.weight(1f, fill = false).padding(end = 4.dp))
-                } ?: Spacer(Modifier.size(1.dp))
-                AppBadge(stringResource(R.string.episodes_short, series.episodeCount), BadgeStyle.NEUTRAL)
+            // One mark at most, so the artwork shows: a count when a row asks for one (new episodes,
+            // episodes left), else a thin accent line when episodes arrived this week. Flags, the
+            // language, Ramadan and episode counts are on the series page.
+            if (badge != null) {
+                AppBadge(badge, BadgeStyle.COUNT, Modifier.align(Alignment.TopStart).padding(5.dp))
+            } else if (series.updatedAt >= now - WEEK) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)
+                        .background(MaterialTheme.colorScheme.secondary)
+                        .semantics { contentDescription = newLabel },
+                )
             }
         }
     }

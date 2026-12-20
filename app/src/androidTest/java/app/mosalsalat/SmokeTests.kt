@@ -98,6 +98,8 @@ class PhoneSmokeTest {
             for (tab in listOf(R.string.nav_browse, R.string.nav_search, R.string.nav_mylist, R.string.nav_home)) {
                 Setup.clickText(rule, tab)
             }
+            // Settings is in Home's menu (with stats and surprise me).
+            Setup.clickIcon(rule, R.string.home_menu)
             Setup.clickIcon(rule, R.string.settings)
             Setup.clickText(rule, R.string.licenses_title)
             Setup.device.pressBack()

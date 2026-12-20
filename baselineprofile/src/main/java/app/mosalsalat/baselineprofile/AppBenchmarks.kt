@@ -117,9 +117,9 @@ class AppBenchmarks {
             device.pressDPadDown(); Thread.sleep(400)
             device.pressDPadCenter()
         } else {
-            // the first poster card on Home
-            device.findObject(By.scrollable(true))?.children?.firstOrNull { it.isClickable }?.click()
-                ?: device.click(device.displayWidth / 3, device.displayHeight / 2)
+            // A poster on Home. A fixed spot on the screen could land on a button or a heading
+            // when the layout changes.
+            if (!openFirstPoster()) device.click(device.displayWidth / 3, device.displayHeight * 3 / 4)
         }
         device.waitForIdle()
         Thread.sleep(2_000)
@@ -141,8 +141,25 @@ internal fun MacrobenchmarkScope.firstRunDone() {
     }
 }
 
+/** A quick swipe in the middle of the screen. Home reaches the top of the screen, and a swipe
+ *  that starts there pulls down the notification shade instead of scrolling. */
 private fun MacrobenchmarkScope.fling(direction: Direction) {
-    runCatching { device.findObject(By.scrollable(true))?.fling(direction) }
+    val x = device.displayWidth / 2
+    val high = device.displayHeight * 3 / 10
+    val low = device.displayHeight * 8 / 10
+    if (direction == Direction.DOWN) device.swipe(x, low, x, high, 6) else device.swipe(x, high, x, low, 6)
     device.waitForIdle()
     Thread.sleep(300)
+}
+
+/** Opens the first poster below Home's big picture (a tap on the picture could land on its
+ *  Watch now button). Posters are the tall tappable cards in the lower half of the screen. */
+internal fun androidx.benchmark.macro.MacrobenchmarkScope.openFirstPoster(): Boolean {
+    val poster = runCatching {
+        device.findObjects(By.clickable(true)).firstOrNull {
+            val b = it.visibleBounds
+            b.top > device.displayHeight / 2 && b.height() > device.displayHeight / 10
+        }
+    }.getOrNull() ?: return false
+    return runCatching { poster.click() }.isSuccess
 }

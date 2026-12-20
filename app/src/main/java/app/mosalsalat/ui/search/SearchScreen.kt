@@ -11,6 +11,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import android.speech.RecognizerIntent
 import android.content.Intent
 import app.mosalsalat.core.SearchResult
+import app.mosalsalat.core.Discover
+import app.mosalsalat.ui.LocalBarSpace
+import app.mosalsalat.ui.components.PosterCard
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.foundation.layout.Arrangement
@@ -154,34 +169,54 @@ fun SearchScreen(nav: Nav) {
             }
             val result = found.result
             if (debounced.isBlank()) {
-                LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                    item {
+                // Before typing: what you looked for lately, what everyone watches, and the categories.
+                val trending = app.mosalsalat.ui.components.rememberCached("s.trending", index) {
+                    Discover.topThisWeek(index.catalog.series.filter { !it.isFragment })
+                }
+                val genreRows = remember(index) { index.genres.take(12).chunked(2) }
+                LazyColumn(contentPadding = PaddingValues(bottom = 24.dp + LocalBarSpace.current)) {
+                    if (user.recentSearches.isNotEmpty()) {
+                        item(key = "recent") {
+                            SectionHeader(stringResource(R.string.search_recent))
+                            FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                user.recentSearches.forEach { q ->
+                                    SuggestionChip(onClick = { query = q }, label = { Text(q, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        icon = { Icon(Icons.Filled.History, null, Modifier.size(16.dp)) })
+                                }
+                            }
+                        }
+                    }
+                    if (trending.isNotEmpty()) {
+                        item(key = "trending") {
+                            SectionHeader(stringResource(R.string.search_trending))
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                items(trending, key = { it.id }, contentType = { "card" }) { s ->
+                                    PosterCard(s, onClick = { nav.openSeries(s.id) }, width = 104.dp)
+                                }
+                            }
+                        }
+                    }
+                    item(key = "genres-title") { SectionHeader(stringResource(R.string.search_browse_genres)) }
+                    items(genreRows.size, key = { "genres-$it" }) { r ->
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            genreRows[r].forEachIndexed { i, g ->
+                                GenreTile(genreLabel(g.value), r * 2 + i, Modifier.weight(1f)) {
+                                    nav.browse(Filter(genres = setOf(g.value)))
+                                }
+                            }
+                            if (genreRows[r].size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    item(key = "tip") {
                         Text(
                             stringResource(R.string.search_tip),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         )
-                    }
-                    if (user.recentSearches.isNotEmpty()) {
-                        item {
-                            SectionHeader(stringResource(R.string.search_recent))
-                        }
-                        items(user.recentSearches) { q ->
-                            TextButton(onClick = { query = q }, modifier = Modifier.padding(horizontal = 8.dp)) {
-                                Icon(Icons.Filled.History, null, Modifier.size(18.dp))
-                                Text("  $q")
-                            }
-                        }
-                    }
-                    item {
-                        SectionHeader(stringResource(R.string.row_genres))
-                        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            index.genres.forEach { g ->
-                                SuggestionChip(onClick = { nav.browse(Filter(genres = setOf(g.value))) },
-                                    label = { Text(genreLabel(g.value)) })
-                            }
-                        }
                     }
                 }
             } else if (result.series.isEmpty() && result.people.isEmpty() && found.key == key) {
@@ -193,7 +228,7 @@ fun SearchScreen(nav: Nav) {
                 }
             } else {
                 val suggestions = found.suggestions
-                LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = 24.dp + LocalBarSpace.current)) {
                     if (suggestions.isNotEmpty()) {
                         item {
                             LazyRow(
@@ -254,3 +289,27 @@ private data class Found(
     val guess: String?,
     val suggestions: List<String>,
 )
+
+/** A category as a coloured tile, its colour taken in turn from the theme. */
+@Composable
+private fun GenreTile(label: String, n: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val (bg, fg) = when (n % 4) {
+        0 -> c.primaryContainer to c.onPrimaryContainer
+        1 -> c.secondaryContainer to c.onSecondaryContainer
+        2 -> c.surfaceContainerHighest to c.onSurface
+        else -> c.tertiary.copy(alpha = 0.35f) to c.onSurface
+    }
+    Box(
+        modifier
+            .heightIn(min = 60.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Brush.linearGradient(listOf(bg, bg.copy(alpha = 0.55f))))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(label, color = fg, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}

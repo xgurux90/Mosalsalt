@@ -149,12 +149,16 @@ fun SettingsScreen(nav: Nav) {
             Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = theme == Settings.THEME_AUTO, onClick = { settings.setTheme(Settings.THEME_AUTO) },
                     label = { Text(stringResource(R.string.theme_auto)) })
-                FilterChip(selected = theme == Settings.THEME_GOLD, onClick = { settings.setTheme(Settings.THEME_GOLD) },
-                    label = { Text(stringResource(R.string.theme_gold)) })
-                FilterChip(selected = theme == Settings.THEME_BLACK, onClick = { settings.setTheme(Settings.THEME_BLACK) },
-                    label = { Text(stringResource(R.string.theme_black)) })
-                FilterChip(selected = theme == Settings.THEME_CREAM, onClick = { settings.setTheme(Settings.THEME_CREAM) },
-                    label = { Text(stringResource(R.string.theme_cream)) })
+                for ((value, label) in listOf(
+                    Settings.THEME_VELVET to R.string.theme_velvet,
+                    Settings.THEME_MAJLIS to R.string.theme_majlis,
+                    Settings.THEME_PAPER to R.string.theme_paper,
+                    Settings.THEME_BLACK to R.string.theme_black,
+                )) {
+                    FilterChip(selected = theme == value, onClick = { settings.setTheme(value) },
+                        label = { Text(stringResource(label)) },
+                        leadingIcon = { app.mosalsalat.ui.theme.ThemeSwatch(value) })
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     FilterChip(selected = theme == Settings.THEME_DYNAMIC, onClick = { settings.setTheme(Settings.THEME_DYNAMIC) },
                         label = { Text(stringResource(R.string.theme_dynamic)) })

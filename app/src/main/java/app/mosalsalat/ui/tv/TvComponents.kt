@@ -77,8 +77,6 @@ import app.mosalsalat.ui.components.flagOf
 import app.mosalsalat.ui.components.shimmer
 import coil3.compose.AsyncImage
 
-private val Gold = Color(0xFFE8A93A)
-
 /**
  * Remote-friendly focus look: the item lifts, grows and glows gold. Holding OK
  * calls [onLongClick] (quick menu) instead of [onClick].

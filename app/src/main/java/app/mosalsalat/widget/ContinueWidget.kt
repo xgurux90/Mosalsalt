@@ -50,7 +50,8 @@ import coil3.toBitmap
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-private val Gold = Color(0xFFE2A63B)
+/** Velvet's rose gold (the widget can't follow the app's theme). */
+private val Gold = Color(0xFFECB59E)
 private val Panel = Color(0xFF16181E)
 private val TextMain = Color(0xFFE8E6E3)
 private val TextDim = Color(0xFFB9B5AE)

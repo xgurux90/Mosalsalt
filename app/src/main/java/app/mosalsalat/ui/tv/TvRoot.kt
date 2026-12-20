@@ -630,7 +630,7 @@ private fun TvSplash(onDone: () -> Unit) {
     }
     Box(
         Modifier.fillMaxSize().alpha(all.value).background(Color(0xFF0B0B0F))
-            .arabesque(Color(0xFFE2A63B), 0.06f * textAlpha.value, 64.dp),
+            .arabesque(MaterialTheme.colorScheme.primary, 0.06f * textAlpha.value, 64.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
