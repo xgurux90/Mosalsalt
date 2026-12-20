@@ -34,11 +34,23 @@ class StartupProfile {
         device.wait(Until.hasObject(By.scrollable(true)), 20_000)
         // The screen redraws as artwork arrives: look the list up again for every move.
         repeat(3) { fling(Direction.DOWN) }
-        fling(Direction.UP)
-        for (tab in listOf(listOf("Browse", "تصفّح"), listOf("Search", "بحث"), listOf("My List", "قائمتي"), listOf("Home", "الرئيسية"))) {
+        // The bottom bar slides away while Home scrolls down: scroll back up until it shows.
+        val firstTab = listOf("Browse", "تصفّح")
+        repeat(4) {
+            if (firstTab.any { device.hasObject(By.text(it)) }) return@repeat
+            fling(Direction.UP)
+        }
+        for (tab in listOf(firstTab, listOf("Search", "بحث"), listOf("My List", "قائمتي"), listOf("Home", "الرئيسية"))) {
             runCatching { tab.firstNotNullOfOrNull { device.findObject(By.text(it)) }?.click() }
             device.waitForIdle()
             Thread.sleep(1_000)
         }
+        // A series page: the first series on Home, then back.
+        device.wait(Until.hasObject(By.scrollable(true)), 10_000)
+        runCatching { device.findObject(By.scrollable(true))?.findObject(By.clickable(true))?.click() }
+        device.waitForIdle()
+        Thread.sleep(2_000)
+        device.pressBack()
+        device.waitForIdle()
     }
 }
