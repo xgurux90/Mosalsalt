@@ -10,7 +10,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 private fun androidx.benchmark.macro.MacrobenchmarkScope.fling(direction: Direction) {
-    runCatching { device.findObject(By.scrollable(true))?.fling(direction) }
+    runCatching {
+        device.findObject(By.scrollable(true))?.run {
+            // Home reaches the top of the screen: a swipe that starts there pulls down the
+            // notification shade instead of scrolling. Keep it away from both edges.
+            setGestureMargins(0, device.displayHeight / 6, 0, device.displayHeight / 8)
+            fling(direction)
+        }
+    }
     device.waitForIdle()
     Thread.sleep(500)
 }
@@ -54,7 +61,11 @@ class StartupProfile {
         }
         note("before tabs")
         for (tab in listOf(firstTab, listOf("Search", "بحث"), listOf("My List", "قائمتي"), listOf("Home", "الرئيسية"))) {
-            val found = runCatching { tab.firstNotNullOfOrNull { device.findObject(By.text(it)) }?.also { it.click() } }
+            val found = runCatching {
+                fun find() = tab.firstNotNullOfOrNull { device.findObject(By.text(it)) }
+                // Search opens the keyboard, which covers the bar: Back closes it.
+                (find() ?: run { device.pressBack(); device.waitForIdle(); Thread.sleep(500); find() })?.also { it.click() }
+            }
             device.waitForIdle()
             Thread.sleep(1_000)
             note("tab ${tab[0]} found=${found.getOrNull() != null} error=${found.exceptionOrNull()?.javaClass?.simpleName}")

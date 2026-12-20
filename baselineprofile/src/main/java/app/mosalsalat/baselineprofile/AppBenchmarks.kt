@@ -143,7 +143,14 @@ internal fun MacrobenchmarkScope.firstRunDone() {
 }
 
 private fun MacrobenchmarkScope.fling(direction: Direction) {
-    runCatching { device.findObject(By.scrollable(true))?.fling(direction) }
+    runCatching {
+        device.findObject(By.scrollable(true))?.run {
+            // Home reaches the top of the screen: a swipe that starts there pulls down the
+            // notification shade instead of scrolling. Keep it away from both edges.
+            setGestureMargins(0, device.displayHeight / 6, 0, device.displayHeight / 8)
+            fling(direction)
+        }
+    }
     device.waitForIdle()
     Thread.sleep(300)
 }
