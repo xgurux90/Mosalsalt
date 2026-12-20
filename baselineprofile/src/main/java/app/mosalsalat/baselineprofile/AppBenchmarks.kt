@@ -142,15 +142,13 @@ internal fun MacrobenchmarkScope.firstRunDone() {
     }
 }
 
+/** A quick swipe in the middle of the screen. Home reaches the top of the screen, and a swipe
+ *  that starts there pulls down the notification shade instead of scrolling. */
 private fun MacrobenchmarkScope.fling(direction: Direction) {
-    runCatching {
-        device.findObject(By.scrollable(true))?.run {
-            // Home reaches the top of the screen: a swipe that starts there pulls down the
-            // notification shade instead of scrolling. Keep it away from both edges.
-            setGestureMargins(0, device.displayHeight / 6, 0, device.displayHeight / 8)
-            fling(direction)
-        }
-    }
+    val x = device.displayWidth / 2
+    val high = device.displayHeight * 3 / 10
+    val low = device.displayHeight * 8 / 10
+    if (direction == Direction.DOWN) device.swipe(x, low, x, high, 6) else device.swipe(x, high, x, low, 6)
     device.waitForIdle()
     Thread.sleep(300)
 }

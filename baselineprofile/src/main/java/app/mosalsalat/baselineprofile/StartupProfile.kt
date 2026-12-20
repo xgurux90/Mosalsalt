@@ -9,15 +9,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+/** A quick swipe in the middle of the screen. Home reaches the top of the screen, and a swipe
+ *  that starts there pulls down the notification shade instead of scrolling. */
 private fun androidx.benchmark.macro.MacrobenchmarkScope.fling(direction: Direction) {
-    runCatching {
-        device.findObject(By.scrollable(true))?.run {
-            // Home reaches the top of the screen: a swipe that starts there pulls down the
-            // notification shade instead of scrolling. Keep it away from both edges.
-            setGestureMargins(0, device.displayHeight / 6, 0, device.displayHeight / 8)
-            fling(direction)
-        }
-    }
+    val x = device.displayWidth / 2
+    val high = device.displayHeight * 3 / 10
+    val low = device.displayHeight * 8 / 10
+    if (direction == Direction.DOWN) device.swipe(x, low, x, high, 6) else device.swipe(x, high, x, low, 6)
     device.waitForIdle()
     Thread.sleep(500)
 }
@@ -51,16 +49,8 @@ class StartupProfile {
         }
         device.wait(Until.hasObject(By.scrollable(true)), 20_000)
         note("home")
-        // The screen redraws as artwork arrives: look the list up again for every move.
-        repeat(3) { fling(Direction.DOWN) }
-        // The bottom bar slides away while Home scrolls down: scroll back up until it shows.
-        val firstTab = listOf("Browse", "تصفّح")
-        repeat(4) {
-            if (firstTab.any { device.hasObject(By.text(it)) }) return@repeat
-            fling(Direction.UP)
-        }
-        note("before tabs")
-        for (tab in listOf(firstTab, listOf("Search", "بحث"), listOf("My List", "قائمتي"), listOf("Home", "الرئيسية"))) {
+        // The tabs first, while the bottom bar shows (it slides away when Home scrolls down).
+        for (tab in listOf(listOf("Browse", "تصفّح"), listOf("Search", "بحث"), listOf("My List", "قائمتي"), listOf("Home", "الرئيسية"))) {
             val found = runCatching {
                 fun find() = tab.firstNotNullOfOrNull { device.findObject(By.text(it)) }
                 // Search opens the keyboard, which covers the bar: Back closes it.
@@ -68,9 +58,9 @@ class StartupProfile {
             }
             device.waitForIdle()
             Thread.sleep(1_000)
-            note("tab ${tab[0]} found=${found.getOrNull() != null} error=${found.exceptionOrNull()?.javaClass?.simpleName}")
+            note("tab ${tab[0]} found=${found.getOrNull() != null}")
         }
-        // A series page: the first series on Home, then back.
+        // A series page: the first series on Home (the big picture at the top), then back.
         device.wait(Until.hasObject(By.scrollable(true)), 10_000)
         runCatching { device.findObject(By.scrollable(true))?.findObject(By.clickable(true))?.click() }
         device.waitForIdle()
@@ -78,5 +68,10 @@ class StartupProfile {
         note("series")
         device.pressBack()
         device.waitForIdle()
+        Thread.sleep(1_000)
+        // Then scrolling Home.
+        repeat(3) { fling(Direction.DOWN) }
+        fling(Direction.UP)
+        note("scrolled")
     }
 }
