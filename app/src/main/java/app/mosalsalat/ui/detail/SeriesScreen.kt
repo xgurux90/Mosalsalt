@@ -24,6 +24,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +50,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -575,12 +576,13 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                     Column(Modifier.fillMaxWidth().background(background).padding(top = 6.dp)) {
                         SeriesTabs(tabs.map { stringResource(it) }, page) { page = it }
                         if (page == 0 && series.seasons.size > 1) {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
+                            // A plain scrolling row: a series has few seasons, so no lazy list is needed.
+                            Row(
+                                Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(top = 4.dp),
                             ) {
-                                itemsIndexed(series.seasons, key = { _, s -> s.n }) { i, s ->
+                                series.seasons.forEachIndexed { i, s ->
                                     FilterChip(selected = i == seasonIdx, onClick = { seasonIdx = i },
                                         label = { Text(stringResource(R.string.season_n, s.n)) })
                                 }
@@ -601,7 +603,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                 Button(
                     onClick = { nav.play(series.id, r.ref.episode.v) },
                     shape = RoundedCornerShape(16.dp),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -758,7 +760,9 @@ private fun EpisodeRow(
                 .width(152.dp)
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(10.dp))
-                .shimmer(),
+                // A still placeholder: the episodes show as soon as the page opens, and a shimmer
+                // behind each one kept the whole page redrawing for its first seconds.
+                .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             AsyncImage(
                 model = YouTubeLinks.thumbnail(episode.v),

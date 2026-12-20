@@ -117,8 +117,9 @@ class AppBenchmarks {
             device.pressDPadDown(); Thread.sleep(400)
             device.pressDPadCenter()
         } else {
-            // the first poster card on Home
-            device.findObject(By.scrollable(true))?.children?.firstOrNull { it.isClickable }?.click()
+            // The first series on Home (the big picture at the top). A fixed spot on the screen
+            // could land on a button or a heading when the layout changes.
+            device.findObject(By.scrollable(true))?.findObject(By.clickable(true))?.click()
                 ?: device.click(device.displayWidth / 3, device.displayHeight / 2)
         }
         device.waitForIdle()
