@@ -179,7 +179,6 @@ fun HomeScreen(nav: Nav) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     nav.openSeries(it.id)
                 }
-                Unit
             }),
             onStats = nav::stats,
             onSettings = nav::settings,

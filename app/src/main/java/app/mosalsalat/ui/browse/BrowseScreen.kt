@@ -29,7 +29,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import app.mosalsalat.ui.Labels
@@ -120,10 +119,7 @@ fun BrowseScreen(nav: Nav, initial: Filter) {
                 }
                 if (sheet) {
                     // Every filter, wrapped onto lines; the grid behind updates as they change.
-                    ModalBottomSheet(
-                        onDismissRequest = { sheet = false },
-                        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                    ) {
+                    ModalBottomSheet(onDismissRequest = { sheet = false }) {
                         Text(
                             stringResource(R.string.filters),
                             style = MaterialTheme.typography.titleLarge,

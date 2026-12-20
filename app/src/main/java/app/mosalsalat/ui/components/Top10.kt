@@ -13,7 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
@@ -30,24 +30,28 @@ import app.mosalsalat.ui.theme.TitleFont
 
 /**
  * A big outlined rank number, drawn behind the posters of a Top 10 row: the theme's accent
- * outline over a soft fill that fades into the page, in the app language's digits (١ ٢ ٣ in Arabic).
+ * outline over a soft solid fill, in the app language's digits (١ ٢ ٣ in Arabic).
  */
 @Composable
 fun RankNumber(rank: Int, modifier: Modifier = Modifier, size: TextUnit = 112.sp) {
     val locale = currentLocale()
-    val text = remember(rank, locale) { java.text.NumberFormat.getIntegerInstance(locale).format(rank.toLong()) }
     val arabic = locale.language == "ar"
+    // A direct digit swap: cheaper than loading the system number formatter on the first frame.
+    val text = remember(rank, arabic) {
+        val digits = rank.toString()
+        if (arabic) String(CharArray(digits.length) { '\u0660' + (digits[it] - '0') }) else digits
+    }
     val font = if (arabic) TitleFont else PlexArabic
     val colors = MaterialTheme.colorScheme
     val base = TextStyle(fontSize = size, fontFamily = font, fontWeight = FontWeight.Black, lineHeight = size)
     Box(modifier) {
-        // Fill first (fading from the accent's dark tint into the page), the outline on top.
+        // Fill first (a dark tint of the accent over the page), the outline on top.
         Text(
             text,
             modifier = Modifier.clearAndSetSemantics {},   // the outline below reads the number
             softWrap = false, maxLines = 1, overflow = TextOverflow.Visible,
             style = base.copy(
-                brush = Brush.verticalGradient(listOf(colors.primary.copy(alpha = 0.22f), colors.background.copy(alpha = 0.6f))),
+                color = colors.primary.copy(alpha = 0.18f).compositeOver(colors.background),
             ),
         )
         Text(text, style = base.copy(color = colors.primary, drawStyle = Stroke(width = 5f)),
