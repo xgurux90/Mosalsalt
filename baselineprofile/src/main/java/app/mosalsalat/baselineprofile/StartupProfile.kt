@@ -15,6 +15,17 @@ private fun androidx.benchmark.macro.MacrobenchmarkScope.fling(direction: Direct
     Thread.sleep(500)
 }
 
+/** One line in the device log (the workflow prints it): what is on screen at [step]. */
+private fun androidx.benchmark.macro.MacrobenchmarkScope.note(step: String) {
+    val texts = runCatching {
+        device.findObjects(By.text(java.util.regex.Pattern.compile(".+"))).take(14).joinToString(" | ") {
+            val b = it.visibleBounds
+            "${it.text.take(24)}@${b.centerX()},${b.centerY()}"
+        }
+    }.getOrElse { "(${it.javaClass.simpleName})" }
+    android.util.Log.i("BaselineJourney", "$step: pkg=${device.currentPackageName} texts=$texts")
+}
+
 /** The viewer's first minute: start, Home, scrolling, the other tabs. */
 @RunWith(AndroidJUnit4::class)
 class StartupProfile {
@@ -32,6 +43,7 @@ class StartupProfile {
             Thread.sleep(1_500)
         }
         device.wait(Until.hasObject(By.scrollable(true)), 20_000)
+        note("home")
         // The screen redraws as artwork arrives: look the list up again for every move.
         repeat(3) { fling(Direction.DOWN) }
         // The bottom bar slides away while Home scrolls down: scroll back up until it shows.
@@ -40,16 +52,19 @@ class StartupProfile {
             if (firstTab.any { device.hasObject(By.text(it)) }) return@repeat
             fling(Direction.UP)
         }
+        note("before tabs")
         for (tab in listOf(firstTab, listOf("Search", "بحث"), listOf("My List", "قائمتي"), listOf("Home", "الرئيسية"))) {
-            runCatching { tab.firstNotNullOfOrNull { device.findObject(By.text(it)) }?.click() }
+            val found = runCatching { tab.firstNotNullOfOrNull { device.findObject(By.text(it)) }?.also { it.click() } }
             device.waitForIdle()
             Thread.sleep(1_000)
+            note("tab ${tab[0]} found=${found.getOrNull() != null} error=${found.exceptionOrNull()?.javaClass?.simpleName}")
         }
         // A series page: the first series on Home, then back.
         device.wait(Until.hasObject(By.scrollable(true)), 10_000)
         runCatching { device.findObject(By.scrollable(true))?.findObject(By.clickable(true))?.click() }
         device.waitForIdle()
         Thread.sleep(2_000)
+        note("series")
         device.pressBack()
         device.waitForIdle()
     }
