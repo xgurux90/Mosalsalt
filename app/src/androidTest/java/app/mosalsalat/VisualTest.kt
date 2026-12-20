@@ -52,6 +52,7 @@ import kotlin.math.abs
  * - each is compared with a reference picture (androidTest/assets/golden/<phone|tv>/), and the
  *   test fails when more than a few pixels differ. References are recorded on the CI
  *   emulators by the "Visual baselines" workflow; until then a case is only reported.
+ *   They show the default theme (Velvet): re-record them after a change of colours.
  * - the TV side menu must be fully solid over a bright background (nothing shows through).
  */
 @RunWith(AndroidJUnit4::class)

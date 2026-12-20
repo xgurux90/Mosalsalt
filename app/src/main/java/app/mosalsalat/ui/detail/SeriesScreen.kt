@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package app.mosalsalat.ui.detail
 
@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,7 +46,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -55,8 +53,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.PlayArrow
@@ -69,14 +65,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
@@ -96,6 +90,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -134,6 +129,23 @@ import app.mosalsalat.ui.seriesMeta
 import app.mosalsalat.ui.statusLabel
 import app.mosalsalat.util.YouTubeLinks
 import coil3.compose.AsyncImage
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import app.mosalsalat.ui.LocalBarHidden
+import app.mosalsalat.ui.LocalBarSpace
+import app.mosalsalat.ui.components.PosterCard
 
 @Composable
 fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
@@ -183,6 +195,9 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
     val markedText = { n: Int -> resources.getQuantityString(R.plurals.marked_watched, n, n) }
     val haptic = LocalHapticFeedback.current
     val background = MaterialTheme.colorScheme.background
+    // The title and details sit on the page under the picture: the page's text colour (dark on Paper).
+    val onPage = MaterialTheme.colorScheme.onBackground
+    val lightPage = background.luminance() > 0.5f
     val tint = rememberImageColor(series.poster ?: series.backdrop ?: series.thumb, background, known = series.color)
     val resume = remember(series, user.lastWatched, user.watched) { user.resumePoint(series) }
     var seasonIdx by rememberSaveable(series.id) {
@@ -192,6 +207,9 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
     // Programmes: newest episode first.
     var descending by rememberSaveable(series.id) { mutableStateOf(series.isShow) }
     var overviewExpanded by remember { mutableStateOf(false) }
+    // Phones: which tab under the series (Episodes first). Wide screens show everything side by side.
+    var page by rememberSaveable(series.id) { mutableIntStateOf(0) }
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
     var tvHintFor by remember { mutableStateOf<(() -> Unit)?>(null) }
     val inMyList = series.id in user.myList
     val listState = rememberLazyListState()
@@ -242,7 +260,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
             .fillMaxSize()
             .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.55f), 0.45f to background, 1f to background)),
     ) {
-        val detailItems: LazyListScope.() -> Unit = {
+        val topItems: LazyListScope.() -> Unit = {
             item(key = "header") {
                 Box(Modifier.fillMaxWidth()) {
                     // A wide picture: TMDB's backdrop or the first episode's HD thumbnail; else the
@@ -262,18 +280,18 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                     )
                 }
                 Row(
-                    Modifier.padding(horizontal = 16.dp).offset(y = (-56).dp),
+                    Modifier.padding(horizontal = 16.dp).pullUp(56.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     PosterImage(series, Modifier.width(112.dp), showBadges = false, sharedKey = sharedKey)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(series.title, style = titleLettering(if (series.title.length > 18) 22f else 28f), color = Color.White,
+                        Text(series.title, style = titleLettering(if (series.title.length > 18) 22f else 28f, shadow = !lightPage), color = onPage,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                         series.titleEn?.let {
-                            Text(it, style = MaterialTheme.typography.bodyMedium, color = Color(0xCCFFFFFF))
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = onPage.copy(alpha = 0.8f))
                         }
-                        Text(seriesMeta(series), style = MaterialTheme.typography.bodySmall, color = Color(0xCCFFFFFF))
+                        Text(seriesMeta(series), style = MaterialTheme.typography.bodySmall, color = onPage.copy(alpha = 0.8f))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -287,7 +305,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                             series.ramadan?.let { AppBadge("☾ " + stringResource(R.string.ramadan_badge, it), BadgeStyle.RAMADAN) }
                         }
                         completenessLine(series)?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xCCFFFFFF),
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = onPage.copy(alpha = 0.8f),
                                 modifier = Modifier.padding(top = 4.dp))
                         }
                     }
@@ -296,10 +314,11 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
 
             item(key = "actions") {
                 Column(
-                    Modifier.padding(horizontal = 16.dp).offset(y = (-40).dp),
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    resume?.let { r ->
+                    // Wide screens have no button at the bottom: Continue sits here.
+                    if (wide) resume?.let { r ->
                         Button(onClick = { nav.play(series.id, r.ref.episode.v) }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Filled.PlayArrow, null)
                             Spacer(Modifier.width(6.dp))
@@ -309,93 +328,62 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                             )
                         }
                     }
-                    // Programmes and cartoons: random episodes one after another.
-                    if ((series.isShow || series.kind == Series.KIND_CARTOON) && series.hasEpisodes && series.episodeCount > 2) {
-                        OutlinedButton(
-                            onClick = { app.mosalsalat.data.PlayQueue.shuffle(series, user)?.let { (sid, vid) -> nav.play(sid, vid) } },
-                            modifier = Modifier.fillMaxWidth(),
+                    // The other actions as one row of small labelled icons.
+                    Row(Modifier.fillMaxWidth()) {
+                        SeriesAction(
+                            if (inMyList) Icons.Filled.Check else Icons.Filled.Add,
+                            stringResource(if (inMyList) R.string.in_mylist else R.string.add_mylist),
+                            highlighted = inMyList,
+                            modifier = Modifier.weight(1f),
                         ) {
-                            Icon(Icons.Filled.Shuffle, null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.shuffle_play))
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val adding = !inMyList
+                            container.userData.toggleMyList(series)
+                            if (adding && Build.VERSION.SDK_INT >= 33 && !Notifications.canNotify(context) &&
+                                !container.settings.askedNotificationPermission
+                            ) {
+                                container.settings.askedNotificationPermission = true
+                                notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                        SeriesAction(Icons.Filled.Tv, stringResource(R.string.watch_on_tv), modifier = Modifier.weight(1f)) {
+                            resume?.let { r -> watchOnTv(r.ref.indexInSeason, r.ref.episode) }
+                        }
+                        // Programmes and cartoons: random episodes one after another.
+                        if ((series.isShow || series.kind == Series.KIND_CARTOON) && series.hasEpisodes && series.episodeCount > 2) {
+                            SeriesAction(Icons.Filled.Shuffle, stringResource(R.string.shuffle_play), modifier = Modifier.weight(1f)) {
+                                app.mosalsalat.data.PlayQueue.shuffle(series, user)?.let { (sid, vid) -> nav.play(sid, vid) }
+                            }
                         }
                     }
-                    // Side by side; stacked when the text is large (the labels would not fit).
-                    val myListButton: @Composable (Modifier) -> Unit = { m ->
-                        FilledTonalButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                val adding = !inMyList
-                                container.userData.toggleMyList(series)
-                                if (adding && Build.VERSION.SDK_INT >= 33 && !Notifications.canNotify(context) &&
-                                    !container.settings.askedNotificationPermission
-                                ) {
-                                    container.settings.askedNotificationPermission = true
-                                    notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                            },
-                            modifier = m,
-                        ) {
-                            Icon(if (inMyList) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(if (inMyList) R.string.in_mylist else R.string.add_mylist), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        }
-                    }
-                    val tvButton: @Composable (Modifier) -> Unit = { m ->
-                        OutlinedButton(
-                            onClick = { resume?.let { r -> watchOnTv(r.ref.indexInSeason, r.ref.episode) } },
-                            modifier = m,
-                        ) {
-                            Icon(Icons.Filled.Tv, null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.watch_on_tv), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            myListButton(Modifier.fillMaxWidth())
-                            tvButton(Modifier.fillMaxWidth())
-                        }
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            myListButton(Modifier.weight(1f))
-                            tvButton(Modifier.weight(1f))
-                        }
-                    }
-                    SeriesFeedback(series, user, onToggleReminder = {
-                        val adding = series.id !in user.reminders
-                        container.userData.toggleReminder(series)
-                        CatalogRefreshWorker.scheduleReminder(context, index, container.userData.data.value)
-                        if (adding && Build.VERSION.SDK_INT >= 33 && !Notifications.canNotify(context)) {
-                            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    })
-                    var reporting by remember { mutableStateOf(false) }
-                    TextButton(onClick = { reporting = true }) {
-                        Icon(Icons.Outlined.Flag, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.problem_title))
-                    }
-                    if (reporting) ProblemReportDialog(series, onDismiss = { reporting = false })
                 }
             }
-
             series.overview?.takeIf { it.isNotBlank() }?.let { text ->
                 item(key = "overview") {
                     Text(
                         text,
                         style = MaterialTheme.typography.bodyMedium,
-                        maxLines = if (overviewExpanded) Int.MAX_VALUE else 4,
+                        maxLines = if (overviewExpanded) Int.MAX_VALUE else 3,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .offset(y = (-28).dp)
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
                             .animateContentSize()
                             .clickable { overviewExpanded = !overviewExpanded },
                     )
                 }
             }
-
+        }
+        val detailItems: LazyListScope.() -> Unit = {
+            item(key = "feedback") {
+                SeriesFeedback(series, user, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), onToggleReminder = {
+                    val adding = series.id !in user.reminders
+                    container.userData.toggleReminder(series)
+                    CatalogRefreshWorker.scheduleReminder(context, index, container.userData.data.value)
+                    if (adding && Build.VERSION.SDK_INT >= 33 && !Notifications.canNotify(context)) {
+                        notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                })
+            }
             item(key = "chips") {
                 FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (series.isEnglish) {
@@ -452,6 +440,15 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                     PeopleRow(series.directors, index.catalog.people) { nav.openPerson(it) }
                 }
             }
+            item(key = "report") {
+                var reporting by remember { mutableStateOf(false) }
+                TextButton(onClick = { reporting = true }, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                    Icon(Icons.Outlined.Flag, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.problem_title))
+                }
+                if (reporting) ProblemReportDialog(series, onDismiss = { reporting = false })
+            }
 
         }
         val episodeItems: LazyListScope.() -> Unit = {
@@ -463,17 +460,10 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.weight(1f),
                         )
-                        if (series.seasons.size > 1) SeasonPicker(series, seasonIdx) { seasonIdx = it }
+                        // The seasons are in the bar that stays at the top (phones), or a menu (wide screens).
+                        if (wide && series.seasons.size > 1) SeasonPicker(series, seasonIdx) { seasonIdx = it }
                         IconButton(onClick = { descending = !descending }) {
                             Icon(Icons.Filled.SwapVert, stringResource(R.string.episodes_order))
-                        }
-                    }
-                    if (series.seasons.size in 2..6) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            itemsIndexed(series.seasons) { i, s ->
-                                FilterChip(selected = i == seasonIdx, onClick = { seasonIdx = i },
-                                    label = { Text(stringResource(R.string.season_n, s.n)) })
-                            }
                         }
                     }
                     nextUnwatched?.takeIf { it.episode.v != resume?.ref?.episode?.v }?.let { next ->
@@ -541,32 +531,146 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
 
         }
         val similarItems: LazyListScope.() -> Unit = {
-            if (similar.isNotEmpty()) {
-                item(key = "similar") {
+            if (wide) {
+                if (similar.isNotEmpty()) item(key = "similar") {
                     SeriesRow(stringResource(R.string.row_similar), similar, "similar-${series.id}",
                         onOpen = { s, k -> nav.openSeries(s.id, k) })
+                }
+            } else {
+                // Three across, as in Browse.
+                val rows = similar.chunked(3)
+                items(rows.size, key = { "similar-$it" }, contentType = { "similar-row" }) { r ->
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rows[r].forEach { s ->
+                            val key = "similar-${series.id}/${s.id}"
+                            PosterCard(s, onClick = { nav.openSeries(s.id, key) }, width = null, sharedKey = key,
+                                modifier = Modifier.weight(1f))
+                        }
+                        repeat(3 - rows[r].size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
         }
         // Tablets and unfolded phones: the series on one side, its episodes on the other.
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            if (maxWidth >= 840.dp) {
-                Row(Modifier.fillMaxSize()) {
-                    LazyColumn(Modifier.weight(0.45f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 32.dp)) {
-                        detailItems()
-                        similarItems()
-                    }
-                    LazyColumn(Modifier.weight(0.55f).fillMaxHeight(), state = listState,
-                        contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp)) {
-                        episodeItems()
-                    }
-                }
-            } else {
-                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.weight(0.45f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 32.dp + LocalBarSpace.current)) {
+                    topItems()
                     detailItems()
-                    episodeItems()
                     similarItems()
                 }
+                LazyColumn(Modifier.weight(0.55f).fillMaxHeight(), state = listState,
+                    contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp + LocalBarSpace.current)) {
+                    episodeItems()
+                }
+            }
+        } else {
+            // Phones: the series, then Episodes / Details / More like this in a bar that stays at the
+            // top (with the seasons under it), and one Continue button at the bottom, by the thumb.
+            val tabs = listOf(R.string.series_tab_episodes, R.string.series_tab_details, R.string.series_tab_similar)
+            LazyColumn(Modifier.fillMaxSize(), state = listState,
+                contentPadding = PaddingValues(bottom = 96.dp + LocalBarSpace.current)) {
+                topItems()
+                stickyHeader(key = "tabs", contentType = "tabs") {
+                    Column(Modifier.fillMaxWidth().background(background).padding(top = 6.dp)) {
+                        SeriesTabs(tabs.map { stringResource(it) }, page) { page = it }
+                        if (page == 0 && series.seasons.size > 1) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 4.dp),
+                            ) {
+                                itemsIndexed(series.seasons, key = { _, s -> s.n }) { i, s ->
+                                    FilterChip(selected = i == seasonIdx, onClick = { seasonIdx = i },
+                                        label = { Text(stringResource(R.string.season_n, s.n)) })
+                                }
+                            }
+                        }
+                    }
+                }
+                when (page) {
+                    0 -> episodeItems()
+                    1 -> detailItems()
+                    else -> similarItems()
+                }
+            }
+            resume?.let { r ->
+                val hidden = LocalBarHidden.current
+                val barSpace = LocalBarSpace.current
+                val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                Button(
+                    onClick = { nav.play(series.id, r.ref.episode.v) },
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = barSpace)
+                        // Follows the bottom bar down when it slides away (drawn only).
+                        .graphicsLayer { translationY = hidden.value * (barSpace - navBar).coerceAtLeast(0.dp).toPx() }
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (r.isContinue) stringResource(R.string.continue_episode, r.ref.episode.n)
+                        else stringResource(R.string.play_episode, r.ref.episode.n),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Raises this content by [by] into the item above it (the poster over the backdrop), taking that space back. */
+private fun Modifier.pullUp(by: Dp): Modifier = layout { measurable, constraints ->
+    val p = measurable.measure(constraints)
+    val shift = by.roundToPx()
+    layout(p.width, (p.height - shift).coerceAtLeast(0)) { p.place(0, -shift) }
+}
+
+/** One of the series' actions: an icon with its name under it. */
+@Composable
+private fun SeriesAction(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, null, tint = if (highlighted) colors.primary else colors.onSurface, modifier = Modifier.size(24.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (highlighted) colors.primary else colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Episodes / Details / More like this: the chosen one underlined in the accent colour. */
+@Composable
+private fun SeriesTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 8.dp)) {
+        labels.forEachIndexed { i, label ->
+            val on = i == selected
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                    .selectable(selected = on, onClick = { onSelect(i) }, role = Role.Tab)
+                    .padding(top = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                    color = if (on) colors.onSurface else colors.onSurfaceVariant)
+                Box(
+                    Modifier.padding(top = 6.dp).width(28.dp).height(3.dp)
+                        .background(if (on) colors.primary else Color.Transparent, RoundedCornerShape(2.dp)),
+                )
             }
         }
     }
@@ -583,7 +687,6 @@ private fun airDate(epochSeconds: Long): String {
 
 @Composable
 private fun SeasonPicker(series: Series, selected: Int, onSelect: (Int) -> Unit) {
-    if (series.seasons.size <= 6) return
     var open by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { open = true }) {
