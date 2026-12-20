@@ -226,7 +226,8 @@ private fun HomeTopBar(
         ) {
             Text(
                 stringResource(R.string.app_name),
-                style = titleLettering(24f, shadow = !light),
+                // No blurred shadow: the bar sits on a dark fade already, and it is redrawn on every scroll frame.
+                style = titleLettering(24f, shadow = false),
                 color = colors.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

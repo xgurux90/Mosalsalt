@@ -117,10 +117,9 @@ class AppBenchmarks {
             device.pressDPadDown(); Thread.sleep(400)
             device.pressDPadCenter()
         } else {
-            // The first series on Home (the big picture at the top). A fixed spot on the screen
-            // could land on a button or a heading when the layout changes.
-            device.findObject(By.scrollable(true))?.findObject(By.clickable(true))?.click()
-                ?: device.click(device.displayWidth / 3, device.displayHeight / 2)
+            // A poster on Home. A fixed spot on the screen could land on a button or a heading
+            // when the layout changes.
+            if (!openFirstPoster()) device.click(device.displayWidth / 3, device.displayHeight * 3 / 4)
         }
         device.waitForIdle()
         Thread.sleep(2_000)
@@ -151,4 +150,16 @@ private fun MacrobenchmarkScope.fling(direction: Direction) {
     if (direction == Direction.DOWN) device.swipe(x, low, x, high, 6) else device.swipe(x, high, x, low, 6)
     device.waitForIdle()
     Thread.sleep(300)
+}
+
+/** Opens the first poster below Home's big picture (a tap on the picture could land on its
+ *  Watch now button). Posters are the tall tappable cards in the lower half of the screen. */
+internal fun androidx.benchmark.macro.MacrobenchmarkScope.openFirstPoster(): Boolean {
+    val poster = runCatching {
+        device.findObjects(By.clickable(true)).firstOrNull {
+            val b = it.visibleBounds
+            b.top > device.displayHeight / 2 && b.height() > device.displayHeight / 10
+        }
+    }.getOrNull() ?: return false
+    return runCatching { poster.click() }.isSuccess
 }

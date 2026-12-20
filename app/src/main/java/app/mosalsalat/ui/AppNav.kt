@@ -300,7 +300,7 @@ private fun FloatingBar(currentTab: String, hidden: State<Float>, onTab: (String
             shape = RoundedCornerShape(28.dp),
             color = colors.surfaceContainerHigh,
             contentColor = colors.onSurface,
-            shadowElevation = 8.dp,
+            shadowElevation = 4.dp,
             modifier = Modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp).fillMaxWidth(),
         ) {
             Row(Modifier.selectableGroup().padding(horizontal = 6.dp, vertical = 6.dp)) {

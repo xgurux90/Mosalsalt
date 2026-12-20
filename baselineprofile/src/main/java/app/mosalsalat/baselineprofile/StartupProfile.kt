@@ -60,9 +60,9 @@ class StartupProfile {
             Thread.sleep(1_000)
             note("tab ${tab[0]} found=${found.getOrNull() != null}")
         }
-        // A series page: the first series on Home (the big picture at the top), then back.
+        // A series page: a poster on Home, then back.
         device.wait(Until.hasObject(By.scrollable(true)), 10_000)
-        runCatching { device.findObject(By.scrollable(true))?.findObject(By.clickable(true))?.click() }
+        openFirstPoster()
         device.waitForIdle()
         Thread.sleep(2_000)
         note("series")
