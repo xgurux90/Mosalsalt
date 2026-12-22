@@ -2,6 +2,13 @@
 
 package app.mosalsalat.ui.components
 
+import app.mosalsalat.ui.localDecimal
+import app.mosalsalat.ui.localNumber
+import kotlin.math.ceil
+import androidx.compose.ui.unit.Density
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.ui.semantics.heading
 
 import androidx.compose.ui.semantics.semantics
@@ -18,8 +25,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -57,9 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -79,7 +82,6 @@ import app.mosalsalat.core.Series
 import app.mosalsalat.data.ContinueItem
 import app.mosalsalat.data.resumePoint
 import app.mosalsalat.ui.seriesMeta
-import app.mosalsalat.ui.theme.titleLettering
 import app.mosalsalat.util.ShareLinks
 import app.mosalsalat.util.YouTubeLinks
 import coil3.compose.AsyncImage
@@ -110,8 +112,7 @@ fun Pill(text: String, color: Color, contentColor: Color, modifier: Modifier = M
 }
 
 /**
- * Poster with badges. Series without a TMDB poster get a designed card: a blurred,
- * colour-matched background with the episode thumbnail and the title.
+ * Poster with badges. Series without an official poster get a drawn one (GeneratedPoster).
  */
 @Composable
 fun PosterImage(
@@ -158,67 +159,6 @@ fun PosterImage(
     }
 }
 
-/**
- * A designed poster for titles without a TMDB poster: a full frame from the first
- * episode, tinted with the kind's colour, a faint Arabic pattern and the title in
- * calligraphic lettering.
- */
-@Composable
-private fun GeneratedPoster(series: Series) {
-    val accent = kindAccent(series.kind)
-    val v = series.firstVideoId
-    val urls = remember(series.id) {
-        // The catalog's pick of the clearest frame first, then the episode's thumbnail.
-        listOfNotNull(series.art, v?.let { YouTubeLinks.thumbnail(it, "hqdefault") }, series.thumb).distinct()
-    }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF15120E))) {
-        FallbackImage(urls, Modifier.fillMaxSize())
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color(0x33000000), 0.45f to accent.copy(alpha = 0.18f),
-                    0.7f to Color(0xD9100C08), 1f to Color(0xF2080604),
-                ),
-            ),
-        )
-        Box(Modifier.fillMaxWidth().fillMaxHeight(0.42f).align(Alignment.BottomCenter).arabesque(accent, 0.12f, 30.dp))
-        val size = when {
-            series.title.length <= 9 -> 24f
-            series.title.length <= 16 -> 19f
-            else -> 15f
-        } * (maxWidth.value / 116f).coerceIn(0.8f, 1.6f)
-        val logoSize = maxWidth * 0.26f
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 26.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            series.logo?.let { logo ->
-                // Programmes: the channel that makes it.
-                AsyncImage(
-                    logo, null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.padding(bottom = 6.dp).size(logoSize)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(Color(0x33FFFFFF), androidx.compose.foundation.shape.CircleShape),
-                )
-            }
-            Text(
-                series.title,
-                style = titleLettering(size),
-                color = Color.White,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Box(Modifier.padding(top = 4.dp).width(28.dp).height(2.dp).background(accent, RoundedCornerShape(1.dp)))
-            series.year?.let {
-                Text(it.toString(), style = MaterialTheme.typography.labelSmall, color = Color(0xCCFFFFFF),
-                    modifier = Modifier.padding(top = 3.dp))
-            }
-        }
-    }
-}
-
 @Composable
 fun PosterCard(
     series: Series,
@@ -254,7 +194,7 @@ fun PosterCard(
             // Started series: when last watched and episodes left; others: year and rating.
             val activity = activityLine(series)
             Text(
-                activity ?: listOfNotNull(series.year?.toString(), series.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) })
+                activity ?: listOfNotNull(series.year?.let { localNumber(it) }, series.rating?.takeIf { it > 0 }?.let { "★ " + localDecimal(it) })
                     .joinToString(" • "),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (activity != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -324,13 +264,43 @@ fun SeriesQuickMenu(series: Series, expanded: Boolean, onDismiss: () -> Unit) {
 }
 
 @Composable
-fun ContinueCard(item: ContinueItem, onClick: () -> Unit) {
+fun ContinueCard(
+    item: ContinueItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    width: Dp = 220.dp,
+    onDetails: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     Column(
-        Modifier
-            .width(220.dp)
+        modifier
+            .width(width)
             .clip(CardShape)
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClickLabel = stringResource(R.string.more_actions),
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    menu = true
+                },
+            ),
     ) {
+        if (menu) {
+            DropdownMenu(expanded = true, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.tv_details)) },
+                    leadingIcon = { Icon(Icons.Filled.Info, null) },
+                    onClick = { menu = false; onDetails() },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.continue_remove)) },
+                    leadingIcon = { Icon(Icons.Filled.Close, null) },
+                    onClick = { menu = false; onRemove() },
+                )
+            }
+        }
         Box(
             Modifier
                 .fillMaxWidth()
@@ -429,6 +399,40 @@ fun SeriesRow(
             val key = "$rowKey/${s.id}"
             PosterCard(s, onClick = { onOpen(s, key) }, width = width, badge = badge(s), sharedKey = key)
         }
+    }
+}
+
+/**
+ * Width of the Continue cards: 220 dp on phones; on wide screens a few of them grow to fill
+ * the row instead of leaving half of it empty.
+ */
+@Composable
+fun continueCardWidth(count: Int): Dp {
+    val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    if (screen < app.mosalsalat.ui.SIDE_MENU_FROM_DP) return 220.dp
+    val n = count.coerceAtLeast(1)
+    val room = screen - app.mosalsalat.ui.SIDE_MENU_WIDTH.value - 32 - 10 * (n - 1)
+    return (room / n).coerceIn(240f, 420f).dp
+}
+
+/**
+ * Columns of a poster grid: as many as fit at [min] width; on wide screens a short list gets
+ * fewer, bigger ones, so that it doesn't end half way across.
+ */
+@Composable
+fun posterColumns(count: Int): GridCells {
+    val min = gridPosterWidth()
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= app.mosalsalat.ui.SIDE_MENU_FROM_DP
+    return remember(min, wide, count) { if (wide) FilledColumns(min, 230.dp, count) else GridCells.Adaptive(min) }
+}
+
+private class FilledColumns(private val min: Dp, private val max: Dp, private val count: Int) : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val fit = ((availableSize + spacing) / (min.roundToPx() + spacing)).coerceAtLeast(1)
+        val fewest = ceil((availableSize + spacing) / (max.toPx() + spacing)).toInt()
+        val n = count.coerceIn(fewest.coerceIn(1, fit), fit)
+        val room = availableSize - spacing * (n - 1)
+        return List(n) { room / n + if (it < room % n) 1 else 0 }
     }
 }
 

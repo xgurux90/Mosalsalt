@@ -197,6 +197,8 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     // The app's own buttons over the video, for a few seconds after a tap.
     var overlayAt by remember { mutableLongStateOf(0L) }
 
+    // The last episode has just ended.
+    var finished by remember(currentVid) { mutableStateOf(false) }
     // Always-current values for the long-lived player listener.
     val currentRef by rememberUpdatedState(ref)
     val currentNext by rememberUpdatedState(next)
@@ -205,6 +207,10 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
         container.userData.markFinished(series.id, currentRef.episode.v)
         if (sleepAfterEpisode) {
             sleepAfterEpisode = false
+        } else if (currentNext == null && currentNextElsewhere == null) {
+            // The last episode there is: the end card (out of YouTube's own full screen, which would hide it).
+            finished = true
+            exitFullscreen?.invoke()
         } else if (container.settings.autoplayNext && countdown == null && (currentNext != null || currentNextElsewhere != null)) {
             countdown = AUTOPLAY_SECONDS
         }
@@ -244,6 +250,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
         }
     }
     val setDuration: (Int) -> Unit = { duration = it }
+    val setFinished by rememberUpdatedState { on: Boolean -> finished = on }
     PreloadNext({ second }, { duration }, next?.episode?.v ?: nextElsewhere?.second,
         nextElsewhere?.first)
 
@@ -285,6 +292,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                         pauseReason = null
                         error = null
                         countdown = null
+                        setFinished(false)
                         youTubePlayer.setPlaybackRate(rateFor(currentSpeed))
                         if (kidsMeter != null && container.kidsTime.isUsedUp()) { youTubePlayer.pause(); setTimeUp(true) }
                     }
@@ -513,6 +521,12 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                     )
                 }
+                if (finished && landscape && !inPip && !locked) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f)),
+                        contentAlignment = Alignment.Center) {
+                        SeriesFinished(series, onOpen = { nav.replaceWithSeries(it.id) }, onClose = { finished = false })
+                    }
+                }
                 if (timeUp) {
                     KidsTimeUp(onExtended = { timeUp = false; player?.play() })
                 }
@@ -607,13 +621,18 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                             Text(stringResource(R.string.watch_on_tv), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    if (next == null && ref.episode.v in user.watched) {
+                    if (!finished && next == null && ref.episode.v in user.watched) {
                         Text(stringResource(R.string.series_finished), modifier = Modifier.padding(16.dp),
                             color = MaterialTheme.colorScheme.primary)
                     }
                     val listState = rememberLazyListState(initialFirstVisibleItemIndex = ref.indexInSeason.coerceAtLeast(0))
-                    LaunchedEffect(currentVid) { listState.animateScrollToItem(ref.indexInSeason.coerceAtLeast(0)) }
+                    LaunchedEffect(currentVid, finished) {
+                        if (finished) listState.scrollToItem(0) else listState.animateScrollToItem(ref.indexInSeason.coerceAtLeast(0))
+                    }
                     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+                        if (finished) item(key = "finished") {
+                            SeriesFinished(series, onOpen = { nav.replaceWithSeries(it.id) }, onClose = { finished = false })
+                        }
                         itemsIndexed(ref.season.episodes, key = { _, e -> e.v }, contentType = { _, _ -> "episode" }) { _, ep ->
                             val isCurrent = ep.v == ref.episode.v
                             Row(

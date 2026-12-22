@@ -152,10 +152,10 @@ val TextOnArt = androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.
 @Composable
 fun tvMetaLine(series: Series): String {
     val parts = mutableListOf<String>()
-    series.year?.let { parts += it.toString() }
+    series.year?.let { parts += app.mosalsalat.ui.localNumber(it) }
     if (series.episodeCount > 0) parts += stringResource(R.string.episodes_short, series.episodeCount)
     if (series.isEnglish) parts += "EN" else series.countries.firstOrNull()?.let { parts += flagOf(it) }
-    series.rating?.takeIf { it > 0 }?.let { parts += "★ %.1f".format(it) }
+    series.rating?.takeIf { it > 0 }?.let { parts += "★ " + app.mosalsalat.ui.localDecimal(it) }
     return parts.joinToString(" • ")
 }
 

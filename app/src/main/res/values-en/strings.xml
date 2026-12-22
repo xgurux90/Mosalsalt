@@ -451,4 +451,15 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="remote_search_send">Send the search to the TV</string>
     <string name="remote_search_sent">The search is on the TV</string>
     <string name="remote_no_answer">The TV didn\'t answer. Check that the app is open and up to date on it.</string>
+    <string name="count_billions">%1$sB</string>
+    <string name="continue_remove">Remove from Continue</string>
+    <string name="undo">Undo</string>
+    <string name="history_removed">Removed “%1$s” from history</string>
+    <string name="episodes_missing_short">Missing episodes: %1$d</string>
+    <string name="show_details">Show details</string>
+    <string name="hide_details">Hide details</string>
+    <string name="finished_title">You finished “%1$s”!</string>
+    <string name="finished_up_to_date">You\'re up to date with “%1$s”</string>
+    <string name="finished_rate">Did you like it?</string>
+    <string name="finished_next">What to watch next</string>
 </resources>

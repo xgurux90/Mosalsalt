@@ -1,5 +1,6 @@
 package app.mosalsalat
 
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
 import android.app.PictureInPictureParams
@@ -142,7 +143,23 @@ class MainActivity : AppCompatActivity() {
             // Text size from Settings, on top of the system's font size.
             val textScale by container.settings.textScale.collectAsStateWithLifecycle()
             val density = LocalDensity.current
+            // The next start opens in this theme's colour (Android 12+; before that always Velvet's).
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) LaunchedEffect(theme, chosen) {
+                splashScreen.setSplashScreenTheme(
+                    when (if (television) theme else chosen) {
+                        Settings.THEME_MAJLIS -> R.style.Start_Majlis
+                        Settings.THEME_PAPER -> R.style.Start_Paper
+                        Settings.THEME_BLACK -> R.style.Start_Black
+                        Settings.THEME_DYNAMIC -> R.style.Start_Dynamic
+                        Settings.THEME_AUTO -> R.style.Start_Auto
+                        else -> R.style.Start_Velvet
+                    },
+                )
+            }
             MosalsalatTheme(theme) {
+                // What shows behind the app for a moment (turning the phone, resizing) matches too.
+                val page = androidx.compose.material3.MaterialTheme.colorScheme.background
+                LaunchedEffect(page) { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(page.toArgb())) }
                 CompositionLocalProvider(
                     LocalContainer provides container,
                     LocalPipMode provides inPip,

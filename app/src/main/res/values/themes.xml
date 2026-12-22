@@ -1,10 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Theme.Mosalsalat" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
         <item name="android:statusBarColor">@color/background</item>
         <item name="android:navigationBarColor">@color/background</item>
         <item name="colorPrimary">@color/gold</item>
         <item name="colorAccent">@color/gold</item>
+    </style>
+
+    <!-- The opening screen in the chosen theme's colour (MainActivity sets it, Android 12+). -->
+    <style name="Start.Velvet" parent="Theme.Mosalsalat">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/background</item>
+    </style>
+    <style name="Start.Majlis" parent="Theme.Mosalsalat">
+        <item name="android:windowBackground">@color/start_majlis</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/start_majlis</item>
+    </style>
+    <style name="Start.Paper" parent="Theme.Mosalsalat">
+        <item name="android:windowBackground">@color/start_paper</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/start_paper</item>
+    </style>
+    <style name="Start.Black" parent="Theme.Mosalsalat">
+        <item name="android:windowBackground">@color/start_black</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/start_black</item>
+    </style>
+    <style name="Start.Dynamic" parent="Theme.Mosalsalat">
+        <item name="android:windowBackground">@color/start_dynamic</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/start_dynamic</item>
+    </style>
+    <style name="Start.Auto" parent="Theme.Mosalsalat">
+        <item name="android:windowBackground">@color/start_auto</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/start_auto</item>
     </style>
 </resources>

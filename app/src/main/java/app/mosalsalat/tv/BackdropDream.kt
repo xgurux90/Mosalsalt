@@ -174,7 +174,7 @@ class BackdropDream : DreamService() {
             incoming.animate().scaleX(1.12f).scaleY(1.12f).setDuration(SLIDE_MS + 2000).start()
             outgoing.animate().alpha(0f).setDuration(1500).start()
             title.text = s.title
-            meta.text = listOfNotNull(s.year?.toString(), s.titleEn).joinToString("  •  ")
+            meta.text = listOfNotNull(s.year?.let { app.mosalsalat.ui.withDigits(it.toString(), app.mosalsalat.ui.zeroDigit(resources.configuration.locales[0])) }, s.titleEn).joinToString("  •  ")
         }
         handler.postDelayed(::showNext, SLIDE_MS)
     }

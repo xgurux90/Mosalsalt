@@ -75,3 +75,12 @@ fun Modifier.shimmer(): Modifier = composed {
         }
     }
 }
+
+/** Whether the phone's animations are switched off (accessibility settings): decoration stays still then. */
+@Composable
+fun rememberReducedMotion(): Boolean {
+    val resolver = androidx.compose.ui.platform.LocalContext.current.contentResolver
+    return remember {
+        android.provider.Settings.Global.getFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+}

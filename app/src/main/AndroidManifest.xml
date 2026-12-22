@@ -36,6 +36,7 @@
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
+        android:enableOnBackInvokedCallback="@bool/back_preview"
         android:theme="@style/Theme.Mosalsalat"
         tools:targetApi="33">
 

@@ -2,6 +2,9 @@
 
 package app.mosalsalat.ui.search
 
+import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
 import app.mosalsalat.ui.plural
 import app.mosalsalat.ui.currentLocale
 import androidx.compose.ui.platform.LocalContext
@@ -177,6 +180,10 @@ fun SearchScreen(nav: Nav) {
                     Discover.topThisWeek(index.catalog.series.filter { !it.isFragment })
                 }
                 val across = if (wide) 4 else 2
+                // A scene of a well-known title for each category.
+                val pictures by app.mosalsalat.ui.components.rememberCachedAsync(emptyMap<String, String>(), "s.genrepics", index) {
+                    genrePictures(index.genres.take(12).map { it.value }, index.catalog.series)
+                }
                 val genreRows = remember(index, across) { index.genres.take(12).chunked(across) }
                 LazyColumn(contentPadding = PaddingValues(bottom = 24.dp + LocalBarSpace.current)) {
                     if (user.recentSearches.isNotEmpty()) {
@@ -207,7 +214,7 @@ fun SearchScreen(nav: Nav) {
                     items(genreRows.size, key = { "genres-$it" }) { r ->
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             genreRows[r].forEachIndexed { i, g ->
-                                GenreTile(genreLabel(g.value), r * across + i, Modifier.weight(1f)) {
+                                GenreTile(genreLabel(g.value), r * across + i, pictures[g.value], Modifier.weight(1f)) {
                                     nav.browse(Filter(genres = setOf(g.value)))
                                 }
                             }
@@ -259,7 +266,7 @@ fun SearchScreen(nav: Nav) {
                                             container.userData.addRecentSearch(query)
                                             nav.openPerson(p.name)
                                         },
-                                        label = { Text("${p.name} (${p.seriesCount})") },
+                                        label = { Text("${p.name} (${app.mosalsalat.ui.localNumber(p.seriesCount)})") },
                                         leadingIcon = { Icon(Icons.Filled.Person, null, Modifier.size(18.dp)) },
                                     )
                                 }
@@ -316,9 +323,24 @@ private data class Found(
     val suggestions: List<String>,
 )
 
-/** A category as a coloured tile, its colour taken in turn from the theme. */
+/** A different, much watched title's scene for each of [genres] (the ones that have one). */
+internal fun genrePictures(genres: List<String>, all: List<Series>): Map<String, String> {
+    val known = all.filter { it.backdrop != null }.sortedByDescending { it.views }
+    val used = HashSet<String>()
+    return buildMap {
+        genres.forEach { g ->
+            // Where it is the main genre first: a comedy with a crime in it doesn't stand for crime.
+            val s = known.firstOrNull { it.genres.firstOrNull() == g && it.id !in used }
+                ?: known.firstOrNull { g in it.genres && it.id !in used } ?: return@forEach
+            used += s.id
+            put(g, s.backdrop!!)
+        }
+    }
+}
+
+/** A category as a tile: a scene of a well-known title, or a colour taken in turn from the theme. */
 @Composable
-private fun GenreTile(label: String, n: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun GenreTile(label: String, n: Int, picture: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val (bg, fg) = when (n % 4) {
         0 -> c.primaryContainer to c.onPrimaryContainer
@@ -328,14 +350,18 @@ private fun GenreTile(label: String, n: Int, modifier: Modifier = Modifier, onCl
     }
     Box(
         modifier
-            .heightIn(min = 60.dp)
+            .heightIn(min = 88.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(Brush.linearGradient(listOf(bg, bg.copy(alpha = 0.55f))))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        contentAlignment = Alignment.CenterStart,
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.BottomStart,
     ) {
-        Text(label, color = fg, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (picture != null) {
+            AsyncImage(picture, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x33000000), 1f to Color(0xD9000000))))
+        }
+        Text(label, color = if (picture != null) Color.White else fg, style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
     }
 }

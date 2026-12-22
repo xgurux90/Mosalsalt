@@ -99,7 +99,7 @@ fun relativeTime(epochMillis: Long): String =
 fun seriesMeta(series: Series): String {
     val parts = mutableListOf<String>()
     if (series.kind != Series.KIND_SERIES) parts += stringResource(Labels.kindRes(series.kind))
-    series.year?.let { parts += it.toString() }
+    series.year?.let { parts += localNumber(it) }
     series.countries.take(2).forEach { parts += countryLabel(it) }
     parts += plural(R.plurals.episodes_count, series.episodeCount, series.episodeCount)
     return parts.joinToString(" • ")

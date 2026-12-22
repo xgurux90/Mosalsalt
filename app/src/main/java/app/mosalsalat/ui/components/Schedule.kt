@@ -1,5 +1,9 @@
 package app.mosalsalat.ui.components
 
+import app.mosalsalat.ui.zeroDigit
+import app.mosalsalat.ui.currentLocale
+import app.mosalsalat.ui.compactCount
+import app.mosalsalat.ui.CountUnit
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.mosalsalat.R
@@ -38,8 +42,12 @@ fun airsLabel(airs: Airs): String {
 
 /** 1,234,567 views → "1.2M" / "1.2 مليون" style short numbers. */
 @Composable
-fun shortCount(n: Long): String = when {
-    n >= 1_000_000 -> stringResource(R.string.count_millions, "%.1f".format(n / 1_000_000.0).removeSuffix(".0"))
-    n >= 1_000 -> stringResource(R.string.count_thousands, (n / 1_000).toString())
-    else -> n.toString()
+fun shortCount(n: Long): String {
+    val (text, unit) = compactCount(n, zeroDigit(currentLocale()))
+    return when (unit) {
+        CountUnit.ONE -> text
+        CountUnit.THOUSAND -> stringResource(R.string.count_thousands, text)
+        CountUnit.MILLION -> stringResource(R.string.count_millions, text)
+        CountUnit.BILLION -> stringResource(R.string.count_billions, text)
+    }
 }

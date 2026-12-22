@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui
 
+import androidx.compose.animation.AnimatedContentTransitionScope
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 import androidx.compose.runtime.snapshotFlow
@@ -204,9 +205,14 @@ class Nav(private val controller: NavHostController, private val currentTab: () 
     fun back() { controller.popBackStack() }
 
     /** The player moves on to another series (a play queue): replaces the player page. */
-    fun replacePlay(seriesId: String, videoId: String) {
+    fun replacePlay(seriesId: String, videoId: String) = replace(Routes.player(seriesId, videoId))
+
+    /** From the player's end card: Back doesn't return to the episode that has ended. */
+    fun replaceWithSeries(id: String) = replace(Routes.series(id))
+
+    private fun replace(route: String) {
         val current = controller.currentBackStackEntry?.destination?.id
-        controller.navigate(Routes.player(seriesId, videoId)) {
+        controller.navigate(route) {
             if (current != null) popUpTo(current) { inclusive = true }
         }
     }
@@ -278,7 +284,12 @@ private fun NavGraphBuilder.screen(
         enterTransition = { fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.98f) },
         exitTransition = { fadeOut(tween(120)) },
         popEnterTransition = { fadeIn(tween(160)) },
-        popExitTransition = { fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.98f) },
+        // (Also what the back gesture previews, following the finger: the page shrinks and slides
+        // towards the edge while the one under it shows.)
+        popExitTransition = {
+            fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.92f) +
+                slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(130)) { it / 12 }
+        },
     ) { entry ->
         val navScope = this
         val chrome = LocalChromePadding.current
@@ -393,7 +404,7 @@ private fun SideMenu(currentTab: String, onTab: (String) -> Unit) {
     }
 }
 
-private val SIDE_MENU_WIDTH = 88.dp
+val SIDE_MENU_WIDTH = 88.dp
 
 /** From this width the tabs are in a menu at the side. */
 const val SIDE_MENU_FROM_DP = 600

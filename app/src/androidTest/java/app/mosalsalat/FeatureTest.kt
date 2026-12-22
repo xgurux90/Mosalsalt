@@ -139,6 +139,10 @@ class PhoneFeatureTest {
             rule.onAllNodes(row).onFirst().performSemanticsAction(
                 androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
             rule.waitForIdle()
+            val upTo = hasText(F.str(R.string.mark_watched_up_to)) and hasClickAction()
+            rule.waitUntil(5_000) { rule.onAllNodes(upTo).fetchSemanticsNodes().isNotEmpty() }
+            rule.onAllNodes(upTo).onFirst().performClick()
+            rule.waitForIdle()
             runCatching { rule.waitUntil(3_000) { firstThree.all { it in F.app.container.userData.data.value.watched } } }
             val watched = F.app.container.userData.data.value.watched
             Log.i("PERF", "Feature phone: long-press episode ${third.n} -> first 3 watched: ${firstThree.all { it in watched }}" +

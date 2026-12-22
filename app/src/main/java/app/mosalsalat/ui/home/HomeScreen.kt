@@ -2,6 +2,8 @@
 
 package app.mosalsalat.ui.home
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
 import app.mosalsalat.data.almostDone
 
 import app.mosalsalat.ui.plural
@@ -439,12 +441,20 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
                         app.mosalsalat.ui.mylist.MyListStart.history = true
                         nav.tab(app.mosalsalat.ui.Routes.MY_LIST)
                     })
+                    val width = app.mosalsalat.ui.components.continueCardWidth(continueItems.size)
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(continueItems, key = { it.series.id }, contentType = { "continue" }) { item ->
-                            ContinueCard(item) { nav.play(item.series.id, item.ref.episode.v) }
+                            ContinueCard(
+                                item,
+                                onClick = { nav.play(item.series.id, item.ref.episode.v) },
+                                modifier = Modifier.animateItem(),
+                                width = width,
+                                onDetails = { nav.openSeries(item.series.id) },
+                                onRemove = { container.userData.removeFromHistory(item.series.id) },
+                            )
                         }
                     }
                 }
@@ -616,6 +626,7 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
                         }
                     },
                     inMyList = { it.id in user.myList },
+                    listState = listState,
                 )
             }
         }
@@ -637,7 +648,9 @@ private fun FeaturedBanner(
     onOpen: (Series, String) -> Unit,
     onPlay: (Series) -> Unit,
     inMyList: (Series) -> Boolean,
+    listState: LazyListState,
 ) {
+    val still = app.mosalsalat.ui.components.rememberReducedMotion()
     val container = LocalContainer.current
     val pager = rememberPagerState { items.size }
     LaunchedEffect(pager, items.size) {
@@ -651,7 +664,7 @@ private fun FeaturedBanner(
     val light = page.luminance() > 0.5f
     val screen = androidx.compose.ui.platform.LocalConfiguration.current
     val wide = screen.screenWidthDp >= app.mosalsalat.ui.SIDE_MENU_FROM_DP
-    Box(Modifier.fillMaxWidth().heroHeight(if (wide) (screen.screenHeightDp * 0.7f).coerceIn(260f, 680f).dp else 520.dp)) {
+    Box(Modifier.fillMaxWidth().clipToBounds().heroHeight(if (wide) (screen.screenHeightDp * 0.7f).coerceIn(260f, 680f).dp else 520.dp)) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { i ->
             val s = items[i]
             val key = "banner/${s.id}"
@@ -664,8 +677,12 @@ private fun FeaturedBanner(
                 AsyncImage(
                     model = s.backdrop ?: s.art ?: s.thumb,
                     contentDescription = s.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    contentScale = app.mosalsalat.ui.components.CropBars,
+                    // The picture moves slower than the page as it scrolls away (drawn only).
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        translationY = if (still || listState.firstVisibleItemIndex > 0) 0f
+                        else listState.firstVisibleItemScrollOffset * 0.35f
+                    },
                 )
                 // Into the page colour at the bottom, where the text sits.
                 Box(
@@ -684,7 +701,7 @@ private fun FeaturedBanner(
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         listOfNotNull(
-                            s.year?.toString(),
+                            s.year?.let { app.mosalsalat.ui.localNumber(it) },
                             s.countries.firstOrNull()?.let { flagOf(it) },
                             s.genres.firstOrNull()?.let { genreLabel(it) },
                             plural(R.plurals.episodes_count, s.episodeCount, s.episodeCount),
