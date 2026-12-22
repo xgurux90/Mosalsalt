@@ -150,6 +150,10 @@ class VisualTest {
             "wide" to { TvWideCard(image = null, title = "Episode 3", subtitle = "46 min", progress = 0.4f, onClick = {}) },
         ) else listOf(
             "poster" to { PosterCard(sample, onClick = {}) },
+            // The other designs of drawn posters.
+            "poster_comedy" to { PosterCard(sample.copy(genres = listOf("comedy")), onClick = {}) },
+            "poster_show" to { PosterCard(sample.copy(kind = Series.KIND_SHOW), onClick = {}) },
+            "poster_cartoon" to { PosterCard(sample.copy(kind = Series.KIND_CARTOON), onClick = {}) },
         )
         for ((name, case) in cases) {
             val shot = capture(case)

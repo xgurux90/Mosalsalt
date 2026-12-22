@@ -2,6 +2,20 @@
 
 package app.mosalsalat.ui.detail
 
+import app.mosalsalat.ui.zeroDigit
+import app.mosalsalat.ui.withDigits
+import app.mosalsalat.ui.missingCount
+import app.mosalsalat.ui.localDecimal
+import app.mosalsalat.ui.components.SwipeAction
+import app.mosalsalat.ui.components.CropBars
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import app.mosalsalat.ui.plural
 import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.material.icons.filled.DoneAll
@@ -293,7 +307,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                     AsyncImage(
                         model = series.backdrop ?: series.art ?: series.thumb,
                         contentDescription = null,
-                        contentScale = ContentScale.Crop,
+                        contentScale = CropBars,
                         modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                             .then(series.color?.let { Modifier.background(Color(0xFF000000.toInt() or it)) } ?: Modifier.shimmer())
                             .then(if (series.backdrop == null) Modifier.blur(3.dp) else Modifier),
@@ -330,15 +344,12 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                         ) {
                             series.rating?.takeIf { it > 0 }?.let {
                                 Icon(Icons.Filled.Star, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                                Text("%.1f".format(it), style = MaterialTheme.typography.labelMedium)
+                                Text(localDecimal(it), style = MaterialTheme.typography.labelMedium)
                             }
                             AppBadge(statusLabel(series.status), if (series.isOngoing) BadgeStyle.ONGOING else BadgeStyle.COMPLETE)
                             series.ramadan?.let { AppBadge("☾ " + stringResource(R.string.ramadan_badge, it), BadgeStyle.RAMADAN) }
                         }
-                        completenessLine(series)?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = onPage.copy(alpha = 0.8f),
-                                modifier = Modifier.padding(top = 4.dp))
-                        }
+                        Completeness(series, onPage.copy(alpha = 0.8f))
                     }
                 }
             }
@@ -348,17 +359,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                     Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    // Wide screens have no button at the bottom: Continue sits here.
-                    if (wide) resume?.let { r ->
-                        Button(onClick = { nav.play(series.id, r.ref.episode.v) }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Filled.PlayArrow, null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                if (r.isContinue) stringResource(R.string.continue_episode, r.ref.episode.n)
-                                else stringResource(R.string.play_episode, r.ref.episode.n),
-                            )
-                        }
-                    }
+                    resume?.let { r -> ContinueButton(r, Modifier.fillMaxWidth()) { nav.play(series.id, r.ref.episode.v) } }
                     // The other actions as one row of small labelled icons.
                     Row(Modifier.fillMaxWidth()) {
                         SeriesAction(
@@ -538,6 +539,14 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                 val eps = season.episodes.withIndex().toList().let { if (descending) it.reversed() else it }
                 eps.forEach { (i, ep) ->
                     item(key = "ep-${ep.v}", contentType = "episode") {
+                        val toggleWatched = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            container.userData.setWatched(series.id, ep.v, ep.v !in user.watched)
+                        }
+                        SwipeAction(
+                            if (ep.v in user.watched) Icons.Filled.RadioButtonUnchecked else Icons.Filled.CheckCircle,
+                            onSwiped = toggleWatched,
+                        ) {
                         EpisodeRow(
                             episode = ep,
                             dated = series.isShow,
@@ -545,10 +554,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                             fraction = user.progress[ep.v]?.fraction ?: 0f,
                             isCurrent = resume?.ref?.episode?.v == ep.v,
                             onPlay = { nav.play(series.id, ep.v) },
-                            onToggleWatched = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                container.userData.setWatched(series.id, ep.v, ep.v !in user.watched)
-                            },
+                            onToggleWatched = toggleWatched,
                             onMarkUpTo = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 val n = container.userData.markWatchedUpTo(series, ep.v)
@@ -556,6 +562,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                             },
                             onTv = { watchOnTv(i, ep) },
                         )
+                        }
                     }
                 }
             }
@@ -599,7 +606,15 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
             }
         } else {
             // Phones: the series, then Episodes / Details / More like this in a bar that stays at the
-            // top (with the seasons under it), and one Continue button at the bottom, by the thumb.
+            // top (with the seasons under it). Once the Continue button has scrolled away, it
+            // floats at the bottom, by the thumb.
+            val buttonHeight = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.roundToPx() }
+            val continueGone by remember(listState) {
+                derivedStateOf {
+                    val i = listState.firstVisibleItemIndex   // 0: the picture, 1: the buttons
+                    i > 1 || (i == 1 && listState.firstVisibleItemScrollOffset > buttonHeight)
+                }
+            }
             val tabs = listOf(R.string.series_tab_episodes, R.string.series_tab_details, R.string.series_tab_similar)
             LazyColumn(Modifier.fillMaxSize(), state = listState,
                 contentPadding = PaddingValues(bottom = 96.dp + LocalBarSpace.current)) {
@@ -632,11 +647,10 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                 val hidden = LocalBarHidden.current
                 val barSpace = LocalBarSpace.current
                 val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                Button(
-                    onClick = { nav.play(series.id, r.ref.episode.v) },
-                    shape = RoundedCornerShape(16.dp),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                AnimatedVisibility(
+                    continueGone,
+                    enter = fadeIn() + slideInVertically { it / 2 },
+                    exit = fadeOut() + slideOutVertically { it / 2 },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = barSpace)
@@ -645,16 +659,53 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    Icon(Icons.Filled.PlayArrow, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (r.isContinue) stringResource(R.string.continue_episode, r.ref.episode.n)
-                        else stringResource(R.string.play_episode, r.ref.episode.n),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                    ContinueButton(r, Modifier.fillMaxWidth(), floating = true) { nav.play(series.id, r.ref.episode.v) }
                 }
             }
         }
+    }
+}
+
+/** "Continue episode 12" / "Play episode 1". */
+@Composable
+private fun ContinueButton(resume: app.mosalsalat.data.ResumePoint, modifier: Modifier, floating: Boolean = false, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        elevation = if (floating) ButtonDefaults.buttonElevation(defaultElevation = 3.dp) else null,
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+        modifier = modifier,
+    ) {
+        Icon(Icons.Filled.PlayArrow, null)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            if (resume.isContinue) stringResource(R.string.continue_episode, resume.ref.episode.n)
+            else stringResource(R.string.play_episode, resume.ref.episode.n),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** One short line about missing episodes; which ones they are after a tap. */
+@Composable
+private fun Completeness(series: Series, color: Color) {
+    val line = completenessLine(series) ?: return
+    val missing = remember(series) { series.seasons.sumOf { missingCount(it.missing) } }
+    if (missing == 0) {
+        Text(line, style = MaterialTheme.typography.bodySmall, color = color, modifier = Modifier.padding(top = 4.dp))
+        return
+    }
+    var open by rememberSaveable(series.id) { mutableStateOf(false) }
+    Column(
+        Modifier.padding(top = 2.dp).clip(RoundedCornerShape(8.dp))
+            .clickable(onClickLabel = stringResource(if (open) R.string.hide_details else R.string.show_details)) { open = !open }
+            .animateContentSize().padding(vertical = 4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.episodes_missing_short, missing), style = MaterialTheme.typography.bodySmall, color = color)
+            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, Modifier.size(18.dp), tint = color)
+        }
+        if (open) Text(line, style = MaterialTheme.typography.bodySmall, color = color)
     }
 }
 
@@ -767,10 +818,12 @@ private fun EpisodeRow(
     onPlay: () -> Unit,
     onToggleWatched: () -> Unit,
     onTv: () -> Unit,
-    /** Long press: this episode and all before it are marked watched. */
+    /** This episode and all before it are marked watched. */
     onMarkUpTo: () -> Unit,
 ) {
     val primary = MaterialTheme.colorScheme.primary
+    // Long press: the actions used less often.
+    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -782,7 +835,7 @@ private fun EpisodeRow(
                     .border(1.5.dp, primary, RoundedCornerShape(14.dp))
                 else Modifier,
             )
-            .combinedClickable(onClick = onPlay, onLongClick = onMarkUpTo, onLongClickLabel = stringResource(R.string.mark_watched_up_to))
+            .combinedClickable(onClick = onPlay, onLongClick = { menu = true }, onLongClickLabel = stringResource(R.string.more_actions))
             .padding(6.dp)
             .alpha(if (watched && !isCurrent) 0.6f else 1f),
         verticalAlignment = Alignment.CenterVertically,
@@ -848,8 +901,19 @@ private fun EpisodeRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        IconButton(onClick = onTv) {
-            Icon(Icons.Filled.Tv, stringResource(R.string.watch_on_tv), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (menu) {
+            DropdownMenu(expanded = true, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.watch_on_tv)) },
+                    leadingIcon = { Icon(Icons.Filled.Tv, null) },
+                    onClick = { menu = false; onTv() },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.mark_watched_up_to)) },
+                    leadingIcon = { Icon(Icons.Filled.DoneAll, null) },
+                    onClick = { menu = false; onMarkUpTo() },
+                )
+            }
         }
         IconButton(onClick = onToggleWatched) {
             Icon(
@@ -866,11 +930,8 @@ private fun EpisodeRow(
 internal fun completenessLine(series: Series): String? {
     val gaps = series.seasons.filter { !it.missing.isNullOrBlank() }
     // The list is stored with Latin digits: shown with the digits the rest of the line has.
-    val zero = java.text.DecimalFormatSymbols.getInstance(currentLocale()).zeroDigit
-    fun digits(list: String): String {
-        if (zero == '0') return list
-        return list.map { if (it in '0'..'9') zero + (it - '0') else it }.joinToString("").replace(", ", "، ")
-    }
+    val zero = zeroDigit(currentLocale())
+    fun digits(list: String) = if (zero == '0') list else withDigits(list, zero).replace(", ", "، ")
     return when {
         gaps.size == 1 && series.seasons.size == 1 -> stringResource(R.string.missing_episodes, digits(gaps[0].missing!!))
         gaps.isNotEmpty() -> gaps.map { stringResource(R.string.missing_episodes_season, it.n, digits(it.missing!!)) }.joinToString("\n")

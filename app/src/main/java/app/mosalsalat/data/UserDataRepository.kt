@@ -302,6 +302,9 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
 
     fun removeFromHistory(seriesId: String) = update { it.copy(lastWatched = it.lastWatched - seriesId) }
 
+    /** Undoes [removeFromHistory]. */
+    fun restoreHistory(seriesId: String, last: LastWatched) = update { it.copy(lastWatched = it.lastWatched + (seriesId to last)) }
+
     fun clearHistory() = update { it.copy(lastWatched = emptyMap(), progress = emptyMap(), watched = emptySet()) }
 
     /** The whole user data as JSON, for backups. */

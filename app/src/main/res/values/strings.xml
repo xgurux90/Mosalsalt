@@ -453,4 +453,15 @@
     <string name="remote_search_send">إرسال البحث إلى التلفاز</string>
     <string name="remote_search_sent">البحث معروض على التلفاز</string>
     <string name="remote_no_answer">لم يستجب التلفاز. تأكد من أن التطبيق مفتوح ومحدَّث عليه.</string>
+    <string name="count_billions">%1$s مليار</string>
+    <string name="continue_remove">إزالة من المتابعة</string>
+    <string name="undo">تراجع</string>
+    <string name="history_removed">أُزيل «%1$s» من السجل</string>
+    <string name="episodes_missing_short">حلقات ناقصة: %1$d</string>
+    <string name="show_details">عرض التفاصيل</string>
+    <string name="hide_details">إخفاء التفاصيل</string>
+    <string name="finished_title">أنهيت «%1$s»!</string>
+    <string name="finished_up_to_date">شاهدت كل حلقات «%1$s» المتوفرة</string>
+    <string name="finished_rate">هل أعجبك؟</string>
+    <string name="finished_next">ماذا تشاهد بعده؟</string>
 </resources>

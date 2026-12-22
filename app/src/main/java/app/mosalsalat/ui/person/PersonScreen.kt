@@ -173,7 +173,7 @@ fun PersonScreen(nav: Nav, name: String) {
                 if (timeline.size > 1) item(key = "decade-$decade", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
                     Text(
                         if (decade == null) stringResource(R.string.unknown_year)
-                        else stringResource(R.string.person_lifespan, decade.toString(), (decade + 9).toString()),
+                        else stringResource(R.string.person_lifespan, app.mosalsalat.ui.localNumber(decade), app.mosalsalat.ui.localNumber(decade + 9)),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(top = 6.dp).semantics { heading() },
                     )

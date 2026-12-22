@@ -91,6 +91,10 @@ private val VelvetScheme = darkColorScheme(
     surfaceDim = Color(0xFF1A0A10),
     outline = Color(0xFF7A565B),
     outlineVariant = Color(0xFF4A2A32),
+    // Messages at the bottom of the screen.
+    inverseSurface = Color(0xFFF7E9E3),
+    inverseOnSurface = Color(0xFF2A0F0D),
+    inversePrimary = Color(0xFF9C2036),
 )
 
 /** Majlis: warm brown with saffron and turquoise (the old gold look, warmer). */
@@ -120,6 +124,10 @@ private val MajlisScheme = darkColorScheme(
     surfaceDim = Color(0xFF14100C),
     outline = Color(0xFF6A5A45),
     outlineVariant = Color(0xFF3A2F22),
+    // Messages at the bottom of the screen.
+    inverseSurface = Color(0xFFF4E8D4),
+    inverseOnSurface = Color(0xFF241400),
+    inversePrimary = Color(0xFF0F655D),
 )
 
 /** True black for OLED screens like the Galaxy S10+ (Velvet's colours on black). */
@@ -163,6 +171,10 @@ private val PaperScheme = lightColorScheme(
     surfaceDim = Color(0xFFE6DFD4),
     outline = Color(0xFF8F887E),
     outlineVariant = Color(0xFFD8D1C6),
+    // Messages at the bottom of the screen.
+    inverseSurface = Color(0xFF2A2623),
+    inverseOnSurface = Color(0xFFF7F4EF),
+    inversePrimary = Color(0xFFFF9C88),
 )
 
 /** The light theme(s): system bars get dark icons. */

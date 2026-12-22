@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.ui.draw.drawWithContent
@@ -196,6 +198,9 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     var sleepAtMs by remember { mutableStateOf<Long?>(null) }
     var autoplayStreak by remember { mutableIntStateOf(0) }
     var stillWatching by remember { mutableStateOf(false) }
+    // The last episode has just ended (until another one is chosen, or it is played again).
+    var finished by remember(currentVid) { mutableStateOf(false) }
+    val finishedFocus = remember { FocusRequester() }
     // Kids profile: daily viewing limit (pauses and asks for the parent PIN when used up).
     val kids = LocalKids.current
     val kidsMeter = remember(kids) { if (kids) KidsMeter(container.kidsTime) else null }
@@ -225,6 +230,8 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
             container.settings.autoplayNext && (currentNext != null || currentNextElsewhere != null) -> {
                 if (autoplayStreak >= STILL_WATCHING_AFTER) stillWatching = true else countdown = AUTOPLAY_SECONDS
             }
+            // The last episode there is: the end card.
+            currentNext == null && currentNextElsewhere == null -> { overlay = false; finished = true }
             else -> overlay = true
         }
     }
@@ -343,10 +350,12 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
             overlay = false
         }
     }
-    LaunchedEffect(overlay, stillWatching) {
+    LaunchedEffect(playing) { if (playing) finished = false }
+    LaunchedEffect(overlay, stillWatching, finished) {
         runCatching {
             when {
                 stillWatching -> stillFocus.requestFocus()
+                finished -> { delay(80); finishedFocus.requestFocus() }
                 overlay && focusEpisodes -> {
                     focusEpisodes = false
                     delay(80)   // the strip appears with the controls
@@ -457,6 +466,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     DisposableEffect(Unit) { onDispose { TvRemote.report(null) } }
 
     BackHandler(enabled = overlay && playing && !stillWatching) { overlay = false }
+    BackHandler(enabled = finished) { finished = false; overlay = true }
 
     Box(
         Modifier
@@ -465,7 +475,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                 lastInput = System.currentTimeMillis()
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 autoplayStreak = 0
-                if (stillWatching || timeUp) return@onPreviewKeyEvent false
+                if (stillWatching || timeUp || finished) return@onPreviewKeyEvent false
                 when (e.key) {
                     Key.MediaPlayPause -> { togglePlay(); overlay = true; return@onPreviewKeyEvent true }
                     Key.MediaPlay -> { player?.play(); return@onPreviewKeyEvent true }
@@ -678,7 +688,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                 }
             }
         }
-        if (!overlay && !blocked && !playing && player != null && started && !stillWatching && countdown == null) {
+        if (!overlay && !blocked && !playing && player != null && started && !stillWatching && !finished && countdown == null) {
             Icon(Icons.Filled.Pause, null, tint = Color.White,
                 modifier = Modifier.align(Alignment.Center).size(96.dp)
                     .background(Color(0x66000000), RoundedCornerShape(48.dp)).padding(16.dp))
@@ -696,6 +706,8 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                 if (duration > 0) TimeBar({ target }, duration)
             }
         }
+
+        if (finished) TvSeriesFinished(series, finishedFocus, onOpen = { nav.replaceTop(TvDest.Detail(it.id)) }, onBack = { nav.back() })
 
         // "Are you still watching?"
         if (timeUp) {
@@ -717,6 +729,44 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                 }
             }
         }
+    }
+}
+
+/** After the last episode: well done, did you like it, and what to watch next. */
+@Composable
+internal fun TvSeriesFinished(series: Series, focus: FocusRequester, onOpen: (Series) -> Unit, onBack: () -> Unit) {
+    val container = LocalContainer.current
+    val user by container.userData.data.collectAsStateWithLifecycle()
+    val next = app.mosalsalat.ui.player.rememberWatchNext(series, user)
+    val rating = user.ratings[series.id] ?: 0
+    Box(Modifier.fillMaxSize().background(Color(0xE6000000))) {
+        Column(
+            Modifier.fillMaxSize().padding(vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        ) {
+            Text(app.mosalsalat.ui.player.finishedTitle(series), style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = TvPadH))
+            Text(stringResource(R.string.finished_rate), style = MaterialTheme.typography.titleMedium, color = Color(0xCCFFFFFF))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                TvButton(stringResource(R.string.rate_love), Icons.Filled.ThumbUp, primary = rating > 0,
+                    onClick = { container.userData.rate(series.id, 1) }, modifier = Modifier.focusRequester(focus))
+                TvButton(stringResource(R.string.rate_dislike), Icons.Filled.ThumbDown, primary = rating < 0,
+                    onClick = { container.userData.rate(series.id, -1) })
+                TvButton(stringResource(R.string.back), null, onClick = onBack)
+            }
+            if (next.isNotEmpty()) {
+                Text(stringResource(R.string.finished_next), style = MaterialTheme.typography.titleMedium, color = Color.White,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = TvPadH))
+                TvPivot(leading = TvPadH) {
+                    LazyRow(contentPadding = PaddingValues(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        items(next, key = { it.id }) { s -> TvPosterCard(s, onFocus = {}, onClick = { onOpen(s) }, width = 116.dp) }
+                    }
+                }
+            }
+        }
+        app.mosalsalat.ui.player.Confetti(Modifier.fillMaxSize())
     }
 }
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The back gesture shows where it leads. From Android 14 (values-v34): on 13 the TV remote's
+         Back button would no longer reach the app while it is held. -->
+    <bool name="back_preview">false</bool>
+</resources>

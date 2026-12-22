@@ -2,6 +2,8 @@
 
 package app.mosalsalat.ui.stats
 
+import app.mosalsalat.ui.localNumber
+import app.mosalsalat.ui.localDecimal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -125,13 +127,13 @@ fun StatsScreen(nav: Nav) {
                 EmptyState(stringResource(R.string.stats_empty), art = EmptyArt.STATS)
             } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BigNumber("%.1f".format(stats.hours), stringResource(R.string.stats_hours), Modifier.weight(1f))
-                BigNumber(stats.episodes.toString(), stringResource(R.string.stats_episodes), Modifier.weight(1f))
+                BigNumber(localDecimal(stats.hours), stringResource(R.string.stats_hours), Modifier.weight(1f))
+                BigNumber(localNumber(stats.episodes), stringResource(R.string.stats_episodes), Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BigNumber(stats.finishedSeries.toString(), stringResource(R.string.stats_finished), Modifier.weight(1f))
-                BigNumber(stats.inProgress.toString(), stringResource(R.string.stats_in_progress), Modifier.weight(1f))
-                BigNumber(stats.thisMonthEpisodes.toString(), stringResource(R.string.stats_this_month), Modifier.weight(1f))
+                BigNumber(localNumber(stats.finishedSeries), stringResource(R.string.stats_finished), Modifier.weight(1f))
+                BigNumber(localNumber(stats.inProgress), stringResource(R.string.stats_in_progress), Modifier.weight(1f))
+                BigNumber(localNumber(stats.thisMonthEpisodes), stringResource(R.string.stats_this_month), Modifier.weight(1f))
             }
             Bars(stringResource(R.string.stats_top_genres), stats.genres.map { genreLabel(it.first) to it.second })
             Bars(stringResource(R.string.stats_top_countries), stats.countries.map { countryLabel(it.first) to it.second })
@@ -173,7 +175,7 @@ private fun Bars(title: String, rows: List<Pair<String, Int>>) {
                         modifier = Modifier.weight(1f).height(8.dp),
                         strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
                     )
-                    Text(" $n", style = MaterialTheme.typography.labelMedium)
+                    Text(" " + localNumber(n), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

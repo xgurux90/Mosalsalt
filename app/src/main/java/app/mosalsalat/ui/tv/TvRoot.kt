@@ -439,6 +439,8 @@ fun TvRoot(
 
             // Holding Back, from any screen: straight to Home (letting go then does nothing more).
             var backHeld by remember { mutableStateOf(false) }
+            // (Android 14+ also reports letting go as a Back of its own.)
+            if (backHeld) BackHandler { backHeld = false }
             Box(
                 Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).onPreviewKeyEvent { e ->
                     if (e.key != Key.Back) return@onPreviewKeyEvent false

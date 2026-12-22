@@ -2,6 +2,13 @@
 
 package app.mosalsalat.ui.mylist
 
+import app.mosalsalat.ui.components.SwipeAction
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import app.mosalsalat.ui.plural
 import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -79,7 +85,11 @@ fun MyListScreen(nav: Nav) {
     LaunchedEffect(Unit) { MyListStart.history = false }
     val index = state.index
 
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_mylist), Modifier.semantics { heading() }) }) }) { padding ->
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val undoText = stringResource(R.string.undo)
+    val removedText = stringResource(R.string.history_removed)
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_mylist), Modifier.semantics { heading() }) }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             PrimaryTabRow(selectedTabIndex = tab) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.nav_mylist)) })
@@ -125,7 +135,7 @@ fun MyListScreen(nav: Nav) {
                     app.mosalsalat.ui.ScrollToTopOnReselect(app.mosalsalat.ui.Routes.MY_LIST) { gridState.animateScrollToItem(0) }
                     LazyVerticalGrid(
                         state = gridState,
-                        columns = GridCells.Adaptive(app.mosalsalat.ui.components.gridPosterWidth()),
+                        columns = app.mosalsalat.ui.components.posterColumns(list.size),
                         contentPadding = PaddingValues(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -136,6 +146,7 @@ fun MyListScreen(nav: Nav) {
                                 s,
                                 onClick = { nav.openSeries(s.id) },
                                 width = null,
+                                modifier = Modifier.animateItem(),
                                 badge = if (n > 0) plural(R.plurals.new_episodes_badge, n, n) else null,
                             )
                         }
@@ -151,7 +162,21 @@ fun MyListScreen(nav: Nav) {
                 } else {
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                         items(history, key = { it.first.id }) { (s, ref, at) ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            // Swiped away (or the button): "Undo" for a few seconds.
+                            fun remove() {
+                                val was = user.lastWatched[s.id] ?: return
+                                container.userData.removeFromHistory(s.id)
+                                scope.launch {
+                                    snackbar.currentSnackbarData?.dismiss()
+                                    val r = snackbar.showSnackbar(removedText.format(s.title), undoText, duration = SnackbarDuration.Short)
+                                    if (r == SnackbarResult.ActionPerformed) container.userData.restoreHistory(s.id, was)
+                                }
+                            }
+                            SwipeAction(Icons.Filled.Close, onSwiped = { remove() }, modifier = Modifier.animateItem(), leaves = true) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Column(Modifier.weight(1f)) {
                                     SeriesListItem(
                                         s,
@@ -162,9 +187,10 @@ fun MyListScreen(nav: Nav) {
                                             relativeTime(at),
                                     )
                                 }
-                                IconButton(onClick = { container.userData.removeFromHistory(s.id) }) {
+                                IconButton(onClick = { remove() }) {
                                     Icon(Icons.Filled.Close, stringResource(R.string.remove))
                                 }
+                            }
                             }
                         }
                     }

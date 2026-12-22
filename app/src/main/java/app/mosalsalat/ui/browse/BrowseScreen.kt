@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -141,13 +140,13 @@ fun BrowseScreen(nav: Nav, initial: Filter) {
                 // Three posters across on a phone (more on wider screens).
                 LazyVerticalGrid(
                     state = gridState,
-                    columns = GridCells.Adaptive(minSize = app.mosalsalat.ui.components.gridPosterWidth()),
+                    columns = app.mosalsalat.ui.components.posterColumns(results.size),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp + LocalBarSpace.current),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     items(results, key = { it.id }, contentType = { "card" }) { s ->
-                        PosterCard(s, onClick = { nav.openSeries(s.id) }, width = null)
+                        PosterCard(s, onClick = { nav.openSeries(s.id) }, width = null, modifier = Modifier.animateItem())
                     }
                 }
             }
