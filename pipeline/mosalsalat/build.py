@@ -44,6 +44,7 @@ from .images import Pictures, merge_same_uploads, same_uploads
 from .sources import (TmdbIndex, match_key, refresh_arwiki_summaries, refresh_tmdb_index, refresh_wikidata,
                       search_arwiki,
                       wikidata_details, wikidata_playlists, wikidata_titles)
+from .names import known_dramas, original_names, hand_names
 from .parsing import (
     KIND_CARTOON,
     KIND_SERIES,
@@ -71,13 +72,16 @@ from .parsing import (
     is_generic_name,
     looks_dated,
     is_compilation,
+    is_drama_list,
     is_strong_clip,
     parse_episode_number,
+    parse_part,
+    rated_list_title,
     parse_season_number,
     parse_trailing_number,
     series_key,
 )
-from .ramadan import ramadan_info, refresh_announced
+from .ramadan import in_hourly_window, ramadan_info, refresh_announced
 from .tmdb import Tmdb
 from .youtube import QuotaExhausted, RateLimited, YouTube, best_thumb, parse_duration
 
@@ -107,6 +111,7 @@ ELCINEMA_PER_RUN = 400          # series looked up on elCinema per day (about 3 
 PROGRAMME_TEXT_RETRY_DAYS = 90   # programmes whose episodes shared no description: asked again after this
 PROGRAMME_TEXTS_PER_RUN = 600   # programmes whose newest episodes are read for a description (1 unit per 50 videos)
 ELCINEMA_GENRES_PER_RUN = 400   # work pages read again for their genres (older entries)
+ELCINEMA_PROGRAMME_VIEWS = 5_000_000   # programmes watched less than this wait until every drama was looked up
 ELCINEMA_MINUTES = 12
 ELCINEMA_EXTRAS_PER_RUN = 500   # episode lists and actor photos (one page each)
 ELCINEMA_EXTRAS_MINUTES = 9
@@ -371,7 +376,13 @@ class Fetcher:
             ids = [i[0] for i in items if parse_episode_number(i[1]) is not None and not looks_like_clip(i[1])]
             lists.append((True, max((i[3] for i in items), default=0), ids))
         out, seen = [], set()
-        # series already in the catalog first, newest first
+        # Episodes the app shows first. (A programme joined from several playlists has no
+        # playlist of its own in the catalog, so its videos are listed one by one.)
+        for v in self.state.get("lengthsWanted", []):
+            if v not in videos and v not in seen:
+                seen.add(v)
+                out.append(v)
+        # then series already in the catalog, newest first
         for _, _, ids in sorted(lists, key=lambda x: (not x[0], -x[1])):
             for v in ids:
                 if v not in videos and v not in seen:
@@ -539,6 +550,29 @@ def _majority(values: list, min_share: float):
     return val if n / len(values) >= min_share else None
 
 
+def _split_in_parts(rows: list[dict]) -> list[dict]:
+    """Episodes uploaded in pieces ("Episode 05 Partie 02"): all pieces, in order, one after
+    another (a season listed by episode number alone would show only the first piece of each).
+    [] when hardly any episodes are in pieces."""
+    pieces: dict[int, dict[int, dict]] = collections.defaultdict(dict)
+    for r in sorted(rows, key=lambda r: r["pos"]):
+        if (part := parse_part(r.get("title") or "")) and r["n"] > 0:
+            pieces[r["n"]].setdefault(part, r)
+    several = {n for n, p in pieces.items() if len(p) >= 2}
+    whole = {r["n"] for r in rows if not parse_part(r.get("title") or "")}
+    # (a few episodes in pieces count too, when there is no upload of them in one piece)
+    if len(several) < 0.5 * len({r["n"] for r in rows}) and (len(several) < 3 or several & whole):
+        return []
+    for r in rows:
+        if r["n"] > 0 and r["n"] not in pieces:
+            pieces[r["n"]][1] = r   # this one was uploaded whole
+    ordered = [pieces[n][p] for n in sorted(pieces) for p in sorted(pieces[n])]
+    for idx, r in enumerate(ordered, 1):
+        r["n"] = idx
+        r["guess"] = True
+    return ordered
+
+
 def _order_episodes(rows: list[dict]) -> list[dict]:
     numbered = [r for r in rows if r["n"] is not None]
     if len(numbered) >= 0.6 * len(rows):
@@ -546,6 +580,8 @@ def _order_episodes(rows: list[dict]) -> list[dict]:
         for r in rows:
             if r["n"] == -1:
                 r["n"] = top + 1
+        if split := _split_in_parts(numbered):
+            return split
         seen: dict[int, dict] = {}
         rest = []
         for r in sorted(rows, key=lambda r: r["pos"]):
@@ -598,10 +634,12 @@ _FULL_EPISODE = re.compile(r"كامل[ةه]?\b|بدون فواصل|full episode"
 MAX_OTHER_SERIES = 0.3  # more "other series" rows than this: a mixed list if unnumbered, else names just vary
 
 
-def drop_strays(rows: list[dict], kind: str, counts: collections.Counter | None = None) -> list[dict]:
+def drop_strays(rows: list[dict], kind: str, counts: collections.Counter | None = None,
+                also: tuple[str, ...] = ()) -> list[dict]:
     """A season's videos without the ones that aren't one of its episodes: clips ("أقوى مشهد",
     promos), compilations ("الحلقات 1-5", a 3-hour video among 45-minute ones), and, in a
-    numbered season, videos of another series or unnumbered videos without the series' name."""
+    numbered season, videos of another series or unnumbered videos without the series' name.
+    [also]: other names of the same series (its original one: "La lola - Capitulo 104")."""
     if len(rows) < MIN_EPISODES or kind == KIND_SHOW:
         return rows   # programmes vary in length and name their guests, not the programme
     durations = [r["d"] for r in rows if r.get("d")]
@@ -614,7 +652,8 @@ def drop_strays(rows: list[dict], kind: str, counts: collections.Counter | None 
 
     def other(name: str) -> bool:
         return bool(main and name and len(name) >= 3
-                    and not (main in name or name in main or _similar(name, main)))
+                    and not (main in name or name in main or _similar(name, main))
+                    and not any(len(a) >= 4 and a in name for a in also))
 
     others = sum(1 for n in names if other(n))
     if others > MAX_OTHER_SERIES * len(rows) and not numbered:
@@ -769,7 +808,8 @@ def english_cartoon_candidates(pid: str, pl: dict, videos: dict, trusted: bool,
 
 
 def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_kind: str = KIND_SERIES,
-                                    shared: set[str] | frozenset = frozenset(), lang: str | None = None) -> list[dict]:
+                                    shared: set[str] | frozenset = frozenset(), lang: str | None = None,
+                                    dramas: set[str] | frozenset = frozenset()) -> list[dict]:
     trusted = pl.get("origin") == "config"
     if (pl.get("lang") or lang) == LANG_EN:
         return english_cartoon_candidates(pid, pl, videos, trusted, shared)
@@ -781,6 +821,9 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_ki
         if not trusted:
             return []
         kind0 = default_kind
+    if kind0 == KIND_SHOW and is_drama_list(pl["title"], [i[1] for i in pl["items"]],
+                                             known=_is_known_drama(pl["title"], dramas)):
+        kind0 = default_kind = KIND_SERIES   # a drama on a channel of programmes
     min_episode, min_median = KIND_SECONDS.get(kind0, KIND_SECONDS[KIND_SERIES])
 
     rows = []
@@ -801,6 +844,7 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_ki
     if len(rows) < MIN_EPISODES:
         return []
     _numbers_in_name(rows)
+    _parts_are_not_seasons(rows)
     if (not trusted and sum(1 for r in rows if not has_arabic(r["title"])) >= LATIN_LIST * len(rows)
             and sum(1 for r in rows if _ENGLISH_WORDS.search(r["title"])) >= 0.5 * len(rows)
             and sum(1 for r in rows if r["n"] is None) >= 0.5 * len(rows)):
@@ -856,6 +900,8 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_ki
         display = next(r["t"] for r in rows if r["t"] and series_key(r["t"]) == title_from_items)
     if not display or not has_arabic(display) or is_generic_name(display):
         display = extract_series_title(pl["title"]) or display
+    if kind0 == KIND_SERIES:
+        display = rated_list_title(pl["title"]) or display
     if not display or is_generic_name(display):
         return []   # "الأولى", "الرومانسي": no name to list it under
     if not title_from_items and not trusted and kind0 != KIND_SHOW and numbered_share < 0.5:
@@ -897,8 +943,9 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_ki
         if gone > 0.5 * before:
             return []   # a list made of other series' videos
     out = []
+    also = (_list_key(pl["title"]), *(series_key(n) for n in hand_names(display)))
     for season, srows in groups.items():
-        srows = drop_strays(srows, kind, STRAYS)
+        srows = drop_strays(srows, kind, STRAYS, also)
         if len(srows) < MIN_EPISODES:
             continue
         out.append({
@@ -1051,6 +1098,7 @@ def pick_sources(candidates: list[dict], score) -> dict[tuple[str, int], dict]:
 
 MAX_ALTERNATES = 2
 TMDB_ENGLISH_VERSION = 1   # English shows looked up by their English name
+TMDB_PROGRAMME_VIEWS = 2_000_000   # programmes watched this much are looked up on TMDB
 TMDB_DUBBED_VERSION = 1    # dubbed series looked up among all languages, not Arabic originals only
 EN_LISTS: collections.Counter = collections.Counter()   # English cartoon lists read / accepted / why not
 FILLED: collections.Counter = collections.Counter()   # gaps filled from other uploads, for the report
@@ -1420,6 +1468,97 @@ def _fill_from_copy(big: dict, small: dict) -> bool:
     return True
 
 
+_DRAMA_GENRES = {"دراما", "كوميدي", "جريمة", "تشويق وإثارة", "رومانسي", "أكشن", "غموض", "تاريخي"}
+_OTHER_GENRES = {"رسوم متحركة", "ديني", "وثائقي"}
+
+
+def _list_key(list_title: str) -> str:
+    return series_key(clean_show_title(extract_series_title(list_title) or ""))
+
+
+def _is_known_drama(list_title: str, dramas: set[str] | frozenset) -> bool:
+    key = _list_key(list_title)
+    return key in dramas or re.sub(r"\d+$", "", key) in dramas   # "الرباعة الموسم الثاني 02"
+
+
+def _parts_are_not_seasons(rows: list[dict]) -> None:
+    """"لالولا الحلقة 78 الجزء 2" beside "… الحلقة 78 الجزء 4": pieces of episode 78, not seasons 2 and 4."""
+    parts = collections.defaultdict(set)
+    for r in rows:
+        if r["n"] and (part := parse_part(r["title"])):
+            parts[r["n"]].add(part)
+    for r in rows:
+        if len(parts.get(r["n"], ())) >= 2 and r["s"] == parse_part(r["title"]):
+            r["s"] = None
+
+
+def _drama_siblings(playlists: dict, channel_cfg: dict[str, dict], known: set[str]) -> set[str]:
+    """Titles with one list that is clearly a drama's season: their other lists on channels of
+    programmes are its seasons too, so the drama isn't split between the two kinds."""
+    out = set()
+    for pl in playlists.values():
+        cfg = channel_cfg.get(pl["channelId"]) or {}
+        if (pl.get("kind") or cfg.get("kind")) == KIND_SHOW and cfg.get("lang") != LANG_EN and len(pl["items"]) >= 5:
+            if is_drama_list(pl["title"], [i[1] for i in pl["items"]]):
+                out.add(_list_key(pl["title"]))
+    return out - known - {""}
+
+
+def drama_keys(state: dict) -> set[str]:
+    """Series elCinema lists as a "مسلسل" with a drama's genre, or named in names.yaml: a
+    numbered list of one is a drama, even on a channel of programmes."""
+    out = set(known_dramas())
+    for key, entry in state.get("sources", {}).get("elcinema", {}).items():
+        d = entry.get("data") or {}
+        genres = set(d.get("genres") or [])
+        if "مسلسل" in (d.get("category") or "") and genres & _DRAMA_GENRES and not genres & _OTHER_GENRES:
+            out.add(key)
+    return out
+
+
+_EVENT = re.compile(
+    r"(?:^|\s)(?:و|ل|ب)?(?:ال|لل)?(?:موتمر|معرض|فعاليات|احتفال|احتفالات|احتفاليه|اجتماع|اجتماعات|زياره|قمه|افتتاح|يفتتح|يتفقد|"
+    r"ملتقي|منتدي|ندوه|كلمه الرييس|الرييس السيسي|رييس الوزراء|يشهد|مراسم|استقبال|تغطيه|تغطيات|مهرجان|"
+    r"انتخابات|محاكمه|عيد الاضحي|عيد الفطر|اليوم الوطني)(?=\s|$)")
+WEAK_QUIET_DAYS = 60       # a programme with an episode this recent is never weak
+WEAK_EVENT_VIEWS = 50_000  # coverage of one event (a conference, a visit), watched less than this
+WEAK_BURST_VIEWS = 10_000  # up to WEAK_EPISODES videos posted within two days
+WEAK_VIEWS = 1_500         # up to WEAK_EPISODES episodes hardly anyone watched
+WEAK_EPISODES = 6
+
+
+def is_weak_programme(series: dict, views: dict[str, int], today: dt.date) -> bool:
+    """Not a programme to watch: news-like coverage of one event, or a handful of videos that
+    ended long ago and that hardly anyone watched. Never one that is still running, that has a
+    poster or a cast, or whose views aren't all known yet."""
+    if series.get("kind") != KIND_SHOW or series.get("status") == "ongoing":
+        return False
+    if series.get("poster") or series.get("tmdbId") or series.get("cast"):
+        return False
+    episodes = [e for se in series["seasons"] for e in se["episodes"]]
+    dates = [e["p"] for e in episodes if e.get("p")]
+    last = _date(max(dates)) if dates else None
+    if not last or (today - last).days < WEAK_QUIET_DAYS or any(e["v"] not in views for e in episodes):
+        return False
+    seen = sum(views[e["v"]] for e in episodes)
+    if _EVENT.search(normalize(series["title"])):
+        return seen < WEAK_EVENT_VIEWS
+    if len(episodes) > WEAK_EPISODES:
+        return False
+    return seen < (WEAK_BURST_VIEWS if max(dates) - min(dates) <= 2 * 86400 else WEAK_VIEWS)
+
+
+def idle_reason(channel_id: str, state: dict, catalog: dict) -> str:
+    """Why a channel adds nothing to the catalog: its series come from another channel, or it
+    has no list that is a whole series."""
+    names = {normalize(s["title"]): s["title"] for s in catalog["series"]}
+    lists = [p for p in state["playlists"].values() if p["channelId"] == channel_id]
+    same = sorted({names[k] for p in lists if (k := normalize(extract_series_title(p["title"]) or "")) in names})
+    if same:
+        return f"its series are in the app from channels with more episodes: {', '.join(same[:6])}"
+    return f"{len(lists)} playlists read, none of them a whole series"
+
+
 def is_loose_clip(series: dict) -> bool:
     """One or two videos that no source knows as a series (no TMDB match, poster or cast): a clip,
     a short film or a stray upload. A series that has just started, or that shares its few
@@ -1546,6 +1685,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     candidates: list[dict] = []
     channel_titles: dict[str, str] = {}
     shared = shared_videos(state["playlists"])
+    dramas = drama_keys(state)
+    dramas |= _drama_siblings(state["playlists"], channel_cfg, dramas)
     STRAYS.clear()
     FILLED.clear()
     EN_LISTS.clear()
@@ -1562,7 +1703,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         if pl.get("channelTitle"):
             channel_titles.setdefault(pl["channelId"], pl["channelTitle"])
         default_kind = (cfg or {}).get("kind") or pl.get("kind") or KIND_SERIES
-        for c in season_candidates_from_playlist(pid, pl, videos, default_kind, shared, (cfg or {}).get("lang")):
+        for c in season_candidates_from_playlist(pid, pl, videos, default_kind, shared, (cfg or {}).get("lang"), dramas):
             c["countries"], c["curated"] = countries, curated
             candidates.append(c)
     for cid, items in state["uploads"].items():
@@ -1642,20 +1783,27 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         english = first.get("lang") == LANG_EN
         dubbed = kind == KIND_SERIES and looks_dubbed(*[t for s in seasons for t in s["texts"][:1]])
         meta = None
-        if tmdb and kind != KIND_SHOW:   # TMDB rarely knows Arabic TV programmes
+        originals = original_names(first["title"], [t for s in seasons for t in s["texts"][:1]],
+                                   [e.get("title") or "" for e in all_eps], dubbed) \
+            if kind != KIND_SHOW else []
+        # TMDB knows few Arabic programmes: only the most-watched ones are looked up.
+        popular = kind == KIND_SHOW and sum(all_views.get(e["v"], 0) for e in all_eps) >= TMDB_PROGRAMME_VIEWS
+        if tmdb and (kind != KIND_SHOW or popular):
             cached = tmdb_cache.get(key)
             if cached and cached.get("v") != TMDB_CACHE_VERSION:
                 # recorded by older code (worse matching, no actor photos): look it up again
                 cached = None
             # Not found before, but TMDB's country list knows this title: look it up again now.
             idx_id = tmdb_index.find(first["title"], countries, first_upload.year if first_upload else None) \
-                if tmdb_index else None
+                if tmdb_index and not popular else None
             if cached and not cached.get("data") and idx_id and cached.get("idx") != idx_id:
                 cached = None
             if english and cached and cached.get("en") != TMDB_ENGLISH_VERSION:
                 cached = None   # found or missed by the older search, which compared Arabic names
             if dubbed and cached and not cached.get("data") and cached.get("dub") != TMDB_DUBBED_VERSION:
                 cached = None   # missed by the older search, which only took Arabic originals
+            if originals and cached and not cached.get("data") and cached.get("orig") != originals:
+                cached = None   # its original name wasn't known (or not this one) at the last search
             ttl = TMDB_FOUND_TTL if cached and cached.get("data") else TMDB_MISSING_TTL
             if cached and (today - dt.date.fromisoformat(cached["at"])).days < ttl:
                 meta = cached.get("data")
@@ -1668,7 +1816,12 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                     if not meta and english:
                         # by its English name (YouTube's upload year says nothing about an old cartoon)
                         meta = tmdb.find_series(first["title"], [], None, any_language=True, english=True)
-                    elif not meta:
+                    elif not meta and popular:
+                        meta = tmdb.find_programme(first["title"], countries)
+                    if not meta and originals:
+                        meta = tmdb.find_original(originals, first_upload.year if first_upload else None,
+                                                  cartoon=kind == KIND_CARTOON)
+                    if not meta and not english and not popular:
                         meta = tmdb.find_series(first["title"], countries,
                                                 first_upload.year if first_upload else None,
                                                 any_language=kind == KIND_CARTOON or dubbed)
@@ -1678,6 +1831,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                 tmdb_cache[key] = {"at": today.isoformat(), "data": meta, "v": TMDB_CACHE_VERSION,
                                    **({"idx": idx_id} if idx_id else {}),
                                    **({"en": TMDB_ENGLISH_VERSION} if english else {}),
+                                   **({"orig": originals} if originals else {}),
                                    **({"dub": TMDB_DUBBED_VERSION} if dubbed else {})}
         elif tmdb_cache.get(key) and (not english or tmdb_cache[key].get("en") == TMDB_ENGLISH_VERSION):
             meta = tmdb_cache[key].get("data")
@@ -1867,6 +2021,12 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         gone = {id(s) for s in loose}
         series_out = [s for s in series_out if id(s) not in gone]
     views = state.get("views", {})
+    weak = [s for s in series_out if is_weak_programme(s, views, today)]
+    if weak:
+        report.append(f"- programmes left out ({len(weak)}): one event's coverage, or a few old videos hardly "
+                      f"watched: {', '.join(s['title'] for s in weak)}")
+        gone = {id(s) for s in weak}
+        series_out = [s for s in series_out if id(s) not in gone]
     for series in series_out:
         trim_programme(series)
         if best := best_episodes(series, views):
@@ -1881,7 +2041,12 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     wanted_search.sort(key=lambda w: -views_by.get(id_of.get(w["key"]) or _series_id(w["key"]), 0))
     state["missingWanted"] = wanted_missing
     state["programmeTextsWanted"] = dict(sorted(wanted_texts.items(), key=lambda kv: -views_by.get(_series_id(kv[0]), 0)))
+    # Dramas first: elCinema knows few programmes, and only well-known ones are worth the wait.
+    shows = {x["id"]: x["kind"] == KIND_SHOW and x.get("views", 0) < ELCINEMA_PROGRAMME_VIEWS for x in series_out}
+    wanted_elcinema.sort(key=lambda w: shows.get(id_of.get(w["key"]) or _series_id(w["key"]), True))
     state["elcinemaWanted"] = wanted_elcinema
+    state["lengthsWanted"] = [e["v"] for x in sorted(series_out, key=lambda x: -x.get("views", 0))
+                              for se in x["seasons"] for e in se["episodes"] if e["v"] not in videos]
     # Series found on elCinema before its genres were read: most watched first.
     state["elcinemaGenresWanted"] = [
         k for k in sorted(by_series, key=lambda k: -views_by.get(_series_id(k), 0))
@@ -1950,6 +2115,10 @@ def quick_budget(state: dict, now: dt.datetime | None = None) -> int:
     q = state.get("quota") or {}
     left = DAILY_QUOTA - (q.get("used", 0) if q.get("day") == day else 0)
     pos = (now.hour - 8) % 24
+    if in_hourly_window(now.date()):
+        # Around Ramadan there is a run every hour: an equal share each, or the afternoon's
+        # runs would leave nothing for the evening, when the new episodes come out.
+        return max(QUICK_BUDGET // 4, left // (24 - pos))
     slots = max(1, sum(1 for h in QUICK_HOURS_UTC if (h - 8) % 24 >= pos - 1))
     return max(QUICK_BUDGET, left // slots)
 
@@ -2323,7 +2492,7 @@ def main(argv: list[str] | None = None) -> int:
               f"{sum(len(v) for x in state.get('foundEpisodes', {}).values() for v in x.values())}",
               f"* Corrections applied: {fixed}" + (f" (issues {', '.join(f'#{n}' for n in used_issues)})" if used_issues else "")]
     if not args.quick:
-        idle = [f"- {c.get('name') or ch['title']} (`{ch['id']}`)" for ch, c in resolved
+        idle = [f"- {c.get('name') or ch['title']} (`{ch['id']}`): {idle_reason(ch['id'], state, catalog)}" for ch, c in resolved
                 if not c.get("promoted") and per_channel.get(ch["id"], 0) == 0]
         lines += ["", "## Needs attention", "", "### Channels in channels.yaml without any series", ""]
         lines += (idle or ["- none"]) + [""] + needs_attention(catalog, state)

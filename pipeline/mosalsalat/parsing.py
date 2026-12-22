@@ -65,7 +65,7 @@ _EP_MARKERS_AR = r"(?:الحلقه|حلقه|الحلقات)"
 _RE_EP_AR_NUM = re.compile(_EP_MARKERS_AR + r"\s*(?:رقم\s*)?[#:.\-]?\s*" + _NUM)
 _RE_EP_AR_WORDS = re.compile(_EP_MARKERS_AR + r"\s+((?:\S+\s*){1,3})")
 _RE_EP_HA = re.compile(r"(?:^|\s)ح\s*[.:\-]?\s*" + _NUM + r"(?!\d)")
-_RE_EP_LATIN = re.compile(r"\b(?:episode|ep|eps|epi)\s*[.#:\-]?\s*" + _NUM + r"(?!\d)")
+_RE_EP_LATIN = re.compile(r"\b(?:episode|episodio|capitulo|ep|eps|epi)\s*[.#:\-]?\s*" + _NUM + r"(?!\d)")
 _RE_SXXEXX = re.compile(r"\bs\s*(\d{1,2})\s*e\s*(\d{1,4})\b")
 _RE_NUM_FIRST_AR = re.compile(_NUM + r"\s*" + _EP_MARKERS_AR)
 _RE_LAST_AR = re.compile(_EP_MARKERS_AR + r"\s+(?:ال)?(?:اخيره|ختاميه)")
@@ -173,7 +173,7 @@ _SEASON_AR = r"(?:الجزء|جزء|الموسم|موسم)"
 _RE_SEASON_AR_NUM = re.compile(_SEASON_AR + r"\s*(?:رقم\s*)?" + _NUM)
 _RE_SEASON_AR_WORDS = re.compile(_SEASON_AR + r"\s+((?:\S+\s*){1,2})")
 _RE_SEASON_JIM = re.compile(r"(?:^|\s)ج\s*" + _NUM + r"(?!\d)")
-_RE_SEASON_LATIN = re.compile(r"\b(?:season|part|s)\s*[.\-]?\s*(\d{1,2})(?!\d)")
+_RE_SEASON_LATIN = re.compile(r"\b(?:season|saison|part|s)\s*[.\-]?\s*(\d{1,2})(?!\d)")
 
 
 _RE_HALF_EPISODE = re.compile(r"(?:الجزء|جزء)\s+\S+(?:\s+\S+)?\s+من\s+(?:ال)?حلقه")
@@ -215,7 +215,7 @@ _EP_MARKER_ORIG = re.compile(
 )
 _SEASON_PHRASE = re.compile(
     rf"(?:{_A}لجزء|جزء|{_A}لموسم|موسم)(?:\s*(?:رقم\s*)?\d+|\s+(?:رقم\s+)?{_ORDINAL_WORD}(?:\s+عشر{_H}?)?)"
-    rf"|(?:^|\s)ج\s*\d+(?!\d)|\bseason\s*\d+|\bpart\s*\d+|\bs\d{{1,2}}\b",
+    rf"|(?:^|\s)ج\s*\d+(?!\d)|\b(?:season|saison)\s*\d+|\bpart\s*\d+|\bs\d{{1,2}}\b",
     re.IGNORECASE,
 )
 _NOISE = re.compile(
@@ -343,6 +343,8 @@ _MOSALSAL_AFTER = re.compile(r"مسلسل\s+(.+)")
 def extract_series_title(title: str) -> str:
     """Best-effort series name from an episode or playlist title."""
     name = _finalize(_extract_raw(title))
+    if name.endswith(" الموسم") and _SAISON.search(title):   # "Jazirat Al Kanz Saison 1 جزيرة الكنز الموسم"
+        name = name[: -len(" الموسم")].strip()
     if name and _ONLY_PROGRAMME.match(normalize(name)):
         # "الحلقة 18 من برنامج "رامز ايلون مصر"", "حلقات برنامج أسوياء": the name follows the word.
         m = _PROGRAMME_WORD.search(to_western_digits(title))
@@ -352,10 +354,61 @@ def extract_series_title(title: str) -> str:
     return name
 
 
+_SAISON = re.compile(r"\bs(?:ea|ai)son\b", re.IGNORECASE)
 # A name that is only the word "programme" ("برنامج", "حلقات برنامج", "جميع حلقات البرنامج").
 _ONLY_PROGRAMME = re.compile(r"^(?:(?:جميع\s+)?(?:ال)?حلقات\s+(?:ال)?برنامج(?:\s|$)|(?:ال)?برنامج$)")
 _PROGRAMME_WORD = re.compile(rf"(?:^|\s){_A}?{_A}?برن{_A}مج\s+(.+)")
 _PROGRAMME_WORD_ANY = re.compile(rf"برن{_A}مج")
+# What videos of a drama say even when the list is just called by its name.
+_DRAMA_WORD = re.compile(rf"مسلسل|مدبلج|مترجم|دوبلاج|feuilleton|سيتكوم|\bsitcom\b|\bdubbed\b", re.IGNORECASE)
+_NOT_DRAMA = re.compile(rf"بودكاست|podcast|برن{_A}مج|بر{_A}مج|تقديم|يقدم|ضيوف|لق{_A}ء|مق{_A}بل|إذ{_A}ع|{_A}ذ{_A}ع|رو{_A}ي{_A}ت|\btalk\b|\bprogram", re.IGNORECASE)
+_PART = re.compile(rf"\b(?:partie|part|pt)\s*\.?\s*0*(\d{{1,2}})(?!\d)|(?:{_A}لجزء|جزء|{_A}لقسم)(?:\s*0*(\d{{1,2}})(?!\d)|\s+(\S+))", re.IGNORECASE)
+
+
+def is_drama_list(list_title: str, titles: list[str], known: bool = False) -> bool:
+    """A list of a channel of programmes that is a drama's season: its videos are numbered
+    episodes, they say "مسلسل" / "sitcom" / "مدبلجة" (or the series is [known] as a drama),
+    and nothing calls it a programme."""
+    if not titles or _NOT_DRAMA.search(list_title or "") or show_genre(list_title):
+        return False
+    numbered = sum(parse_episode_number(t) is not None and not looks_dated(t) for t in titles)
+    if numbered < 0.7 * len(titles) or sum(bool(_NOT_DRAMA.search(t)) for t in titles) >= 0.2 * len(titles):
+        return False
+    says = sum(bool(_DRAMA_WORD.search(t)) for t in titles)
+    return known or says >= 0.3 * len(titles) or bool(_DRAMA_WORD.search(list_title or ""))
+
+
+_RATED_LIST = re.compile(r"⭐|دراما\s+مكتملة|[A-Za-z]\s+مكتملة")
+# "الجزء الأول والثاني": both parts in one list.
+_TWO_PARTS = re.compile(rf"(?:{_A}لجزء|{_A}لموسم)\s+{_ORDINAL_WORD}\s+و\s*{_ORDINAL_WORD}")
+_RATING = re.compile(r"⭐\ufe0f?\s*(?:\d{1,2}(?:[.,]\d)?)?|دراما\s+مكتملة|مكتملة")
+
+
+def rated_list_title(list_title: str) -> str:
+    """The name in a list called "⭐️ 9.2 ابتسامة جميلة | Love O2O دراما مكتملة": its videos say
+    "المسلسل الصيني الرومانسي", which is no name. "" for other lists."""
+    if not _RATED_LIST.search(list_title or ""):
+        return ""
+    for part in re.split(r"[|｜]", _RATING.sub(" ", _TWO_PARTS.sub(" ", list_title))):
+        # (not cut at commas: "النيزك، الفراشة والسيف")
+        name = _finalize(_SPACES.sub(" ", _SEASON_PHRASE.sub(" ", _TASHKEEL.sub("", re.sub(r"[()\"“”«»]", " ", part)))).strip(" -:"))
+        if has_arabic(name) and not is_generic_name(name) and len(name.split()) <= 8:
+            return name
+    return ""
+
+
+def parse_part(title: str) -> int | None:
+    """Which part of its episode a video is: "Episode 05 Partie 02", "الحلقة 5 الجزء الثاني".
+    Only a part named after the episode counts (before it, "الجزء 2" is the season)."""
+    ep = _EP_MARKER_ORIG.search(title or "")
+    if not ep:
+        return None
+    m = _PART.search(title, ep.end())
+    if not m:
+        return None
+    if m.group(1) or m.group(2):
+        return int(m.group(1) or m.group(2))
+    return parse_ordinal([normalize(m.group(3))])
 
 
 def _extract_raw(title: str) -> str:
@@ -494,7 +547,7 @@ _MIXED_NAMES = {"برنامج", "برامج", "البرامج", "منوعات", 
 
 _GENERIC_NAME = re.compile(
     r"^(?:ال)?(?:رومانسي|تركي|هندي|كوري|مدبلج|مترجم|كوميدي|مصري|سوري|خليجي|لبناني|اردني|عراقي|مغربي|جديد|"
-    r"قديم|كامل|حصري|اخير|اخيره|رمضاني|درامي|تاريخي|بدوي|صعيدي|بوليسي)$"
+    r"قديم|كامل|حصري|اخير|اخيره|رمضاني|درامي|تاريخي|بدوي|صعيدي|بوليسي)$|^للعربيه$"
 )
 
 

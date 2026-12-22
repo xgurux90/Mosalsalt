@@ -89,6 +89,8 @@ channels:
   - name: Egyptian Series
     handle: "@egyptianseries1"
     countries: [EG]
+    # Adds nothing of its own (checked 2026-12): its series are in the app from channels with
+    # more episodes. Kept as a second copy for when an upload there is removed.
 
   # ---------------------------------------------------------------- Jordan
   - name: Jordan TV Archive (أرشيف التلفزيون الأردني)
@@ -113,8 +115,9 @@ channels:
     enabled: false                   # checked 2026-12: only short clips, no full episodes
 
   - name: Arab Telemedia (ع-Series)
-    handle: "@ArabTelemedia"         # unverified handle
+    handle: "@ArabTelemedia"
     countries: [JO]
+    enabled: false                   # checked 2026-12: first episodes, promos and interviews only
 
   # ---------------------------------------------------------------- TV programmes
   # kind: show  -> talk shows, religious programmes, cooking, فوازير, competitions ...
