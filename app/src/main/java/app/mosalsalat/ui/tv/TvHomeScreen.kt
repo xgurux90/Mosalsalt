@@ -531,15 +531,16 @@ private fun FeaturedBanner(
                 }
             }
         }
+        // (At the top: beside the dots it ran over a long description.)
+        if (focused) {
+            Text(stringResource(R.string.tv_featured_hint), style = MaterialTheme.typography.labelLarge.copy(shadow = TextOnArt),
+                color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.align(Alignment.TopEnd).padding(end = TvPadH, top = 28.dp))
+        }
         Row(
             Modifier.align(Alignment.BottomEnd).padding(end = TvPadH, bottom = 28.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (focused) {
-                Text(stringResource(R.string.tv_featured_hint), style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 10.dp))
-            }
             items.indices.forEach { d ->
                 Box(
                     Modifier

@@ -271,6 +271,7 @@ fun TvRoot(
     openSeries: String? = null,
     openSearch: String? = null,
     openPerson: String? = null,
+    openMyList: Boolean = false,
     onDeepLinkHandled: () -> Unit = {},
 ) {
     val container = LocalContainer.current
@@ -371,9 +372,13 @@ fun TvRoot(
     }
 
     // From the Google TV home row or the TV's own search: open that series (or Search).
-    LaunchedEffect(openSeries, openSearch, openPerson) {
-        if (openSeries == null && openSearch == null && openPerson == null) return@LaunchedEffect
+    LaunchedEffect(openSeries, openSearch, openPerson, openMyList) {
+        if (openSeries == null && openSearch == null && openPerson == null && !openMyList) return@LaunchedEffect
         onDeepLinkHandled()
+        if (openMyList) {
+            nav.top(TvDest.MyList)
+            return@LaunchedEffect
+        }
         if (openPerson != null) {
             nav.top(TvDest.Section(null))
             nav.go(TvDest.Person(openPerson))

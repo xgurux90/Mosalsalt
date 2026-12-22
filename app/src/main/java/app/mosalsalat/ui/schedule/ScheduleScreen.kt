@@ -214,7 +214,7 @@ private fun ScheduleRow(series: Series, at: Long, now: Long, fresh: Int, remindi
                 else -> null
             }
             if (state != null) {
-                Text(state, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                Text(state, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
         }
         IconButton(onClick = onRemind) {

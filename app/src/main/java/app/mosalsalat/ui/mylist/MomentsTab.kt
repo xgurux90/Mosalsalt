@@ -114,7 +114,7 @@ private fun MomentRow(item: SavedMoment, onPlay: () -> Unit, onRemove: () -> Uni
             Text(series.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(episode, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(relativeTime(moment.at), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }

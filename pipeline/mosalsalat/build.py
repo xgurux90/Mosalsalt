@@ -913,7 +913,8 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_ki
     display, trailing_season = split_trailing_season(display)
     if trailing_season and len(groups) == 1 and None in groups:
         groups = {trailing_season: groups[None]}
-    if len(groups) > 1 and None in groups:
+    if len(groups) > 1 and None in groups and len(groups[None]) < 0.5 * len(rows):
+        # (not when most are: sketches are named one by one, "مرايا لوحات")
         # Other titles' videos in a list whose own episodes name their season are not its season 1.
         name = series_key(display)
         groups[None] = [r for r in groups[None] if not r["t"] or name in normalize(r["title"]).replace(" ", "")]

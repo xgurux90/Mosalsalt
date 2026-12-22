@@ -165,7 +165,8 @@ class MainActivity : AppCompatActivity() {
                     LocalDensity provides Density(density.density, density.fontScale * textScale),
                 ) {
                     if (television) {
-                        TvRoot(openPlay, openSeriesId, if (openSearch) searchQuery.orEmpty() else null, openPerson) {
+                        TvRoot(openPlay, openSeriesId, if (openSearch) searchQuery.orEmpty() else null, openPerson, openMyList) {
+                            openMyList = false
                             openPlay = null
                             openSeriesId = null
                             openPerson = null
