@@ -20,6 +20,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import app.mosalsalat.core.Series
+import app.mosalsalat.data.Settings
 import app.mosalsalat.ui.tv.isTelevision
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -150,6 +151,61 @@ class ScreenshotTest {
         }
         setLanguage("")
         storeGraphics()
+    }
+
+    /**
+     * Pictures to look the design over: Home, a series, Browse and Search in each theme and
+     * language, and the wide (tablet) layout. review_<theme|wide>_<lang>_<page>.png; the workflow
+     * joins them into one sheet per theme (docs/screens/).
+     */
+    @Test fun review() {
+        assumeTrue("phone only", !tv)
+        ActivityScenario.launch(MainActivity::class.java).use { waitForCatalog() }
+        val series = showcase()
+        val settings = app.container.settings
+        val before = settings.theme.value
+        fun pages(name: String, lang: String) {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                Thread.sleep(4_500)
+                shot("review_${name}_${lang}_1home")
+                val w = device.displayWidth
+                val h = device.displayHeight
+                device.swipe(w / 2, h * 7 / 10, w / 2, h * 3 / 10, 40)
+                Thread.sleep(1_500)
+                shot("review_${name}_${lang}_2rows")
+                device.swipe(w / 2, h * 4 / 10, w / 2, h * 6 / 10, 20)   // the bar comes back
+                Thread.sleep(800)
+                device.findObject(By.text(str(R.string.nav_browse, lang)))?.click()
+                Thread.sleep(2_500)
+                shot("review_${name}_${lang}_4browse")
+                device.findObject(By.text(str(R.string.nav_search, lang)))?.click()
+                Thread.sleep(2_500)
+                device.pressBack()   // close the keyboard
+                Thread.sleep(800)
+                shot("review_${name}_${lang}_5search")
+            }
+            ActivityScenario.launch<MainActivity>(intent().putExtra(MainActivity.EXTRA_SERIES_ID, series.id)).use {
+                Thread.sleep(4_000)
+                shot("review_${name}_${lang}_3series")
+            }
+        }
+        try {
+            for (theme in listOf(Settings.THEME_VELVET, Settings.THEME_MAJLIS, Settings.THEME_PAPER)) {
+                inst.runOnMainSync { settings.setTheme(theme) }
+                for (lang in listOf("ar", "en")) { setLanguage(lang); pages(theme, lang) }
+            }
+            // A 10-inch tablet lying down.
+            inst.runOnMainSync { settings.setTheme(Settings.THEME_VELVET) }
+            shell("wm size 2000x1250")
+            shell("wm density 240")
+            Thread.sleep(3_000)
+            for (lang in listOf("ar", "en")) { setLanguage(lang); pages("wide", lang) }
+        } finally {
+            shell("wm size reset")
+            shell("wm density reset")
+            inst.runOnMainSync { settings.setTheme(before) }
+            setLanguage("")
+        }
     }
 
     /** The 512 px icon and the 1024x500 feature graphic F-Droid shows. */
