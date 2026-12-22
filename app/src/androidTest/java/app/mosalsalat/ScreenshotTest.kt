@@ -23,6 +23,8 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import app.mosalsalat.core.Series
 import app.mosalsalat.data.Settings
+import app.mosalsalat.ui.player.SeriesFinished
+import app.mosalsalat.ui.theme.MosalsalatTheme
 import app.mosalsalat.ui.tv.isTelevision
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -221,9 +223,9 @@ class ScreenshotTest {
                 scenario.onActivity { activity ->
                     activity.setContent {
                         androidx.compose.runtime.CompositionLocalProvider(LocalContainer provides app.container) {
-                            app.mosalsalat.ui.theme.MosalsalatTheme {
+                            MosalsalatTheme {
                                 androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize()) {
-                                    app.mosalsalat.ui.player.SeriesFinished(series, onOpen = {}, onClose = {})
+                                    SeriesFinished(series, onOpen = {}, onClose = {})
                                 }
                             }
                         }

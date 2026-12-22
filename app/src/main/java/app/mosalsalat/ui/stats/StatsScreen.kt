@@ -127,7 +127,7 @@ fun StatsScreen(nav: Nav) {
                 EmptyState(stringResource(R.string.stats_empty), art = EmptyArt.STATS)
             } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BigNumber(localDecimal(stats.hours.toDouble()), stringResource(R.string.stats_hours), Modifier.weight(1f))
+                BigNumber(localDecimal(stats.hours), stringResource(R.string.stats_hours), Modifier.weight(1f))
                 BigNumber(localNumber(stats.episodes), stringResource(R.string.stats_episodes), Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
