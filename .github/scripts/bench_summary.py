@@ -1,4 +1,4 @@
-"""Summarise Macrobenchmark results (and compare them with the last run on main).
+"""Summarise Macrobenchmark results (and compare them with main, measured on the same machine).
 
 usage: bench_summary.py <label> <results dir> [<previous results dir>]
 Prints a Markdown table; lines that got more than 10 % slower are marked, and a
@@ -48,7 +48,7 @@ def main():
     if not now:
         print("No results (the benchmark did not run; see the log).\n")
         return
-    print("| | This run | Last run on main | |\n|---|---|---|---|")
+    print("| | This version | Main | |\n|---|---|---|---|")
     for test, metric, stat, what in WANT:
         v = now.get((test, metric, stat))
         if v is None:

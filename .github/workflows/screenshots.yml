@@ -6,6 +6,11 @@ name: Screenshots
 
 on:
   workflow_dispatch:
+    inputs:
+      review:
+        description: Also commit sheets of every screen and theme to docs/screens (delete them before merging)
+        type: boolean
+        default: false
   push:
     # never on main: the run commits pictures, and main only changes through pull requests
     branches-ignore:
@@ -86,6 +91,7 @@ jobs:
             mkdir -p shots/tv && adb pull /data/local/tmp/shots/. shots/tv/ || true
 
       - name: Sheets to look the design over (one per theme)
+        if: inputs.review
         run: |
           python3 -m pip install --quiet pillow==12.0.0
           python3 - <<'EOF'
@@ -124,7 +130,8 @@ jobs:
           [ -s shots/phone/featureGraphic.png ] && cp shots/phone/featureGraphic.png "$M/en-US/images/featureGraphic.png"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add fastlane docs/screens
+          git add fastlane
+          [ ! -d docs/screens ] || git add docs/screens
           if git diff --cached --quiet; then echo "No new screenshots"; exit 0; fi
           git commit -m "Store screenshots (phone and TV, Arabic and English)"
           git pull --rebase origin "${GITHUB_REF_NAME}"

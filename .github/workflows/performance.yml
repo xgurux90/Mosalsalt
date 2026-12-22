@@ -1,9 +1,10 @@
 name: Performance
 
 # Measures the release build on a phone and an Android TV emulator (baselineprofile module,
-# AppBenchmarks): cold start, Home scrolling and opening a series. The summary compares the
-# numbers with the last run on main and warns when something got more than 10% slower.
-# Emulators draw in software: compare runs with each other, not with a real device.
+# AppBenchmarks): cold start, Home scrolling and opening a series. On a branch, main is built and
+# measured too, on the same machine right before (the runners differ by half in speed, so runs
+# can't be compared with each other); the summary warns when something got more than 10% slower.
+# Emulators draw in software: the numbers say nothing about a real device's speed.
 
 on:
   workflow_dispatch:
@@ -14,10 +15,10 @@ on:
       - "baselineprofile/**"
       - ".github/workflows/performance.yml"
       - ".github/scripts/bench_summary.py"
+      - ".github/scripts/measure.sh"
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: performance-${{ github.ref }}
@@ -26,7 +27,7 @@ concurrency:
 jobs:
   measure:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
     strategy:
       fail-fast: false
       matrix:
@@ -49,6 +50,14 @@ jobs:
             fi
           fi
 
+      - name: Main, to compare with
+        if: github.ref != 'refs/heads/main'
+        run: |
+          git fetch --depth=1 origin main
+          git worktree add ../main-build FETCH_HEAD
+          mkdir -p ../main-build/app/src/main/assets
+          cp -r app/src/main/assets/. ../main-build/app/src/main/assets/   # the same catalog
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -63,7 +72,11 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Build the release-like app and the benchmarks
-        run: ./gradlew --no-daemon -PselfUpdate=false :app:assembleBenchmark :baselineprofile:assembleBenchmark
+        run: |
+          for dir in . ../main-build; do
+            [ -d "$dir" ] || continue
+            (cd "$dir" && ./gradlew --no-daemon -PselfUpdate=false :app:assembleBenchmark :baselineprofile:assembleBenchmark)
+          done
 
       - name: Measure
         uses: reactivecircus/android-emulator-runner@v2
@@ -75,29 +88,12 @@ jobs:
           disable-animations: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            ./gradlew --no-daemon -PselfUpdate=false :baselineprofile:connectedBenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.mosalsalat.baselineprofile.AppBenchmarks || echo "::warning::some measurements failed"
-            # why a measurement failed: the test results' failure messages
-            find baselineprofile/build -name "TEST-*.xml" -exec grep -h -A12 "<failure" {} \; 2>/dev/null | head -80 || true
-            adb logcat -d | grep -E "TestRunner|AndroidRuntime|Benchmark|Macro" | tail -60 || true
-            mkdir -p bench-out && adb pull /storage/emulated/0/Android/media/app.mosalsalat.baselineprofile/additional_test_output/. bench-out/ || true
-            find baselineprofile/build -name "*benchmarkData.json" -exec cp {} bench-out/ \; || true
-            ls -l bench-out || true
-
-      - name: Last run on main
-        if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          mkdir -p before
-          run=$(gh api "repos/${{ github.repository }}/actions/workflows/performance.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id' || true)
-          [ -n "$run" ] && [ "$run" != "null" ] || exit 0
-          art=$(gh api "repos/${{ github.repository }}/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.name=="benchmark-${{ matrix.device }}") | .id' || true)
-          [ -n "$art" ] || exit 0
-          gh api "repos/${{ github.repository }}/actions/artifacts/$art/zip" > before.zip && unzip -q -o before.zip -d before || true
+            [ ! -d ../main-build ] || sh .github/scripts/measure.sh ../main-build "$GITHUB_WORKSPACE/before"
+            sh .github/scripts/measure.sh . "$GITHUB_WORKSPACE/bench-out"
 
       - name: Summary
         if: always()
-        run: python3 .github/scripts/bench_summary.py "${{ matrix.device }}" bench-out before | tee -a "$GITHUB_STEP_SUMMARY"
+        run: mkdir -p before && python3 .github/scripts/bench_summary.py "${{ matrix.device }}" bench-out before | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()
