@@ -33,6 +33,9 @@ _SCRIPTS = [("TR", re.compile(r"[Bb][öoÖO][lL][üuÜU][mM]\b|[şğıİŞĞ]"))
             ("KR", re.compile(r"[\uAC00-\uD7AF]")), ("CN", re.compile(r"[\u4E00-\u9FFF]"))]
 
 
+_BARE_NATIONS = {"ال" + w for w in _NATION}   # "الصيني" is what was left of a list's name
+
+
 def _share(rx: re.Pattern, texts: list[str]) -> float:
     return sum(1 for t in texts if rx.search(t or "")) / len(texts) if texts else 0.0
 
@@ -515,7 +518,8 @@ def _name_worth(s: dict, clue: dict, people: People) -> tuple:
     actors' names or a sentence, then the more watched."""
     words = normalize(s["title"]).split()
     actors = sum(b - a for a, b, _ in people.spans(s["title"]))
-    sane = 1 <= len(words) <= 6 and actors < 0.5 * len(words) and not re.search(r"[!:؟?\"']", s["title"])
+    sane = 1 <= len(words) <= 6 and actors < 0.5 * len(words) and not re.search(r"[!:؟?\"']|\s\d+$", s["title"]) and \
+        " ".join(words) not in _BARE_NATIONS
     known = bool(s.get("tmdbId") or s.get("poster"))
     return sane, known, s.get("views") or 0
 

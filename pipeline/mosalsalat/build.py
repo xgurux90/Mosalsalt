@@ -1428,6 +1428,12 @@ def merge_duplicate_titles(series_list: list[dict], report: list[str] | None = N
                 # (a few stray uploads of it that don't fit its numbering: left out)
                 gone.add(small["id"])
                 merged += 1
+                for k in ("views", "weekViews"):   # the more watched copy may be the shorter one
+                    if small.get(k):
+                        big[k] = (big.get(k) or 0) + small[k]
+                for k in ("overview", "poster", "backdrop", "rating", "titleEn", "year"):
+                    if small.get(k) and not big.get(k):
+                        big[k] = small[k]
             else:
                 rest.append(small)
         years = {s.get("year") for s in [big] + rest}
@@ -1466,6 +1472,10 @@ def _fill_from_copy(big: dict, small: dict) -> bool:
         target["episodes"].append(e)
     for se in big["seasons"]:
         se["episodes"].sort(key=lambda e: e["n"])
+        if se.get("first"):   # the copy may have had the beginning
+            se["first"] = min(e["n"] for e in se["episodes"])
+            if se["first"] <= 1:
+                se.pop("first")
         if "missing" in se:   # recount what is still missing
             numbers = [e["n"] for e in se["episodes"]]
             holes = missing_numbers(numbers, se["total"]) if se.get("total") else internal_gaps(numbers)

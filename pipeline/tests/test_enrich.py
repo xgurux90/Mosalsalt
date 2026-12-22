@@ -163,3 +163,20 @@ def test_most_watched_without_details_are_reported():
     bare, full = _s("a", "باب", year=2000), _s("b", "شباك", year=2000, poster="p", overview="o")
     p = check({"series": [bare, full]}, 2026)
     assert [(s["id"], n) for s, n in p["Most watched, without details"]] == [("a", "no poster, description, cast")]
+
+
+def test_the_better_name_of_two():
+    a = _s("a", "سكتم بكتم 4", n=12)
+    assert en.merge_twins([a, _twin(a, "b", "سكتم بكتم", views=5)], {}, PEOPLE)[0]["title"] == "سكتم بكتم"
+    a = _s("a", "الصيني", n=12)
+    assert en.merge_twins([a, _twin(a, "b", "إنطلق", views=5)], {}, PEOPLE)[0]["title"] == "إنطلق"
+
+
+def test_a_copy_brings_its_views_and_its_beginning():
+    from mosalsalat.build import merge_duplicate_titles
+    big = _s("a", "دلع بنات", n=30, year=2014, views=27, cast=[])
+    big["seasons"][0].update(first=3, episodes=big["seasons"][0]["episodes"][2:])
+    small = _s("b", "دلع بنات", n=18, year=2014, views=55000, cast=[], poster="p")
+    out = merge_duplicate_titles([big, small])
+    assert [(s["id"], s["views"], s["poster"]) for s in out] == [("a", 55027, "p")]
+    assert len(out[0]["seasons"][0]["episodes"]) == 30 and "first" not in out[0]["seasons"][0]
