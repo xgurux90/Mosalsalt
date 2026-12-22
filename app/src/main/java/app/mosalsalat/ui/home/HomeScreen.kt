@@ -2,6 +2,9 @@
 
 package app.mosalsalat.ui.home
 
+import app.mosalsalat.data.followed
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import app.mosalsalat.data.almostDone
@@ -47,7 +50,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -93,7 +95,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -141,6 +142,9 @@ fun HomeScreen(nav: Nav) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val kind = Labels.kinds[tab]
 
+    // December and January: the card of the year, in the menu too.
+    val inYearSeason = remember { app.mosalsalat.data.YearReview.inSeason(System.currentTimeMillis()) }
+
     val listState = rememberLazyListState()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // Height of the bar over the top of Home (it changes with the text size).
@@ -183,6 +187,8 @@ fun HomeScreen(nav: Nav) {
                     nav.openSeries(it.id)
                 }
             }),
+            onSchedule = nav::schedule,
+            onYear = if (inYearSeason) nav::year else null,
             onStats = nav::stats,
             onSettings = nav::settings,
             modifier = Modifier.onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
@@ -202,6 +208,8 @@ private fun HomeTopBar(
     onTab: (Int) -> Unit,
     listState: LazyListState,
     onSurprise: (() -> Unit)?,
+    onSchedule: () -> Unit,
+    onYear: (() -> Unit)?,
     onStats: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -240,7 +248,7 @@ private fun HomeTopBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).semantics { heading() },
             )
-            HomeMenu(onSurprise, onStats, onSettings)
+            HomeMenu(onSurprise, onSchedule, onYear, onStats, onSettings)
         }
         KindSwitch(tab, onTab, Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp))
     }
@@ -279,7 +287,7 @@ private fun KindSwitch(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modi
 
 /** One button for the extras that used to crowd the top of Home. */
 @Composable
-private fun HomeMenu(onSurprise: (() -> Unit)?, onStats: () -> Unit, onSettings: () -> Unit) {
+private fun HomeMenu(onSurprise: (() -> Unit)?, onSchedule: () -> Unit, onYear: (() -> Unit)?, onStats: () -> Unit, onSettings: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)) {
@@ -293,6 +301,18 @@ private fun HomeMenu(onSurprise: (() -> Unit)?, onStats: () -> Unit, onSettings:
                     text = { Text(stringResource(R.string.surprise_me)) },
                     leadingIcon = { Icon(Icons.Filled.Casino, null) },
                     onClick = { open = false; onSurprise() },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.schedule_title)) },
+                leadingIcon = { Icon(Icons.Filled.CalendarMonth, null) },
+                onClick = { open = false; onSchedule() },
+            )
+            if (onYear != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.year_title)) },
+                    leadingIcon = { Icon(Icons.Filled.AutoAwesome, null) },
+                    onClick = { open = false; onYear() },
                 )
             }
             DropdownMenuItem(
@@ -509,12 +529,10 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
                 }
                 val seasonSeries = app.mosalsalat.core.RamadanGuide.seasonSeries(index, season)
                 val tonight = if (season.phase(today) == app.mosalsalat.core.RamadanSeason.Phase.DURING)
-                    app.mosalsalat.core.RamadanGuide.today(seasonSeries, now) else emptyList()
+                    app.mosalsalat.core.RamadanGuide.tonight(seasonSeries, now, user.followed()) else emptyList()
                 if (tonight.isNotEmpty()) {
                     item(key = "ramadan-tonight", contentType = "row") {
-                        val times = tonight.toMap()
-                        SeriesRow(stringResource(R.string.ramadan_tonight), tonight.map { it.first }, "rtoday", open,
-                            badge = { s -> times[s]?.let { app.mosalsalat.ui.ramadan.timeOfDay(it) } })
+                        app.mosalsalat.ui.ramadan.TonightRow(tonight, "rtoday", open)
                     }
                 } else if (seasonSeries.isNotEmpty()) {
                     item(key = "ramadan-season", contentType = "row") {

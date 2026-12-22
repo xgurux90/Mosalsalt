@@ -17,6 +17,10 @@ object ShareLinks {
     fun text(series: Series, pageReady: Boolean): String =
         listOfNotNull("«${series.title}»", if (pageReady) page(series) else null, youTube(series)).joinToString("\n")
 
+    /** A saved scene: the series, the episode ([episode]) and its time, and a link that starts right there. */
+    fun moment(title: String, episode: String, time: String, videoId: String, second: Int): String =
+        "«$title» · $episode · $time\n${YouTubeLinks.watchUrl(videoId, startSeconds = second)}"
+
     /** The page's address for a series: its id, name and YouTube playlist or first video. */
     fun page(series: Series): String {
         val list = series.seasons.firstOrNull()?.playlistId

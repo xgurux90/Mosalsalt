@@ -27,12 +27,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.lifecycleScope
 import app.mosalsalat.ui.AppRoot
 import app.mosalsalat.ui.tv.TvRoot
 import app.mosalsalat.ui.tv.isTelevision
-import app.mosalsalat.widget.ContinueWidget
+import app.mosalsalat.widget.updateWidgets
 import kotlinx.coroutines.launch
 import app.mosalsalat.ui.theme.MosalsalatTheme
 
@@ -241,8 +240,8 @@ class MainActivity : AppCompatActivity() {
             container.scope.launch { container.syncClient.sync() }
         }
         container.userData.flush()
-        // Refresh the home-screen widget with the latest progress.
-        lifecycleScope.launch { runCatching { ContinueWidget().updateAll(this@MainActivity) } }
+        // Refresh the home-screen widgets with the latest progress.
+        lifecycleScope.launch { updateWidgets(this@MainActivity) }
     }
 
     companion object {

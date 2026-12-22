@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.ramadan
 
+import app.mosalsalat.data.followed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -101,6 +102,14 @@ fun ramadanStarts(season: RamadanSeason): String {
 /** A local time of day ("9:30 PM") for an epoch second. */
 fun timeOfDay(epochSeconds: Long): String =
     DateFormat.getTimeInstance(DateFormat.SHORT, Locale.getDefault()).format(Date(epochSeconds * 1000))
+
+/** Tonight's episodes: the viewer's own series first, each with its usual time or "Out now". */
+@Composable
+fun TonightRow(tonight: List<Pair<app.mosalsalat.core.Series, Long?>>, rowKey: String, onOpen: (app.mosalsalat.core.Series, String) -> Unit) {
+    val times = remember(tonight) { tonight.associate { it.first.id to it.second } }
+    SeriesRow(stringResource(R.string.ramadan_tonight), tonight.map { it.first }, rowKey, onOpen,
+        badge = { s -> times[s.id]?.let { timeOfDay(it) } ?: stringResource(R.string.schedule_out) })
+}
 
 private val NightSky = Brush.linearGradient(listOf(Color(0xFF0E2A3A), Color(0xFF173F4E), Color(0xFF3A2A12)))
 
@@ -238,17 +247,15 @@ fun RamadanScreen(nav: Nav) {
         }
         val series = remember(index, season) { RamadanGuide.seasonSeries(index, season) }
         val nowSeconds = remember { System.currentTimeMillis() / 1000 }
-        val tonight = remember(series) {
-            if (season.phase(today) == RamadanSeason.Phase.DURING) RamadanGuide.today(series, nowSeconds) else emptyList()
+        val tonight = remember(series, user.myList, user.reminders) {
+            if (season.phase(today) == RamadanSeason.Phase.DURING) RamadanGuide.tonight(series, nowSeconds, user.followed()) else emptyList()
         }
         val open2: (app.mosalsalat.core.Series, String) -> Unit = { s, key -> nav.openSeries(s.id, key) }
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "banner") { RamadanBanner(season, today, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             if (tonight.isNotEmpty()) {
                 item(key = "tonight") {
-                    val times = tonight.toMap()
-                    SeriesRow(stringResource(R.string.ramadan_tonight), tonight.map { it.first }, "rtonight", open2,
-                        badge = { s -> times[s]?.let { timeOfDay(it) } })
+                    TonightRow(tonight, "rtonight", open2)
                 }
             }
             if (series.isNotEmpty()) {

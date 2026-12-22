@@ -74,6 +74,7 @@ class Settings(context: Context) {
 
     fun setIntroSeconds(seriesId: String, seconds: Int) = prefs.edit { putInt("intro_$seriesId", seconds) }
 
+    /** The one speed of older versions (now kept per series, see UserData.speeds). */
     var playbackSpeed: Float
         get() = prefs.getFloat("speed", 1f)
         set(v) = prefs.edit { putFloat("speed", v) }

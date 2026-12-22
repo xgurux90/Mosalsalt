@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.data.followed
 import app.mosalsalat.data.almostDone
 
 import coil3.imageLoader
@@ -21,7 +22,6 @@ import app.mosalsalat.ui.components.EmptyIllustration
 import app.mosalsalat.ui.components.EmptyArt
 import app.mosalsalat.ui.components.FallbackImage
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.animation.animateColorAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
@@ -55,7 +55,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -110,7 +109,6 @@ import app.mosalsalat.ui.countryLabel
 import app.mosalsalat.ui.genreLabel
 import app.mosalsalat.ui.seriesMeta
 import app.mosalsalat.util.YouTubeLinks
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -629,7 +627,7 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
             if (!kids && season != null && seasonTitle != null) {
                 val list = app.mosalsalat.core.RamadanGuide.seasonSeries(index, season).filter(ok)
                 val shown = if (season.phase(today) == app.mosalsalat.core.RamadanSeason.Phase.DURING)
-                    app.mosalsalat.core.RamadanGuide.today(list, now).map { it.first }.ifEmpty { list } else list
+                    app.mosalsalat.core.RamadanGuide.tonight(list, now, user.followed()).map { it.first }.ifEmpty { list } else list
                 add(TvRow("ramadan", seasonTitle, shown.take(ROW)))
             } else if (!kids) {
                 pool.mapNotNull { it.ramadan }.maxOrNull()?.let { y ->

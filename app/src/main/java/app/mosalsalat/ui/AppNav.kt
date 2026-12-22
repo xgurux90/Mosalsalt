@@ -134,11 +134,14 @@ object Routes {
     const val LICENSES = "licenses"
     const val REMOTE = "remote"
     const val RAMADAN = "ramadan"
+    const val SCHEDULE = "schedule"
+    const val YEAR = "year"
     const val LIST = "list/{id}"
     fun list(id: String) = "list/$id"
     const val SERIES = "series/{id}?k={k}"
     const val PERSON = "person/{name}"
-    const val PLAYER = "player/{sid}/{vid}"
+    /** t: the second to start at (a saved scene), else where the viewer left off. */
+    const val PLAYER = "player/{sid}/{vid}?t={t}"
     private const val BROWSE_PATTERN =
         "browse?country={country}&genre={genre}&ramadan={ramadan}&decade={decade}&channel={channel}&status={status}&person={person}&kind={kind}&lang={lang}"
 
@@ -149,7 +152,7 @@ object Routes {
         "series/$id" + (sharedKey?.let { "?k=" + Uri.encode(it) } ?: "")
 
     fun person(name: String) = "person/" + Uri.encode(name)
-    fun player(seriesId: String, videoId: String) = "player/$seriesId/$videoId"
+    fun player(seriesId: String, videoId: String, at: Int? = null) = "player/$seriesId/$videoId" + (at?.let { "?t=$it" } ?: "")
 
     fun browse(filter: Filter): String {
         val params = buildList {
@@ -193,7 +196,7 @@ class Nav(private val controller: NavHostController, private val currentTab: () 
 
     fun openSeries(id: String, sharedKey: String? = null) = go(Routes.series(id, sharedKey))
     fun openPerson(name: String) = go(Routes.person(name))
-    fun play(seriesId: String, videoId: String) = go(Routes.player(seriesId, videoId))
+    fun play(seriesId: String, videoId: String, at: Int? = null) = go(Routes.player(seriesId, videoId, at))
     fun browse(filter: Filter) = go(Routes.browse(filter))
     fun settings() = go(Routes.SETTINGS)
     fun stats() = go(Routes.STATS)
@@ -201,6 +204,8 @@ class Nav(private val controller: NavHostController, private val currentTab: () 
     fun licenses() = go(Routes.LICENSES)
     fun remote() = go(Routes.REMOTE)
     fun ramadan() = go(Routes.RAMADAN)
+    fun schedule() = go(Routes.SCHEDULE)
+    fun year() = go(Routes.YEAR)
     fun openList(id: String) = go(Routes.list(id))
     fun back() { controller.popBackStack() }
 
@@ -600,6 +605,8 @@ fun AppRoot(
                     screen(Routes.LICENSES) { LicensesScreen(onBack = nav::back) }
                     screen(Routes.REMOTE) { RemoteScreen(onBack = nav::back) }
                     screen(Routes.RAMADAN) { app.mosalsalat.ui.ramadan.RamadanScreen(nav) }
+                    screen(Routes.SCHEDULE) { app.mosalsalat.ui.schedule.ScheduleScreen(nav) }
+                    screen(Routes.YEAR) { app.mosalsalat.ui.stats.YearScreen(nav) }
                     screen(Routes.LIST, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
                         app.mosalsalat.ui.mylist.ListScreen(nav, entry.arguments?.getString("id").orEmpty())
                     }
@@ -621,9 +628,11 @@ fun AppRoot(
                         arguments = listOf(
                             navArgument("sid") { type = NavType.StringType },
                             navArgument("vid") { type = NavType.StringType },
+                            navArgument("t") { type = NavType.StringType; nullable = true; defaultValue = null },
                         ),
                     ) { entry ->
-                        PlayerScreen(nav, entry.arguments?.getString("sid").orEmpty(), entry.arguments?.getString("vid").orEmpty())
+                        PlayerScreen(nav, entry.arguments?.getString("sid").orEmpty(), entry.arguments?.getString("vid").orEmpty(),
+                            startAt = entry.arguments?.getString("t")?.toIntOrNull())
                     }
                 }
             }

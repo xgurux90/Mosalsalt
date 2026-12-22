@@ -1,5 +1,7 @@
 package app.mosalsalat
 
+import app.mosalsalat.data.YearReview
+import app.mosalsalat.ui.stats.YearPage
 import android.app.SearchManager
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -200,7 +202,7 @@ class ScreenshotTest {
                 shot("review_${name}_${lang}_3series")
             }
         }
-        fun endCard(name: String, lang: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+        fun endCard(name: String, lang: String, confetti: Boolean = true, content: @androidx.compose.runtime.Composable () -> Unit) {
             ActivityScenario.launch(androidx.activity.ComponentActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
                     val inLanguage = activity.createConfigurationContext(
@@ -217,7 +219,7 @@ class ScreenshotTest {
                                 androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize()) {
                                     content()
                                     // (Animations are off on the test emulator.)
-                                    ConfettiFrame(androidx.compose.ui.Modifier.fillMaxSize()) { 0.5f }
+                                    if (confetti) ConfettiFrame(androidx.compose.ui.Modifier.fillMaxSize()) { 0.5f }
                                 }
                             }
                         }
@@ -231,6 +233,17 @@ class ScreenshotTest {
             for (lang in listOf("ar", "en")) {
                 setLanguage(lang)
                 endCard("review_tv_${lang}_1end", lang) { TvSeriesFinished(series, remember { FocusRequester() }, onOpen = {}, onBack = {}) }
+                // My List, then the week's schedule and the saved scenes (the buttons at its top).
+                app.container.userData.saveMoment(series.id, series.allEpisodes[1].episode.v, 754)
+                for ((i, page) in listOf(R.string.schedule_title, R.string.moments_title).withIndex()) {
+                    ActivityScenario.launch<MainActivity>(intent().setAction(MainActivity.ACTION_MY_LIST)).use {
+                        Thread.sleep(4_000)
+                        if (i == 0) shot("review_tv_${lang}_2mylist")
+                        device.findObject(By.text(str(page, lang)))?.click()
+                        Thread.sleep(3_500)
+                        shot("review_tv_${lang}_${i + 3}page")
+                    }
+                }
             }
             setLanguage("")
             return
@@ -266,6 +279,22 @@ class ScreenshotTest {
                 Thread.sleep(700)
                 shot("review_extra_${lang}_6history")
             }
+            app.container.userData.saveMoment(series.id, series.allEpisodes[1].episode.v, 754)
+            app.container.userData.saveMoment(series.id, series.allEpisodes[2].episode.v, 3_725)
+            ActivityScenario.launch<MainActivity>(intent().setAction(MainActivity.ACTION_MY_LIST)).use {
+                Thread.sleep(3_500)
+                device.findObject(By.text(str(R.string.moments_title, lang)))?.click()
+                Thread.sleep(2_000)
+                shot("review_extra_${lang}_7moments")
+                device.findObject(By.desc(str(R.string.schedule_title, lang)))?.click()
+                Thread.sleep(3_000)
+                device.findObject(By.text(str(R.string.schedule_series, lang)))?.click()
+                Thread.sleep(2_000)
+                shot("review_extra_${lang}_8schedule")
+            }
+            val top = all.filter { it.poster != null && it.cast.isNotEmpty() }.sortedByDescending { it.views }.take(5)
+            val year = YearReview(2026, 412_000, 187, top.map { it to 40_000L }, top.flatMap { it.cast.take(1) }.distinct().take(3), 14)
+            endCard("review_extra_${lang}_9year", lang, confetti = false) { YearPage(year) }
         }
         try {
             for (theme in listOf(Settings.THEME_VELVET, Settings.THEME_MAJLIS, Settings.THEME_PAPER)) {

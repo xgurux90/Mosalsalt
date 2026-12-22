@@ -38,6 +38,23 @@ data class UserList(
     val deleted: Boolean = false,
 )
 
+/** A scene the viewer saved while watching: an exact second of an episode. [at]: when it was saved or removed. */
+@Serializable
+data class Moment(
+    val seriesId: String,
+    val videoId: String,
+    val second: Int,
+    val at: Long,
+    /** Removed ones are kept for a while so a sync doesn't bring them back. */
+    val deleted: Boolean = false,
+) {
+    val key: String get() = "$videoId@$second"
+}
+
+/** The playback speed chosen for one series. */
+@Serializable
+data class SeriesSpeed(val speed: Float, val at: Long)
+
 @Serializable
 data class UserData(
     /** seriesId -> time added. */
@@ -62,7 +79,17 @@ data class UserData(
     val comingReminders: Set<Int> = emptySet(),
     /** The user's own lists: list id -> list. */
     val lists: Map<String, UserList> = emptyMap(),
+    /** Saved scenes: [Moment.key] -> moment. */
+    val moments: Map<String, Moment> = emptyMap(),
+    /** seriesId -> playback speed. */
+    val speeds: Map<String, SeriesSpeed> = emptyMap(),
 ) {
+    /** The saved scenes, newest first. */
+    val savedMoments: List<Moment> get() = moments.values.filter { !it.deleted }.sortedByDescending { it.at }
+
+    /** 1 unless another speed was chosen for this series. */
+    fun speedOf(seriesId: String): Float = speeds[seriesId]?.speed ?: 1f
+
     /** The lists in use, oldest first. */
     val activeLists: List<Pair<String, UserList>>
         get() = lists.filterValues { !it.deleted }.entries.sortedBy { it.key }.map { it.key to it.value }
@@ -271,6 +298,18 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
         val items = if (seriesId in l.items) l.items - seriesId else l.items + (seriesId to now)
         d.copy(lists = d.lists + (id to l.copy(items = items, at = now)))
     }
+
+    fun setSpeed(seriesId: String, speed: Float) =
+        update { it.copy(speeds = it.speeds + (seriesId to SeriesSpeed(speed, System.currentTimeMillis()))) }
+
+    fun saveMoment(seriesId: String, videoId: String, second: Int) =
+        update { it.withMoment(seriesId, videoId, second, System.currentTimeMillis()) }
+
+    fun removeMoment(moment: Moment) = update { it.withoutMoment(moment, System.currentTimeMillis()) }
+
+    /** Undoes [removeMoment]. */
+    fun restoreMoment(moment: Moment) =
+        update { it.copy(moments = it.moments + (moment.key to moment.copy(at = System.currentTimeMillis()))) }
 
     /** Marks a whole season as watched (or not). */
     fun setSeasonWatched(seriesId: String, videoIds: List<String>, watched: Boolean) = update { d ->

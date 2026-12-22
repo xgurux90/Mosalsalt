@@ -11,7 +11,6 @@ import app.mosalsalat.ui.components.SafePinning
 import app.mosalsalat.ui.plural
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -169,6 +168,8 @@ fun TvPosterCard(
     width: Dp = 140.dp,
     focusModifier: Modifier = Modifier,
     newEpisodes: Int = 0,
+    /** Shown on the poster instead of the count of new episodes (a time, "Out now"). */
+    badge: String? = null,
 ) {
     val chrome = LocalTvChrome.current
     var focused by remember { mutableStateOf(false) }
@@ -182,8 +183,9 @@ fun TvPosterCard(
                 ),
             ) {
                 PosterImage(series, Modifier.fillMaxWidth())
-                if (newEpisodes > 0) {
-                    AppBadge(plural(R.plurals.new_episodes_badge, newEpisodes, newEpisodes), BadgeStyle.COUNT,
+                val mark = badge ?: if (newEpisodes > 0) plural(R.plurals.new_episodes_badge, newEpisodes, newEpisodes) else null
+                if (mark != null) {
+                    AppBadge(mark, BadgeStyle.COUNT,
                         Modifier.align(Alignment.TopStart).padding(6.dp))
                 }
             }
@@ -283,6 +285,7 @@ fun TvSeriesRow(
     onOpen: (Series) -> Unit,
     firstFocus: FocusRequester? = null,
     newEpisodes: (Series) -> Int = { 0 },
+    badge: (Series) -> String? = { null },
     ranked: Boolean = false,
 ) {
     if (items.isEmpty()) return
@@ -306,6 +309,7 @@ fun TvSeriesRow(
                         focusModifier = memory.modifierFor(rowKey, s.id, i)
                             .then(if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier),
                         newEpisodes = newEpisodes(s),
+                        badge = badge(s),
                     )
                 }
             }

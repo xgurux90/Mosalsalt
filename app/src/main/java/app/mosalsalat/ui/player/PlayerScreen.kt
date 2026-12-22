@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.player
 
+import app.mosalsalat.data.isLookBack
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.foundation.layout.widthIn
 
 import app.mosalsalat.core.Skip
@@ -122,8 +124,9 @@ import kotlin.math.abs
 
 private const val AUTOPLAY_SECONDS = 10
 
+/** [startAt]: the second to start at (a saved scene) instead of where the viewer left off. */
 @Composable
-fun PlayerScreen(nav: Nav, seriesId: String, videoId: String) {
+fun PlayerScreen(nav: Nav, seriesId: String, videoId: String, startAt: Int? = null) {
     val container = LocalContainer.current
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val series = state.index?.byId?.get(seriesId)
@@ -132,12 +135,12 @@ fun PlayerScreen(nav: Nav, seriesId: String, videoId: String) {
     if (series == null || host == null || !series.hasEpisodes || series.allEpisodes.isEmpty()) {
         app.mosalsalat.ui.components.WaitingOrUnavailable(missing = state.index != null && series == null, onBack = nav::back)
     } else {
-        PlayerContent(nav, series, videoId, host)
+        PlayerContent(nav, series, videoId, host, startAt)
     }
 }
 
 @Composable
-private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host: PhonePlayerHost) {
+private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host: PhonePlayerHost, startAt: Int?) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val container = LocalContainer.current
@@ -183,7 +186,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     val tracker = host.tracker
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val inPip = LocalPipMode.current
-    var speed by remember { mutableFloatStateOf(container.settings.playbackSpeed) }
+    var speed by remember(series.id) { mutableFloatStateOf(user.speedOf(series.id)) }
     var sleepAtMs by remember { mutableStateOf<Long?>(null) }
     var sleepAfterEpisode by remember { mutableStateOf(false) }
     var second by remember { mutableIntStateOf(0) }
@@ -203,8 +206,12 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     val currentRef by rememberUpdatedState(ref)
     val currentNext by rememberUpdatedState(next)
     val currentNextElsewhere by rememberUpdatedState(nextElsewhere)
+    // Opened at a saved scene: looking back leaves "Continue watching" where it was.
+    val lookingBack = { vid: String, at: Int ->
+        startAt != null && vid == initialVideoId && container.userData.data.value.isLookBack(series.id, vid, at)
+    }
     val onEnded by rememberUpdatedState {
-        container.userData.markFinished(series.id, currentRef.episode.v)
+        if (!lookingBack(currentRef.episode.v, Int.MAX_VALUE)) container.userData.markFinished(series.id, currentRef.episode.v)
         if (sleepAfterEpisode) {
             sleepAfterEpisode = false
         } else if (currentNext == null && currentNextElsewhere == null) {
@@ -219,7 +226,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
         // A backup copy counts as the episode itself.
         val vid = (tracker.videoId ?: currentRef.episode.v).let { if (it in currentRef.episode.alternates) currentRef.episode.v else it }
         val duration = tracker.videoDuration.toInt().takeIf { it > 0 } ?: currentRef.episode.d
-        if (series.find(vid) != null && second > 1f) {
+        if (series.find(vid) != null && second > 1f && !lookingBack(vid, second.toInt())) {
             container.userData.saveProgress(series.id, vid, second.toInt(), duration)
         }
     }
@@ -245,7 +252,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
     LaunchedEffect(inCredits) {
         if (inCredits && countdown == null && !sleepAfterEpisode && container.settings.autoplayNext &&
             (next != null || nextElsewhere != null)) {
-            container.userData.markFinished(series.id, ref.episode.v)
+            if (!lookingBack(ref.episode.v, Int.MAX_VALUE)) container.userData.markFinished(series.id, ref.episode.v)
             countdown = AUTOPLAY_SECONDS
         }
     }
@@ -345,7 +352,8 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
         error = null
         countdown = null
         if (ref.episode.embeddable || altIndex > 0) {
-            p.loadOrCueVideo(lifecycleOwner.lifecycle, playingVid, user.startSecondsFor(ref.episode.v).toFloat())
+            val from = startAt?.takeIf { ref.episode.v == initialVideoId } ?: user.startSecondsFor(ref.episode.v)
+            p.loadOrCueVideo(lifecycleOwner.lifecycle, playingVid, from.toFloat())
         } else {
             p.pause()
         }
@@ -423,6 +431,13 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
         },
     )
     val seekBy: (Int) -> Unit = { delta -> player?.seekTo((second + delta).coerceAtLeast(0).toFloat()) }
+    val momentSaved = stringResource(R.string.moment_saved)
+    val zero = app.mosalsalat.ui.zeroDigit(app.mosalsalat.ui.currentLocale())
+    val saveMoment: () -> Unit = {
+        container.userData.saveMoment(series.id, ref.episode.v, second)
+        val time = app.mosalsalat.ui.withDigits(app.mosalsalat.ui.mylist.clockText(second), zero)
+        android.widget.Toast.makeText(context, momentSaved.format(time), android.widget.Toast.LENGTH_SHORT).show()
+    }
     // Over the video (and over YouTube's full-screen view): gestures, the lock and, in
     // landscape, Episodes and Lock buttons after a tap.
     val videoOverlays: @Composable () -> Unit = {
@@ -432,6 +447,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                 LandscapeButtons(
                     shownAt = overlayAt,
                     locked = locked,
+                    onMoment = saveMoment,
                     onEpisodes = { episodesSheet = true },
                     onLock = { locked = true },
                 )
@@ -566,11 +582,12 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                         speed = speed,
                         onSpeed = {
                             speed = it
-                            container.settings.playbackSpeed = it
+                            container.userData.setSpeed(series.id, it)
                             player?.setPlaybackRate(rateFor(it))
                         },
                         onSeek = seekBy,
                         onLock = { locked = true },
+                        onMoment = saveMoment,
                         sleepAtMs = sleepAtMs,
                         sleepAfterEpisode = sleepAfterEpisode,
                         onSleep = { minutes ->
@@ -751,6 +768,7 @@ private fun PlayerTools(
     onSpeed: (Float) -> Unit,
     onSeek: (Int) -> Unit,
     onLock: () -> Unit,
+    onMoment: () -> Unit,
     sleepAtMs: Long?,
     sleepAfterEpisode: Boolean,
     onSleep: (Int?) -> Unit,
@@ -779,6 +797,7 @@ private fun PlayerTools(
         }
         IconButton(onClick = { onSeek(-10) }) { Icon(Icons.Filled.Replay10, stringResource(R.string.back_10)) }
         IconButton(onClick = { onSeek(10) }) { Icon(Icons.Filled.Forward10, stringResource(R.string.forward_10)) }
+        IconButton(onClick = onMoment) { Icon(Icons.Filled.BookmarkAdd, stringResource(R.string.moment_save)) }
         IconButton(onClick = onLock) { Icon(Icons.Filled.Lock, stringResource(R.string.lock_screen)) }
         Box {
             TextButton(onClick = { speedMenu = true }) {
@@ -787,6 +806,8 @@ private fun PlayerTools(
                 Text(if (speed == 1f) "1x" else "${speed}x")
             }
             DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                Text(stringResource(R.string.speed_this_series), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                 SPEEDS.forEach { sp ->
                     DropdownMenuItem(text = { Text(if (sp == 1f) stringResource(R.string.speed_normal) else "${sp}x") },
                         onClick = { onSpeed(sp); speedMenu = false })

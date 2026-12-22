@@ -85,6 +85,8 @@ fun UserData.mergedWith(other: UserData): UserData {
             if (x == null || (y != null && y.at > x.at)) y!! else x
         },
         recentSearches = (recentSearches + other.recentSearches).distinct().take(10),
+        moments = newer(moments, other.moments) { it.at },
+        speeds = newer(speeds, other.speeds) { it.at },
     )
 }
 

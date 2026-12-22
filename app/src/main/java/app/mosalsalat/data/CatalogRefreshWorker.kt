@@ -76,6 +76,7 @@ class CatalogRefreshWorker(context: Context, params: WorkerParameters) : Corouti
             container.userData.flush()
         }
         scheduleReminder(applicationContext, index, container.userData.data.value)
+        app.mosalsalat.widget.updateWidgets(applicationContext)
         return Result.success()
     }
 
@@ -86,16 +87,27 @@ class CatalogRefreshWorker(context: Context, params: WorkerParameters) : Corouti
         /** The catalog's quick runs pick up a new episode within a few hours of it airing. */
         private const val AFTER_AIRING_S = 3L * 3_600
 
-        /** Plans one check after the next time a reminded series usually airs. */
+        /** During Ramadan the catalog looks for new episodes every hour. */
+        private const val AFTER_AIRING_RAMADAN_S = 80L * 60
+
+        /**
+         * Plans one check after the next time a reminded series usually airs (during Ramadan,
+         * also those of My List, whose new episodes come every evening).
+         */
         fun scheduleReminder(context: Context, index: CatalogIndex, data: UserData) {
             val now = System.currentTimeMillis() / 1000
-            val next = data.reminders.mapNotNull { index.byId[it]?.airs?.nextAfter(now - AFTER_AIRING_S) }.minOrNull()
+            val ramadan = index.catalog.ramadan?.phase(app.mosalsalat.ui.ramadan.localToday()) ==
+                app.mosalsalat.core.RamadanSeason.Phase.DURING
+            val wait = if (ramadan) AFTER_AIRING_RAMADAN_S else AFTER_AIRING_S
+            val notify = (context.applicationContext as MosalsalatApp).container.settings.notifyNewEpisodes
+            val ids = if (ramadan && notify) data.reminders + data.myList.keys else data.reminders
+            val next = ids.mapNotNull { index.byId[it]?.airs?.nextAfter(now - wait) }.minOrNull()
             val wm = WorkManager.getInstance(context)
             if (next == null) {
                 wm.cancelUniqueWork(REMINDER_NAME)
                 return
             }
-            val delay = (next + AFTER_AIRING_S - now).coerceAtLeast(15 * 60)
+            val delay = (next + wait - now).coerceAtLeast(15 * 60)
             val request = OneTimeWorkRequestBuilder<CatalogRefreshWorker>()
                 .setInitialDelay(delay, TimeUnit.SECONDS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())

@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.player
 
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -67,13 +68,16 @@ private fun recentlyTapped(shownAt: Long): Boolean {
     return shown
 }
 
-/** Landscape / full screen: Episodes and Lock, shown for a moment after a tap on the video. */
+/** Landscape / full screen: save the moment, Episodes and Lock, shown for a moment after a tap on the video. */
 @Composable
-fun LandscapeButtons(shownAt: Long, locked: Boolean, onEpisodes: () -> Unit, onLock: () -> Unit) {
+fun LandscapeButtons(shownAt: Long, locked: Boolean, onMoment: () -> Unit, onEpisodes: () -> Unit, onLock: () -> Unit) {
     val shown = recentlyTapped(shownAt) && !locked
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RoundButton(onClick = onMoment) {
+                    Icon(Icons.Filled.BookmarkAdd, stringResource(R.string.moment_save), tint = Color.White)
+                }
                 RoundButton(onClick = onEpisodes) {
                     Icon(Icons.AutoMirrored.Filled.List, stringResource(R.string.episodes_list), tint = Color.White)
                 }
