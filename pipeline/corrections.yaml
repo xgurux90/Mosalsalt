@@ -37,7 +37,216 @@
 #   fix: split = 3 as الاسم الصحيح
 # The next catalog run applies them and closes the issue.
 
-series: []
+# Years that no source gave by itself. Arabic series: from elCinema, where the name, country or
+# number of episodes agree. Turkish, Asian and cartoon series: the year they first aired.
+series:
+  - {id: sd4caa71a1c, year: 1964}   # بنت الحتة
+  - {id: s9762aa71dd, year: 1965}   # عواصف
+  - {id: se93fc381b1, year: 1967}   # بيار الملح
+  - {id: s41f848ce73, year: 1969}   # الرجل ذو الخمسة وجوه
+  - {id: s99ea29705b, year: 1969}   # أبدا لن أموت
+  - {id: s8734e5e6ca, year: 1970}   # مغامرات راجل زى وزيك
+  - {id: scd1f406c3b, year: 1970}   # السفينة التائهة
+  - {id: s43fd2345ff, year: 1971}   # الرجل الغامض
+  - {id: sb4f221f1eb, year: 1972}   # ملك اليانصيب
+  - {id: s2bfed43563, year: 1972}   # بنك القلق
+  - {id: saeaae85987, year: 1973}   # عندما يشتعل الرماد
+  - {id: sfab9040c72, year: 1974}   # مغامرات فيكي الفايكنج
+  - {id: s932b483260, year: 1974}   # هايدي (انمي)
+  - {id: s55bfa73a20, year: 1974}   # الحواجز الزجاجية
+  - {id: s23af477095, year: 1974}   # القضبان
+  - {id: s6289abae60, year: 1976}   # لحن البوادي النادر
+  - {id: s9014b18dbb, year: 1976}   # الغدير
+  - {id: s31fbdad104, year: 1977}   # مارد الجبل
+  - {id: s0da7e32426, year: 1977}   # لص الثلاثاء
+  - {id: s5830b0e7f2, year: 1977}   # صقور الصحراء
+  - {id: s6903ad6165, year: 1977}   # المدينة الهادئة
+  - {id: s5731971daf, year: 1978}   # مغامرات عدنان و لينا
+  - {id: s5073073e2b, year: 1978}   # موعد لم يتم
+  - {id: s52faf6f4bb, year: 1978}   # أبناء في العاصفة
+  - {id: s5046f8d148, year: 1979}   # صرخة برئ
+  - {id: s9a6b0515c9, year: 1979}   # كيمو
+  - {id: sf765b591d0, year: 1979}   # طيور الصيف
+  - {id: sc7d2860dbb, year: 1979}   # نحن لا نرى بعيون الآخرين
+  - {id: s76abba48a8, year: 1981}   # لسه بحلم بيوم
+  - {id: s2fa4638f54, year: 1981}   # الثار قبل الحب احيانا
+  - {id: s25d90f8007, year: 1981}   # الكعبة المشرفة
+  - {id: s25615317b3, year: 1981}   # ميراث الغضب
+  - {id: s4b915e7d7b, year: 1982}   # الضوء الأسود صلاح قابيل سناء جميل ايمان الطوخى سمير حسنى
+  - {id: s82f2c94625, year: 1982}   # شعراء المعلقات عنترة بن شداد
+  - {id: sf0a3a80efa, year: 1982}   # النديم
+  - {id: s93fda135b0, year: 1983}   # حتى لا يختنق الحب
+  - {id: s86c50bd87f, year: 1983}   # أحلى من جدول الضرب
+  - {id: sf18ba2463e, year: 1984}   # الطاحونة
+  - {id: sf43fe479db, year: 1984}   # Thomas the Tank Engine Original series with Ringo Starr
+  - {id: s8ef8dc0897, year: 1984}   # عصفور في القفص
+  - {id: sb47d854d8e, year: 1984}   # الليل والقمر
+  - {id: s99260b0869, year: 1985}   # سالي بالفرنسية الى
+  - {id: s4651183f87, year: 1985}   # قلوب لا تحتمل الحب
+  - {id: s69b0b9fd6d, year: 1985}   # مغامرات ميشو
+  - {id: sb010c93a19, year: 1986}   # فرفشة
+  - {id: saae2aa3bd3, year: 1986}   # ينابيع النهر
+  - {id: s60f7ca86d8, year: 1986}   # الذئب الأزرق
+  - {id: s08c5dfa7e9, year: 1986}   # قلعة الشطار
+  - {id: sd2d7bbc7ae, year: 1987}   # الزنكوني
+  - {id: saeca21b909, year: 1987}   # شي اسمه الحب
+  - {id: sa96b093d5d, year: 1987}   # ومن الليل شروق
+  - {id: s5111f53c6c, year: 1987}   # أحلام اليقظة
+  - {id: s0ddb9ed0e9, year: 1987}   # شجرة الحواديت
+  - {id: s3687694fd8, year: 1987}   # بين القصرين
+  - {id: s72220f2826, year: 1987}   # برج الأكابر
+  - {id: sfd9992c90e, year: 1988}   # الراية البيضاء
+  - {id: s95b7f7c55a, year: 1988}   # اهلا بالاحلام
+  - {id: s7f83b49d64, year: 1988}   # بعد العاصفة
+  - {id: s76fe919ada, year: 1989}   # أهلا يا جدو العزيز
+  - {id: s215aada836, year: 1989}   # قالت العرب
+  - {id: s75c096b6bd, year: 1989}   # لؤلؤ وأصداف
+  - {id: saaed80dd8d, year: 1989}   # حكايات من البادية
+  - {id: s6ecec59a69, year: 1990}   # البحث عن الفرصة
+  - {id: s93e37f5730, year: 1990}   # هي وغيرها
+  - {id: s67abecbe55, year: 1991}   # الهنوف
+  - {id: sd9d105b547, year: 1992}   # الخصال الثلاث
+  - {id: sa3e8b7f47b, year: 1992}   # ومازال النيل يجري
+  - {id: sa53f521b7e, year: 1992}   # إمرأة وثلاثة وجوه
+  - {id: sd8f32de04f, year: 1993}   # الوعد الحق
+  - {id: s6905f8b12e, year: 1993}   # أشياء تشيبه الفرح
+  - {id: s6b48d5a1e5, year: 1994}   # دموع الأصايل
+  - {id: s8021db866d, year: 1994}   # أحلام العنكبوت
+  - {id: s6fad389c21, year: 1994}   # الشراقي
+  - {id: sd439b87306, year: 1994}   # سر الغائب
+  - {id: s281a642307, year: 1994}   # نهاية رجل الشجاع
+  - {id: s2b162ec11f, year: 1995}   # جراح بين الأصابع المتوهمة
+  - {id: s947b30beaf, year: 1995}   # يوميات مدير عام النسخة الأصلية دقة
+  - {id: s58ee30456e, year: 1995}   # السفير ناظم الغزالي
+  - {id: sdf4a1dd01c, year: 1995}   # رجوة
+  - {id: s8f0ee7e259, year: 1995}   # الستات مايعملوش كدة
+  - {id: sfda2d00041, year: 1996}   # موعد مع الغروب
+  - {id: se0b3eeb60a, year: 1996}   # جرناس والخرساء
+  - {id: sb6faa91a01, year: 1997}   # تل الصوان
+  - {id: s66e6bec684, year: 1997}   # العوسج
+  - {id: sf9a2789a26, year: 1997}   # رياح المواسم
+  - {id: s7ef7978f09, year: 1997}   # عباس وحكايته مع الناس
+  - {id: s5ca3d9c30d, year: 1997}   # اعترافات عنايات
+  - {id: s81dabe52d1, year: 1998}   # الجانب الآخر (بوسي أحمد عبد العزيز)
+  - {id: s659ce81f59, year: 1998}   # Oggy And The Cockroaches With The End Credits
+  - {id: sdfab571f0e, year: 1998}   # Oggy And The Cockroaches Halloween
+  - {id: s03685232e5, year: 1998}   # عشقة و حكايات
+  - {id: sb66c401754, year: 1998}   # متعب
+  - {id: sc8408a8360, year: 1999}   # ريح المسك
+  - {id: sb699ca2157, year: 1999}   # غاردينيا
+  - {id: s7d7cc86eea, year: 1999}   # عنبر الليل
+  - {id: s1f81b71aea, year: 2000}   # فرصة عمر
+  - {id: sc4ec72f5ee, year: 2000}   # شكرا يا
+  - {id: s9ea5d191d8, year: 2000}   # رجل طموح
+  - {id: s05cb484f00, year: 2001}   # وجع البعاد للرائع يوسف القعيد
+  - {id: s833bd7addd, year: 2001}   # عودة متعب
+  - {id: s7b543e0cdb, year: 2001}   # شو حكينا النسخة الاصلية سامية الجزائري
+  - {id: s65dc65fa05, year: 2001}   # الجاسوساتل !
+  - {id: sb1362cccc0, year: 2001}   # الوالدان السحريان
+  - {id: sb311223d6d, year: 2001}   # تمر حنة
+  - {id: sb7c1855e82, year: 2001}   # بيت بلا ابواب
+  - {id: saa66d7511b, year: 2002}   # حكم البشر سعاد عبدالله و عبد العزيز جاسم
+  - {id: s3eec04b76a, year: 2002}   # قلة زوق و كترة غلبة
+  - {id: s5e0c54cb8e, year: 2002}   # قلة ذوق وكترة غلبة
+  - {id: sfc4a6f5208, year: 2002}   # شمس وظلال
+  - {id: s13ecbf2632, year: 2003}   # إخوة وزمان
+  - {id: s1c0e9605c3, year: 2003}   # مغامرات مارتن
+  - {id: s97908ac49f, year: 2004}   # قتل الربيع ميلاد يوسف عباس النوري
+  - {id: sf4f2dccbc1, year: 2004}   # الجهة الأوربية
+  - {id: s71435a470f, year: 2004}   # بيبا بيج
+  - {id: sb9f2e828ea, year: 2004}   # بليتش
+  - {id: saeea6bfa2f, year: 2004}   # ليزي تاون
+  - {id: sd8fc850f58, year: 2004}   # هدوء وعواصف
+  - {id: s8aeb25b3eb, year: 2005}   # عذاري
+  - {id: s400a6e7330, year: 2005}   # زهور شتوية شركة صوت القاهرة
+  - {id: s45bedc618a, year: 2005}   # أنا وأربع بنات أيمن زيدان سامية الجزائري
+  - {id: s979e722bde, year: 2005}   # بن تن
+  - {id: s1d324c9e5f, year: 2005}   # بوكويو
+  - {id: scbddea5d60, year: 2005}   # سلالة عابد المنشاوى
+  - {id: s970bb304b0, year: 2006}   # كشكول لكل مواطن
+  - {id: s5b565d79ed, year: 2007}   # الليالي البيض
+  - {id: s471b1893a3, year: 2007}   # العيلة عيلتنا
+  - {id: s185111ff90, year: 2007}   # شون الشيب
+  - {id: s6e22dbc797, year: 2008}   # وعادت القلوب
+  - {id: sd282f3eb0e, year: 2008}   # أسطورة بروس لى
+  - {id: sec95387c25, year: 2009}   # الهروب من الغرب
+  - {id: sedb4cbc0ec, year: 2009}   # بي بليد المعركة الحديدية
+  - {id: sa2eb442601, year: 2009}   # Ben and Holly's Little Kingdom ! Double
+  - {id: s72b48700b5, year: 2009}   # عاشق السراب
+  - {id: s2a4f9a0a93, year: 2009}   # نور عيني
+  - {id: sd7be798f2f, year: 2010}   # أيام مليحة
+  - {id: s9b93fad0c4, year: 2010}   # نعم مازالت انسة
+  - {id: s26777d8a5b, year: 2010}   # اغتيال شمس عرض اول ياسر جلال
+  - {id: s7a69af9e6f, year: 2010}   # مش فريندز
+  - {id: s81fb792650, year: 2010}   # MLP FIM
+  - {id: sa5836b01dd, year: 2010}   # Octonauts in the right order
+  - {id: sc1ec46a2f0, year: 2010}   # زهره و ازواجها الخامسه
+  - {id: s2c48dc6e00, year: 2010}   # مش الف ليله وليله
+  - {id: sa4c96d7476, year: 2010}   # يا صديقي
+  - {id: s9a3282e08c, year: 2011}   # نونة المأذونة للنجمة حنان ترك
+  - {id: s2e8196f037, year: 2011}   # Robocar POLI Rescue Tool
+  - {id: s143399cdb9, year: 2011}   # Sing Along with POLI
+  - {id: s619bea1aa2, year: 2011}   # Robocar POLI Choice! Safety Quiz
+  - {id: sf44d613483, year: 2011}   # شتاينز غيت
+  - {id: se729f71379, year: 2011}   # نينجاغو
+  - {id: s3f43e6e02b, year: 2011}   # أوم نوم
+  - {id: s095f73687e, year: 2011}   # العضيد
+  - {id: s0147fc76a6, year: 2011}   # لحظة ميلاد
+  - {id: s4fc7f8fccd, year: 2012}   # الولادة من الخاصرة 2 ساعات الجمر
+  - {id: sdf457f0849, year: 2012}   # زمن البرغوث
+  - {id: s7e7154983a, year: 2012}   # غرافيتي فولز
+  - {id: s206540ad68, year: 2013}   # الولادة من الخاصرة 3 منبر الموتى
+  - {id: s1f3dab27cb, year: 2013}   # صوفيا الأولى
+  - {id: sf5a1db256f, year: 2013}   # LEGO Chima
+  - {id: s4956e55bbc, year: 2013}   # هجوم العمالقة (انمي)
+  - {id: s8583e7fecc, year: 2013}   # قمر الشام
+  - {id: sc2da90e98a, year: 2013}   # نكدب لو قلنا مبنحبش
+  - {id: sbc480abc04, year: 2013}   # الزوجة الخامسة
+  - {id: s0ea9eada3e, year: 2014}   # فيلينتا
+  - {id: s58b684448e, year: 2014}   # SUPERWINGS Top5
+  - {id: s35e54c9642, year: 2014}   # SUPERWINGS2
+  - {id: sf5cdd7b31f, year: 2014}   # بلايز والشاحنات العملاقة
+  - {id: sd6afbab870, year: 2014}   # يو كاي واتش
+  - {id: s59cf615734, year: 2014}   # يوكاي ووتش
+  - {id: sa3434ce732, year: 2014}   # عشرة عبيد صغار
+  - {id: s6bb5145a72, year: 2014}   # خميس بن جمعة
+  - {id: s641f94e98f, year: 2014}   # أوراق من الماضي
+  - {id: s718cf57483, year: 2014}   # اخوه الدم
+  - {id: sacade67b82, year: 2014}   # دلع البنات
+  - {id: s2045a9bc2b, year: 2015}   # 24 24 قيراط
+  - {id: s4cb90baf43, year: 2015}   # أستاذ و رئيس قسم عادل امام
+  - {id: s05ee056061, year: 2015}   # السلطانة كوسم تركي ومترجم
+  - {id: sd7a6cc8138, year: 2015}   # ميراكلوس
+  - {id: sabc2515ede, year: 2015}   # Miraculous Ladybug
+  - {id: sa78ac4ddc9, year: 2015}   # PJ Masks Funny Colors
+  - {id: safbd69819e, year: 2015}   # سوبر محصل
+  - {id: sd8f36959f7, year: 2016}   # زوجتي أنا
+  - {id: s8255c57e3b, year: 2016}   # عطر شام
+  - {id: s882b042e02, year: 2016}   # جسرو و الجميلة
+  - {id: sbb20354b0e, year: 2016}   # أسطورة البحر الأزرق
+  - {id: s19fe0676f6, year: 2016}   # ري زيرو
+  - {id: sf5ad43409c, year: 2016}   # متل القمر
+  - {id: s1e7c655d05, year: 2017}   # الحب الحقيقي
+  - {id: s00ae50e618, year: 2017}   # Mickey Mouse Roadster Racers
+  - {id: sc64f4d4d61, year: 2017}   # العقاب والعفراء
+  - {id: s870fca9c14, year: 2017}   # المدينة الفاصلة
+  - {id: sbdc69768f6, year: 2018}   # Bluey Wiki Bluey
+  - {id: se69eb853bb, year: 2018}   # بلوي
+  - {id: sfde2ef31c2, year: 2018}   # Tiddlytubbies
+  - {id: s5eab74543f, year: 2018}   # DRAGOON BALL HEROES SERIES
+  - {id: saf8aadcdbf, year: 2019}   # ابنة السفير
+  - {id: s0c3151704b, year: 2019}   # LEGO City Adventures Kausi 1 4
+  - {id: s3c67d96bea, year: 2020}   # أبراج مالوري
+  - {id: s85421bc8d8, year: 2021}   # منتقمو طوكيو
+  - {id: s4394cbaf85, year: 2022}   # شراب التوت البري
+  - {id: s41e2100442, year: 2022}   # لا استطيع التأقلم مع هذا العالم
+  - {id: s3ac4aa49b6, year: 2022}   # الياقة المغبرة
+  - {id: sbaa759e76d, year: 2023}   # الطيورالنارية
+  - {id: sf690507285, year: 2024}   # حكاية ليلة واحدة
+  - {id: s294bc654ef, year: 2024}   # حبات اللؤلؤ
+  - {id: s867b4938cc, year: 2024}   # دين الروح
+  - {id: s281adfd9fb, year: 2025}   # هذا البحر سيفيض
+  - {id: se6164d4637, year: 2025}   # إذا خسر الملك
 
 merge: []
 
