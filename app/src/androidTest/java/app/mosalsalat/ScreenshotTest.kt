@@ -1,6 +1,8 @@
 package app.mosalsalat
 
 import android.app.SearchManager
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -192,11 +194,55 @@ class ScreenshotTest {
                 shot("review_${name}_${lang}_3series")
             }
         }
+        fun extras(lang: String, series: Series) {
+            val w = device.displayWidth
+            val h = device.displayHeight
+            ActivityScenario.launch(MainActivity::class.java).use {
+                for ((i, kind) in listOf(R.string.tab_shows, R.string.tab_cartoons).withIndex()) {
+                    Thread.sleep(3_000)
+                    device.findObject(By.text(str(kind, lang)))?.click()
+                    Thread.sleep(2_000)
+                    device.swipe(w / 2, h * 8 / 10, w / 2, h * 2 / 10, 40)
+                    Thread.sleep(2_500)
+                    shot("review_extra_${lang}_${i + 1}posters")
+                    device.swipe(w / 2, h * 3 / 10, w / 2, h * 9 / 10, 10)
+                }
+            }
+            val all = app.container.catalog.state.value.index!!.catalog.series
+            val gaps = all.first { s -> s.kind == Series.KIND_SERIES && s.seasons.size > 1 && s.seasons.any { !it.missing.isNullOrBlank() } }
+            for ((i, s) in listOf(series, gaps).withIndex()) {
+                ActivityScenario.launch<MainActivity>(intent().putExtra(MainActivity.EXTRA_SERIES_ID, s.id)).use {
+                    Thread.sleep(4_000)
+                    if (i == 0) { device.swipe(w / 2, h * 8 / 10, w / 2, h * 2 / 10, 40); Thread.sleep(2_000) }
+                    shot("review_extra_${lang}_${i + 3}series")
+                }
+            }
+            ActivityScenario.launch(androidx.activity.ComponentActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalContainer provides app.container) {
+                            app.mosalsalat.ui.theme.MosalsalatTheme {
+                                androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize()) {
+                                    app.mosalsalat.ui.player.SeriesFinished(series, onOpen = {}, onClose = {})
+                                }
+                            }
+                        }
+                    }
+                }
+                Thread.sleep(600)
+                shot("review_extra_${lang}_5end")
+                Thread.sleep(3_000)
+                shot("review_extra_${lang}_6end")
+            }
+        }
         try {
             for (theme in listOf(Settings.THEME_VELVET, Settings.THEME_MAJLIS, Settings.THEME_PAPER)) {
                 inst.runOnMainSync { settings.setTheme(theme) }
                 for (lang in listOf("ar", "en")) { setLanguage(lang); pages(theme, lang) }
             }
+            // What the pages above don't show: drawn posters, episode rows, an unfinished upload, the end card.
+            inst.runOnMainSync { settings.setTheme(before) }
+            for (lang in listOf("ar", "en")) { setLanguage(lang); extras(lang, series) }
             // A 10-inch tablet lying down.
             inst.runOnMainSync { settings.setTheme(Settings.THEME_VELVET) }
             shell("wm size 2000x1250")
