@@ -1487,6 +1487,9 @@ def _is_known_drama(list_title: str, dramas: set[str] | frozenset) -> bool:
     return key in dramas or re.sub(r"\d+$", "", key) in dramas   # "الرباعة الموسم الثاني 02"
 
 
+_BOLUM = re.compile(r"\s*\b\d{1,3}\s*\.?\s*B[öo]l[üu]m\w*", re.I)
+
+
 def _without_pieces_of_whole(rows: list[dict]) -> list[dict]:
     """"تذكر يا عزيزي الحلقة 22 الجزء 3" (18 minutes) in a list that has episode 22 in full (85 minutes):
     the pieces go. Real seasons ("الجزء 2") are as long as the others, so they stay."""
@@ -1494,7 +1497,11 @@ def _without_pieces_of_whole(rows: list[dict]) -> list[dict]:
     pieces = [r["d"] for r in rows if r["n"] and r["d"] and parse_part(r["title"])]
     if len(whole) < 5 or not pieces or statistics.median(whole.values()) < 2 * statistics.median(pieces):
         return rows
-    return [r for r in rows if not (parse_part(r["title"]) and r["d"] and 2 * r["d"] <= whole.get(r["n"], 0))]
+    kept = [r for r in rows if not (parse_part(r["title"]) and r["d"] and 2 * r["d"] <= whole.get(r["n"], 0))]
+    if len(kept) < len(rows):
+        for r in kept:   # "Hatırla Sevgili 12. Bölüm": one name for them all. (Only here: elsewhere it would
+            r["t"] = _BOLUM.sub("", r["t"] or "")   # let Turkish originals take the place of dubbed uploads.)
+    return kept
 
 
 def _parts_are_not_seasons(rows: list[dict]) -> None:
