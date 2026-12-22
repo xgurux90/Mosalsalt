@@ -843,6 +843,7 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_ki
     if len(rows) < MIN_EPISODES:
         return []
     _numbers_in_name(rows)
+    rows = _without_pieces_of_whole(rows)
     _parts_are_not_seasons(rows)
     if (not trusted and sum(1 for r in rows if not has_arabic(r["title"])) >= LATIN_LIST * len(rows)
             and sum(1 for r in rows if _ENGLISH_WORDS.search(r["title"])) >= 0.5 * len(rows)
@@ -915,9 +916,10 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_ki
         groups = {trailing_season: groups[None]}
     if len(groups) > 1 and None in groups and len(groups[None]) < 0.5 * len(rows):
         # (not when most are: sketches are named one by one, "مرايا لوحات")
-        # Other titles' videos in a list whose own episodes name their season are not its season 1.
+        # Unnumbered videos of other titles in a list whose own episodes name their season are not its season 1.
         name = series_key(display)
-        groups[None] = [r for r in groups[None] if not r["t"] or name in normalize(r["title"]).replace(" ", "")]
+        groups[None] = [r for r in groups[None] if r["n"] is not None or not r["t"]
+                        or name in normalize(r["title"]).replace(" ", "")]
     kind = classify_kind(display, pl["title"], default=kind0)
     if kind is None:
         if not trusted:
@@ -1483,6 +1485,16 @@ def _list_key(list_title: str) -> str:
 def _is_known_drama(list_title: str, dramas: set[str] | frozenset) -> bool:
     key = _list_key(list_title)
     return key in dramas or re.sub(r"\d+$", "", key) in dramas   # "الرباعة الموسم الثاني 02"
+
+
+def _without_pieces_of_whole(rows: list[dict]) -> list[dict]:
+    """"تذكر يا عزيزي الحلقة 22 الجزء 3" (18 minutes) in a list that has episode 22 in full (85 minutes):
+    the pieces go. Real seasons ("الجزء 2") are as long as the others, so they stay."""
+    whole = {r["n"]: r["d"] for r in rows if r["n"] and r["d"] and not parse_part(r["title"])}
+    pieces = [r["d"] for r in rows if r["n"] and r["d"] and parse_part(r["title"])]
+    if len(whole) < 5 or not pieces or statistics.median(whole.values()) < 2 * statistics.median(pieces):
+        return rows
+    return [r for r in rows if not (parse_part(r["title"]) and r["d"] and 2 * r["d"] <= whole.get(r["n"], 0))]
 
 
 def _parts_are_not_seasons(rows: list[dict]) -> None:

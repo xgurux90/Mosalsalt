@@ -340,8 +340,12 @@ def _finalize(title: str) -> str:
 _MOSALSAL_AFTER = re.compile(r"مسلسل\s+(.+)")
 
 
+_BOLUM = re.compile(r"\b\d{1,3}\s*\.?\s*B[öo]l[üu]m\w*", re.I)   # "Hatırla Sevgili 12. Bölüm"
+
+
 def extract_series_title(title: str) -> str:
     """Best-effort series name from an episode or playlist title."""
+    title = _BOLUM.sub(" ", title)
     name = _finalize(_extract_raw(title))
     if name.endswith(" الموسم") and _SAISON.search(title):   # "Jazirat Al Kanz Saison 1 جزيرة الكنز الموسم"
         name = name[: -len(" الموسم")].strip()

@@ -163,7 +163,24 @@ def test_ramadan_hours_share_the_quota():
 
 def test_other_cartoons_in_a_list_with_seasons_are_not_its_first_season():
     items = [[f"a{s}{n}", f"فريج - موسم {s} - الحلقة {n} - قصة", n, OLD] for s in (1, 5) for n in range(1, 7)]
-    items += [[f"x{n}", f"مايا النحلة {n} | كرتون اطفال", 50 + n, OLD] for n in range(5)]
+    items += [[f"x{n}", f"مايا النحلة {w} | كرتون اطفال", 50 + n, OLD]
+              for n, w in enumerate(("والزهرة", "والنملة", "والمطر", "والقمر", "والنهر"))]
     videos = {i[0]: [900, 1, OLD] for i in items}
     out = season_candidates_from_playlist("PL1", {"title": "فريج | كرتون أطفال", "channelId": "c", "items": items}, videos)
     assert [(c["season"], len(c["episodes"])) for c in out if c["title"] == "فريج"] == [(1, 6), (5, 6)]
+
+
+def test_full_episodes_beat_their_pieces():
+    items = [[f"w{n}", f"Hatırla Sevgili {n}. Bölüm", n, OLD] for n in range(1, 21)]
+    items += [[f"p{n}{k}", f"تذكر يا عزيزي الحلقة {n} الجزء {k}", 100 + 10 * n + k, OLD] for n in range(9, 18) for k in range(1, 6)]
+    videos = {i[0]: [5000 if i[0][0] == "w" else 900, 1, OLD] for i in items}
+    out = season_candidates_from_playlist("PL1", {"title": "تذكر يا عزيزي مترجم", "channelId": "c", "items": items}, videos)
+    assert [(c["season"], len(c["episodes"]), {e["d"] for e in c["episodes"]}) for c in out] == [(1, 20, {5000})]
+
+
+def test_a_second_season_called_part_two_stays():
+    items = [[f"a{s}{n}", f"مسلسل الدوامة الجزء {s} الحلقة {n}" if s > 1 else f"مسلسل الدوامة الحلقة {n}", 100 * s + n, OLD]
+             for s in (1, 2) for n in range(1, 11)]
+    videos = {i[0]: [2600, 1, OLD] for i in items}
+    out = season_candidates_from_playlist("PL1", {"title": "مسلسل الدوامة", "channelId": "c", "items": items}, videos)
+    assert sum(len(c["episodes"]) for c in out) >= 10
