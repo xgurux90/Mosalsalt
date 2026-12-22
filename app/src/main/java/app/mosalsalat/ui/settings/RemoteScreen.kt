@@ -197,6 +197,7 @@ fun RemoteScreen(onBack: () -> Unit) {
 }
 
 /** Where the TV is in the episode; drag to go elsewhere. */
+@Suppress("DEPRECATION")   // the simple Slider: its replacement keeps the place in a state of its own
 @Composable
 private fun SeekBar(s: RemoteStatus, onSeek: (Int) -> Unit) {
     // While dragging, and until the TV has answered with its new place, the bar stays where it was put.

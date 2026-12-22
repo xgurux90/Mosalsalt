@@ -183,6 +183,9 @@ class ScreenshotTest {
                 device.pressBack()   // close the keyboard
                 Thread.sleep(800)
                 shot("review_${name}_${lang}_5search")
+                device.findObject(By.text(str(R.string.nav_mylist, lang)))?.click()
+                Thread.sleep(2_000)
+                shot("review_${name}_${lang}_6mylist")
             }
             ActivityScenario.launch<MainActivity>(intent().putExtra(MainActivity.EXTRA_SERIES_ID, series.id)).use {
                 Thread.sleep(4_000)
