@@ -4,6 +4,7 @@ package app.mosalsalat.ui.detail
 
 import app.mosalsalat.ui.zeroDigit
 import app.mosalsalat.ui.withDigits
+import app.mosalsalat.ui.audioLabel
 import app.mosalsalat.ui.missingCount
 import app.mosalsalat.ui.localDecimal
 import app.mosalsalat.ui.components.SwipeAction
@@ -346,7 +347,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                                 Icon(Icons.Filled.Star, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                 Text(localDecimal(it), style = MaterialTheme.typography.labelMedium)
                             }
-                            AppBadge(statusLabel(series.status), if (series.isOngoing) BadgeStyle.ONGOING else BadgeStyle.COMPLETE)
+                            AppBadge(statusLabel(series), if (series.isAiring) BadgeStyle.ONGOING else BadgeStyle.COMPLETE)
                             series.ramadan?.let { AppBadge("☾ " + stringResource(R.string.ramadan_badge, it), BadgeStyle.RAMADAN) }
                         }
                         Completeness(series, onPage.copy(alpha = 0.8f))
@@ -416,11 +417,20 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                     }
                 })
             }
+            if (series.aka.isNotEmpty()) {
+                item(key = "aka") {
+                    Text(alsoKnownAs(series), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                }
+            }
             item(key = "chips") {
                 FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (series.isEnglish) {
                         SuggestionChip(onClick = { nav.browse(Filter(kind = series.kind, lang = Series.LANG_EN)) },
                             label = { Text(stringResource(R.string.lang_english)) })
+                    }
+                    audioLabel(series.audio)?.let { label ->
+                        SuggestionChip(onClick = { nav.browse(Filter(kind = series.kind, audio = series.audio)) }, label = { Text(label) })
                     }
                     series.countries.forEach { c ->
                         SuggestionChip(onClick = { nav.browse(Filter(countries = setOf(c))) },
@@ -932,11 +942,31 @@ internal fun completenessLine(series: Series): String? {
     // The list is stored with Latin digits: shown with the digits the rest of the line has.
     val zero = zeroDigit(currentLocale())
     fun digits(list: String) = if (zero == '0') list else withDigits(list, zero).replace(", ", "، ")
-    return when {
+    val starts = startsLine(series)
+    val line = when {
         gaps.size == 1 && series.seasons.size == 1 -> stringResource(R.string.missing_episodes, digits(gaps[0].missing!!))
         gaps.isNotEmpty() -> gaps.map { stringResource(R.string.missing_episodes_season, it.n, digits(it.missing!!)) }.joinToString("\n")
         series.seasons.size == 1 && series.seasons[0].total > 0 && !series.isOngoing &&
             series.seasons[0].size >= series.seasons[0].total -> stringResource(R.string.all_episodes_here, series.seasons[0].total)
         else -> null
     }
+    return listOfNotNull(starts, line).joinToString("\n").ifEmpty { null }
 }
+
+/** What isn't there at the beginning: "Starts at episode 167", "The first seasons aren't on YouTube". */
+@Composable
+private fun startsLine(series: Series): String? {
+    if (series.isShow) return null
+    val lines = mutableListOf<String>()
+    (series.seasons.minOfOrNull { it.n } ?: 1).let { if (it in 2..40) lines += stringResource(R.string.first_seasons_missing, it) }
+    // (A season whose gap list already names the first episodes says it there.)
+    series.seasons.filter { it.first > 1 && it.missing.isNullOrBlank() }.take(3).forEach {
+        lines += if (series.seasons.size == 1) stringResource(R.string.starts_at_episode, it.first)
+        else stringResource(R.string.season_starts_at_episode, it.n, it.first)
+    }
+    return lines.joinToString("\n").ifEmpty { null }
+}
+
+/** "Also known as: …" */
+@Composable
+internal fun alsoKnownAs(series: Series): String = stringResource(R.string.also_known_as, series.aka.joinToString(" · "))

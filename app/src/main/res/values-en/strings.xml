@@ -495,4 +495,21 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="year_note">The card is made on your phone and goes nowhere unless you share it.</string>
     <string name="moments_tv_empty">Choose “Save this moment” while watching to find the scene here.</string>
     <string name="moments_tv_hint">OK plays from that moment, hold OK to remove it</string>
+    <string name="genre_music">Music</string>
+    <string name="genre_theatre">Plays</string>
+    <string name="genre_health">Health</string>
+    <string name="genre_education">Learning</string>
+    <string name="genre_morning">Morning shows</string>
+    <string name="genre_variety">Variety</string>
+    <string name="audio_dubbed">Dubbed</string>
+    <string name="audio_subtitled">Subtitled</string>
+    <string name="audio_original">Original language</string>
+    <string name="filter_audio">Audio</string>
+    <string name="status_rerun">Rerun</string>
+    <string name="section_world">World series</string>
+    <string name="rerun_note">An older series its channel is uploading again</string>
+    <string name="also_known_as">Also known as: %1$s</string>
+    <string name="starts_at_episode">Starts at episode %1$d: earlier ones aren\'t on YouTube</string>
+    <string name="season_starts_at_episode">Season %1$d starts at episode %2$d</string>
+    <string name="first_seasons_missing">Starts at season %1$d: earlier ones aren\'t on YouTube</string>
 </resources>

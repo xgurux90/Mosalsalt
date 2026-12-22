@@ -19,6 +19,7 @@ import sys
 from .arabic import normalize
 
 PER_SECTION = 25
+MOST_WATCHED = 500
 _JUNK_TITLE = re.compile(r"الحلقه|حلقه\s*\d|\bepisode\b|\bep\s*\d|[|#]|\bfull\b|كامله|\bHD\b", re.I)
 
 
@@ -46,6 +47,12 @@ def check(catalog: dict, this_year: int | None = None) -> dict[str, list[tuple[d
             out["Series with fewer than 3 episodes"].append((s, f"{_episodes(s)} episodes"))
         if not s.get("year") and not s.get("ramadan"):
             out["No year"].append((s, ""))
+    # The most watched first: what people open most should have its picture and story.
+    dramas = sorted((s for s in series if s.get("kind", "series") == "series"), key=lambda s: -_views(s))
+    for s in dramas[:MOST_WATCHED]:
+        lacks = [w for w, k in (("poster", "poster"), ("description", "overview"), ("cast", "cast")) if not s.get(k)]
+        if "poster" in lacks or "description" in lacks:
+            out["Most watched, without details"].append((s, "no " + ", ".join(lacks)))
     # The same title twice (same kind; a remake in another year is fine).
     by_title: dict[tuple, list[dict]] = collections.defaultdict(list)
     for s in series:
@@ -79,6 +86,7 @@ HOW_TO_FIX = {
     "Year looks wrong": "`fix: year = 2004`",
     "Title looks like a video title": "`fix: title = …`",
     "Series with fewer than 3 episodes": "check the playlist; `fix: hide` if it isn't a series",
+    "Most watched, without details": "its original or fuller name under `original:` in `pipeline/names.yaml`",
     "No year": "`fix: year = …`",
     "Same title twice": "`fix: merge = <the other series id>`, or a different title if they are different works",
     "Playlist in two series": "`fix: hide_playlist = <playlist id>` on the wrong one",

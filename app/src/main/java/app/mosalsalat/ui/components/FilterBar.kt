@@ -36,6 +36,7 @@ import app.mosalsalat.core.CatalogIndex
 import app.mosalsalat.core.Filter
 import app.mosalsalat.core.Series
 import app.mosalsalat.core.SortOrder
+import app.mosalsalat.ui.audioLabel
 import app.mosalsalat.ui.Labels
 import app.mosalsalat.ui.countryLabel
 import app.mosalsalat.ui.decadeLabel
@@ -167,6 +168,14 @@ private fun FilterChips(index: CatalogIndex, filter: Filter, onChange: (Filter) 
                 options = listOf(Series.LANG_AR to stringResource(R.string.lang_arabic),
                     Series.LANG_EN to stringResource(R.string.lang_english)),
                 onSelect = { onChange(filter.copy(lang = it)) },
+            )
+        }
+        if (index.hasAudio && (filter.kind == null || filter.kind == Series.KIND_SERIES || filter.audio != null)) {
+            DropdownChip(
+                label = stringResource(R.string.filter_audio),
+                selected = filter.audio,
+                options = listOf(Series.AUDIO_DUBBED, Series.AUDIO_SUBTITLED, Series.AUDIO_ORIGINAL).map { it to audioLabel(it).orEmpty() },
+                onSelect = { onChange(filter.copy(audio = it)) },
             )
         }
         DropdownChip(

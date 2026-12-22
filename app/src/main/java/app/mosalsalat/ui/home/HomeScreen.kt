@@ -339,6 +339,8 @@ internal class HomeLists(
     val decades: List<Pair<Int, List<Series>>>,
     /** Cartoons in English (cartoon section only). */
     val english: List<Series> = emptyList(),
+    /** Turkish, Indian, Chinese...: the countries outside the Arab world with the most titles. */
+    val world: List<Pair<String, List<Series>>> = emptyList(),
 )
 
 internal fun homeLists(index: CatalogIndex, kind: String, disliked: Set<String>, countries: List<String>, genres: List<String>): HomeLists {
@@ -358,13 +360,14 @@ internal fun homeLists(index: CatalogIndex, kind: String, disliked: Set<String>,
             shown(index.sort(index.browse(Filter(countries = setOf(c), kind = kind)), SortOrder.RECENT))
                 .sortedByDescending { it.poster != null }.take(ROW_SIZE)
         },
+        world = if (!isSeries) emptyList() else Discover.worldRows(index, kind, ROW_SIZE, disliked),
         topRated = Discover.topRated(all),
         ongoing = if (isSeries) index.browse(Filter(status = Series.STATUS_ONGOING, kind = kind)).take(ROW_SIZE) else emptyList(),
         // Favourite genres (first-start choice) first.
         genreRows = (genres + when (kind) {
-            Series.KIND_SHOW -> listOf("talk", "religious", "fawazir", "cooking", "competition", "kidsshow", "sports", "documentary")
+            Series.KIND_SHOW -> listOf("talk", "religious", "fawazir", "cooking", "competition", "theatre", "music", "kidsshow", "sports", "documentary", "health", "comedy")
             Series.KIND_CARTOON -> listOf("action", "comedy", "fantasy", "kids", "family", "mystery", "romance")
-            else -> listOf("bedouin", "shami", "comedy", "history", "crime", "saidi")
+            else -> listOf("bedouin", "shami", "comedy", "history", "romance", "crime", "family", "saidi")
         }).distinct().map { g ->
             g to shown(index.browse(Filter(genres = setOf(g), kind = kind))).sortedByDescending { it.poster != null }.take(ROW_SIZE)
         }.filter { it.second.size >= if (isSeries) 4 else 2 },
@@ -572,6 +575,14 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
                     }
                     val rowTitle = if (isSeries && title != null) title else "${stringResource(Labels.kindRes(kind))} ${countryLabel(code)}"
                     SeriesRow("${flagOf(code)}  $rowTitle", byCountry[code].orEmpty(), "c$code", open,
+                        onSeeAll = { nav.browse(Filter(countries = setOf(code), kind = kind)) })
+                }
+            }
+        },
+        HomeSections.WORLD to section {
+            lists.world.forEach { (code, list) ->
+                item(key = "world-$code", contentType = "row") {
+                    SeriesRow("${flagOf(code)}  ${stringResource(Labels.kindRes(kind))} ${countryLabel(code)}", list, "w$code", open,
                         onSeeAll = { nav.browse(Filter(countries = setOf(code), kind = kind)) })
                 }
             }

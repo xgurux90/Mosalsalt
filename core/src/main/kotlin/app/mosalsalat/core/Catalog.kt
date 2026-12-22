@@ -184,7 +184,17 @@ data class Series(
     val logo: String? = null,
     /** Language of the episodes when not Arabic: [LANG_EN] for English cartoons. */
     val lang: String? = null,
+    /** A foreign series: [AUDIO_DUBBED], [AUDIO_SUBTITLED] or [AUDIO_ORIGINAL], when its uploads say. */
+    val audio: String? = null,
+    /** Other names it is known by (search finds it by them). */
+    val aka: List<String> = emptyList(),
+    /** An old series its channel is uploading again: not "airing now". */
+    val rerun: Boolean = false,
 ) {
+    /** Made outside the Arab world (Turkish, Indian...). */
+    val isForeign: Boolean get() = countries.isNotEmpty() && countries.none { it in ARAB_COUNTRIES }
+    /** New episodes are coming out now (not an old series uploaded again). */
+    val isAiring: Boolean get() = isOngoing && !rerun
     val isShow: Boolean get() = kind == KIND_SHOW
     val isEnglish: Boolean get() = lang == LANG_EN
 
@@ -229,6 +239,10 @@ data class Series(
         const val KIND_SERIES = "series"
         const val KIND_SHOW = "show"
         const val KIND_CARTOON = "cartoon"
+        const val AUDIO_DUBBED = "dub"
+        const val AUDIO_SUBTITLED = "sub"
+        const val AUDIO_ORIGINAL = "orig"
+        val ARAB_COUNTRIES = setOf("SY", "EG", "JO", "LB", "PS", "KW", "SA", "AE", "QA", "BH", "OM", "YE", "IQ", "MA", "TN", "DZ", "LY", "SD", "MR")
         const val LANG_EN = "en"
         const val LANG_AR = "ar"
         const val FRAGMENT_EPISODES = 4
@@ -268,6 +282,8 @@ data class Season(
     val total: Int = 0,
     /** Episode numbers that aren't on YouTube ("12-15, 20"), when some are missing. */
     val missing: String? = null,
+    /** The first episode there is, when the season doesn't start at 1 (0 when it does). */
+    val first: Int = 0,
 ) {
     /** Number of episodes, whether or not they are loaded. */
     val size: Int get() = if (episodes.isEmpty()) count else episodes.size

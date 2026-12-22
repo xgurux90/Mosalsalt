@@ -26,6 +26,9 @@ MIN_ITEMS = 5
 MAX_NEW_PER_RUN = 300      # new playlists downloaded per run; the rest wait in a queue
 SEARCH_WHEN_PENDING_BELOW = 400   # don't search for more while plenty is still waiting to be checked
 DETAILS_SHARE = 0.9        # share of a playlist's videos whose length must be known to judge it
+GAP_RETRY_DAYS = 60        # a series' whole-series search is repeated after this long
+HOME_COUNTRIES = {"MA", "TN", "DZ", "YE", "LY", "BH", "OM", "IQ", "KW", "QA"}   # channels there show their own series
+#   (channels in the Emirates, Saudi Arabia, Egypt or abroad upload everybody's)
 REGULAR_AFTER = 5          # accepted series (and at least REGULAR_SHARE of those judged): a regular channel
 REGULAR_SHARE = 0.6
 POOR_AFTER = 8             # judged playlists before a channel can count as a poor source
@@ -170,6 +173,43 @@ class Discovery:
         log.info("discovery: %d searches, %d new playlists queued", done, queued)
         return queued
 
+    def search_gaps(self, wanted: list[dict], today: dt.date, max_searches: int) -> int:
+        """Whole uploads of series that lack many episodes, their beginning or a season: one search
+        for a playlist can bring all of them, where search_missing brings one episode at a time.
+        [wanted]: {"key", "title", "season"}, most watched first. What is found is judged and used
+        like any discovered playlist: it fills the gaps when it is the same production."""
+        done_at = self.st.setdefault("gapsSearched", {})
+        known = set(self.f.state["playlists"]) | set(self.st["rejected"]) | set(self.st["pending"]) | \
+            set(self.st["queue"]) | self.blocked_playlists
+        done = found = 0
+        for w in wanted:
+            if done >= max_searches:
+                break
+            slot = f"{w['key']}|{w['season']}"
+            last = done_at.get(slot)
+            if last and (today - dt.date.fromisoformat(last)).days < GAP_RETRY_DAYS:
+                continue
+            part = f" الجزء {w['season']}" if w["season"] > 1 else ""
+            try:
+                data = self.yt.search_playlists(f"مسلسل {w['title']}{part} كامل")
+            except RateLimited:
+                break
+            done += 1
+            done_at[slot] = today.isoformat()
+            key = match_key(w["title"])
+            for item in data.get("items", []):
+                pid = item.get("id", {}).get("playlistId")
+                sn = item.get("snippet", {})
+                if not pid or pid in known or sn.get("channelId") in self.blocked_channels:
+                    continue
+                if looks_like_clip(sn.get("title", "")) or not key or key not in match_key(sn.get("title", "")):
+                    continue
+                known.add(pid)
+                self.st["queue"][pid] = {"countries": w.get("countries") or [], "kind": "series"}
+                found += 1
+        log.info("gaps: %d searches for whole series, %d playlists found", done, found)
+        return done
+
     def enqueue(self, playlists: dict[str, list[str]]) -> int:
         """Queue playlists found elsewhere (e.g. linked on Wikidata) for checking."""
         known = set(self.f.state["playlists"]) | set(self.st["rejected"]) | set(self.st["pending"]) | \
@@ -238,6 +278,7 @@ class Discovery:
         rank like those of configured channels); the others stay "auto"."""
         per_channel = collections.Counter(self.st["accepted"].values())
         playlists = self.f.state["playlists"]
+        countries_on_youtube = {c["id"]: c.get("country") for c in self.f.state.get("channels", {}).values()}
         out = {}
         for cid, n in per_channel.items():
             if n < PROMOTE_AFTER or not cid or cid in self.blocked_channels:
@@ -252,6 +293,9 @@ class Discovery:
                                         for pid, ch in self.st["accepted"].items() if ch == cid)
             # The channel's own name ("تلفزيون قطر") says more than the searches that found it.
             named = channel_country(title)
+            home = countries_on_youtube.get(cid)
+            if not named and home in HOME_COUNTRIES:
+                named = home
             out[cid] = {"id": cid, "name": title,
                         "countries": [named] if named else [c for c, _ in countries.most_common(2)],
                         "mode": "playlists", "auto": not self.is_regular(cid), "kind": kinds.most_common(1)[0][0],

@@ -128,7 +128,8 @@ _COUNTRY_WORDS = {
     "سعودي": "SA", "سعوديه": "SA", "عراقي": "IQ", "عراقيه": "IQ", "قطري": "QA", "قطريه": "QA",
     "اماراتي": "AE", "اماراتيه": "AE", "بحريني": "BH", "بحرينيه": "BH", "عماني": "OM", "عمانيه": "OM",
     "مغربي": "MA", "مغربيه": "MA", "تونسي": "TN", "تونسيه": "TN", "جزايري": "DZ", "جزايريه": "DZ",
-    "فلسطيني": "PS", "فلسطينيه": "PS",
+    "فلسطيني": "PS", "فلسطينيه": "PS", "يمني": "YE", "يمنيه": "YE", "ليبي": "LY", "ليبيه": "LY",
+    "سوداني": "SD", "سودانيه": "SD",
 }
 _CHANNEL_COUNTRY = [(re.compile(p, re.IGNORECASE), c) for p, c in [
     (r"قطر|qatar", "QA"), (r"الكويت|kuwait", "KW"), (r"السعوديه|saudi|\bksa\b", "SA"),
@@ -136,7 +137,7 @@ _CHANNEL_COUNTRY = [(re.compile(p, re.IGNORECASE), c) for p, c in [
     (r"البحرين|bahrain", "BH"), (r"\boman\b|سلطنه عمان", "OM"), (r"العراق|iraq", "IQ"),
     (r"سوريا|سوريه|syria", "SY"), (r"\bمصر\b|egypt|ماسبيرو|maspero", "EG"), (r"الاردن|jordan|رؤيا|roya", "JO"),
     (r"لبنان|lebanon", "LB"), (r"فلسطين|palestin", "PS"), (r"المغرب|morocc|maroc", "MA"),
-    (r"تونس|tunis", "TN"), (r"الجزاير|alg[eé]ri", "DZ"),
+    (r"تونس|tunis|ettounsi|watania ?2? replay|نسمه|nessma|attessia", "TN"), (r"الجزاير|alg[eé]ri", "DZ"),
 ]]
 
 

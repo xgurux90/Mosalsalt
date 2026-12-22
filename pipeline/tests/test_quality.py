@@ -32,5 +32,5 @@ def test_check_finds_each_kind_of_problem():
 
 
 def test_clean_catalog_reports_nothing():
-    text = report(check({"series": [_s("s1", "مرايا")]}, this_year=2026), 1)
+    text = report(check({"series": [_s("s1", "مرايا", poster="p", overview="o")]}, this_year=2026), 1)
     assert "Nothing found this week" in text

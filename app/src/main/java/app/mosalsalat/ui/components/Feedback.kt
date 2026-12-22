@@ -60,6 +60,9 @@ fun SeriesFeedback(series: Series, user: UserData, onToggleReminder: () -> Unit,
         airs?.let {
             Text(airsLabel(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
         }
+        if (series.rerun && series.isOngoing) {
+            Text(stringResource(R.string.rerun_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         popularityText(series)?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

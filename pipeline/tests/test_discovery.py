@@ -117,3 +117,22 @@ def test_song_playlists_are_skipped():
     from mosalsalat.parsing import looks_like_clip
     assert looks_like_clip("اغاني كرتون زمان")
     assert looks_like_clip("شارات سبيستون")
+
+
+class GapFetcher:
+    def __init__(self, yt):
+        self.yt, self.state = yt, {"playlists": {}}
+
+
+def test_search_gaps_queues_whole_uploads_of_the_series():
+    yt = FakeYT()
+    d = Discovery(GapFetcher(yt), {}, {"UCbad"}, set())
+    today = dt.date(2026, 1, 1)
+    wanted = [{"key": "k", "title": "الندم", "season": 2, "countries": ["SY"]}, {"key": "z", "title": "الهيبة", "season": 1}]
+    assert d.search_gaps(wanted, today, 1) == 1
+    assert yt.searches[0][0] == "مسلسل الندم الجزء 2 كامل"
+    assert d.st["queue"] == {"PLs1": {"countries": ["SY"], "kind": "series"}}   # only lists named after it
+    # The next run goes on with the next series, and neither is searched again for a while
+    assert d.search_gaps(wanted, today, 5) == 1
+    assert d.search_gaps(wanted, today + dt.timedelta(days=30), 5) == 0
+    assert d.search_gaps(wanted, today + dt.timedelta(days=61), 5) == 2
