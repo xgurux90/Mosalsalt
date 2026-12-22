@@ -200,11 +200,19 @@ class ScreenshotTest {
                 shot("review_${name}_${lang}_3series")
             }
         }
-        fun endCard(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+        fun endCard(name: String, lang: String, content: @androidx.compose.runtime.Composable () -> Unit) {
             ActivityScenario.launch(androidx.activity.ComponentActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
+                    val inLanguage = activity.createConfigurationContext(
+                        android.content.res.Configuration(activity.resources.configuration).apply { setLocale(java.util.Locale(lang)) })
                     activity.setContent {
-                        androidx.compose.runtime.CompositionLocalProvider(LocalContainer provides app.container) {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            LocalContainer provides app.container,
+                            androidx.compose.ui.platform.LocalContext provides inLanguage,
+                            androidx.compose.ui.platform.LocalConfiguration provides inLanguage.resources.configuration,
+                            androidx.compose.ui.platform.LocalLayoutDirection provides
+                                if (lang == "ar") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
+                        ) {
                             MosalsalatTheme {
                                 androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize()) {
                                     content()
@@ -222,7 +230,7 @@ class ScreenshotTest {
         if (tv) {
             for (lang in listOf("ar", "en")) {
                 setLanguage(lang)
-                endCard("review_tv_${lang}_1end") { TvSeriesFinished(series, remember { FocusRequester() }, onOpen = {}, onBack = {}) }
+                endCard("review_tv_${lang}_1end", lang) { TvSeriesFinished(series, remember { FocusRequester() }, onOpen = {}, onBack = {}) }
             }
             setLanguage("")
             return
@@ -250,7 +258,7 @@ class ScreenshotTest {
                     shot("review_extra_${lang}_${i + 3}series")
                 }
             }
-            endCard("review_extra_${lang}_5end") { SeriesFinished(series, onOpen = {}, onClose = {}) }
+            endCard("review_extra_${lang}_5end", lang) { SeriesFinished(series, onOpen = {}, onClose = {}) }
             MyListStart.history = true
             ActivityScenario.launch<MainActivity>(intent().setAction(MainActivity.ACTION_MY_LIST)).use {
                 Thread.sleep(3_500)

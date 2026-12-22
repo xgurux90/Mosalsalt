@@ -332,7 +332,7 @@ internal fun genrePictures(genres: List<String>, all: List<Series>): Map<String,
     return buildMap {
         genres.forEach { g ->
             // Where it is the main genre first: a comedy with a crime in it doesn't stand for crime.
-            val s = known.firstOrNull { it.genres.firstOrNull() == g && it.id !in used && "tmdb.org" in it.backdrop!! }
+            val s = known.firstOrNull { it.genres.firstOrNull() == g && it.id !in used }
                 ?: known.firstOrNull { g in it.genres && it.id !in used } ?: return@forEach
             used += s.id
             put(g, s.backdrop!!)
