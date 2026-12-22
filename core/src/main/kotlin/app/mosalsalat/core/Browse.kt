@@ -16,14 +16,16 @@ data class Filter(
     val kind: String? = null,
     /** [Series.LANG_EN] = English only, [Series.LANG_AR] = Arabic only; null = all. */
     val lang: String? = null,
+    /** Dubbed, subtitled or original language ([Series.audio]); null = all. */
+    val audio: String? = null,
 ) {
     val isEmpty: Boolean
         get() = countries.isEmpty() && genres.isEmpty() && ramadan == null && decade == null &&
-            channelId == null && status == null && person == null && lang == null
+            channelId == null && status == null && person == null && lang == null && audio == null
 
     val activeCount: Int
         get() = listOf(countries.isNotEmpty(), genres.isNotEmpty(), ramadan != null, decade != null,
-            channelId != null, status != null, person != null, lang != null).count { it }
+            channelId != null, status != null, person != null, lang != null, audio != null).count { it }
 
     fun matches(s: Series): Boolean {
         if (kind != null && s.kind != kind) return false
@@ -34,6 +36,8 @@ data class Filter(
         if (decade != null && (s.year == null || s.year / 10 * 10 != decade)) return false
         if (channelId != null && s.channelId != channelId) return false
         if (status != null && s.status != status) return false
+        if (status == Series.STATUS_ONGOING && s.rerun) return false
+        if (audio != null && s.audio != audio) return false
         if (person != null && person !in s.cast && person !in s.directors) return false
         return true
     }
@@ -78,6 +82,14 @@ class CatalogIndex(val catalog: Catalog, val listKey: Any = Any(), previous: Cat
     /** Some titles are in English (shown with a language choice and an "EN" mark). */
     val hasEnglish: Boolean by lazy { catalog.series.any { it.isEnglish } }
 
+    /** Some series say whether they are dubbed (shown with a choice of its own). */
+    val hasAudio: Boolean by lazy { catalog.series.any { it.audio != null } }
+
+    /** Countries outside the Arab world with at least [atLeast] titles of [kind], most titles first. */
+    fun foreignCountries(kind: String, atLeast: Int = 6): List<String> =
+        facet(ofKind(kind).filter { !it.isFragment }.mapNotNull { s -> s.countries.firstOrNull()?.takeIf { s.isForeign } })
+            .filter { it.count >= atLeast }.map { it.value }
+
     fun ofKind(kind: String): List<Series> = byKind[kind].orEmpty()
 
     private val byKind: Map<String, List<Series>> by lazy { catalog.series.groupBy { it.kind } }
@@ -96,7 +108,7 @@ class CatalogIndex(val catalog: Catalog, val listKey: Any = Any(), previous: Cat
     /** Series with an episode published in the last [days] days. */
     fun newSince(nowEpochSeconds: Long, days: Int = 7): List<Series> {
         val since = nowEpochSeconds - days * 86_400L
-        return catalog.series.filter { it.updatedAt >= since }.sortedByDescending { it.updatedAt }
+        return catalog.series.filter { it.updatedAt >= since && !it.rerun }.sortedByDescending { it.updatedAt }
     }
 
     private fun <T> facet(values: List<T>): List<Facet<T>> =
@@ -175,6 +187,13 @@ object Discover {
     const val MOOD_SHORT_COMEDY = "short-comedy"
     const val MOOD_FAMILY = "family"
     const val MOOD_RAMADAN_CLASSICS = "ramadan-classics"
+
+    /** A row per country outside the Arab world ([limit] titles each, most watched first; four countries at most). */
+    fun worldRows(index: CatalogIndex, kind: String, limit: Int = 20, disliked: Set<String> = emptySet()): List<Pair<String, List<Series>>> =
+        index.foreignCountries(kind).take(4).map { c ->
+            c to index.ofKind(kind).filter { it.countries.firstOrNull() == c && !it.isFragment && it.id !in disliked }
+                .sortedWith(compareByDescending<Series> { it.poster != null }.thenByDescending { it.views }).take(limit)
+        }
 
     fun shortSeries(all: List<Series>, limit: Int = 20): List<Series> =
         all.filter { it.episodeCount in 5..15 }.sortedByDescending { it.updatedAt }.take(limit)

@@ -143,10 +143,10 @@ object Routes {
     /** t: the second to start at (a saved scene), else where the viewer left off. */
     const val PLAYER = "player/{sid}/{vid}?t={t}"
     private const val BROWSE_PATTERN =
-        "browse?country={country}&genre={genre}&ramadan={ramadan}&decade={decade}&channel={channel}&status={status}&person={person}&kind={kind}&lang={lang}"
+        "browse?country={country}&genre={genre}&ramadan={ramadan}&decade={decade}&channel={channel}&status={status}&person={person}&kind={kind}&lang={lang}&audio={audio}"
 
     val browsePattern get() = BROWSE_PATTERN
-    val browseArgs = listOf("country", "genre", "ramadan", "decade", "channel", "status", "person", "kind", "lang")
+    val browseArgs = listOf("country", "genre", "ramadan", "decade", "channel", "status", "person", "kind", "lang", "audio")
 
     fun series(id: String, sharedKey: String? = null) =
         "series/$id" + (sharedKey?.let { "?k=" + Uri.encode(it) } ?: "")
@@ -165,6 +165,7 @@ object Routes {
             filter.person?.let { add("person=" + Uri.encode(it)) }
             filter.kind?.let { add("kind=$it") }
             filter.lang?.let { add("lang=$it") }
+            filter.audio?.let { add("audio=$it") }
         }
         return if (params.isEmpty()) BROWSE else "$BROWSE?" + params.joinToString("&")
     }
@@ -594,6 +595,7 @@ fun AppRoot(
                             person = a?.getString("person"),
                             kind = a?.getString("kind"),
                             lang = a?.getString("lang"),
+                            audio = a?.getString("audio"),
                         )
                         BrowseScreen(nav, initial)
                     }

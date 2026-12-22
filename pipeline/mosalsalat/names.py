@@ -42,7 +42,14 @@ def latin_key(title: str) -> str:
 def _file() -> dict:
     data = yaml.safe_load(NAMES_FILE.read_text(encoding="utf-8")) if NAMES_FILE.exists() else {}
     return {"original": {series_key(k): v for k, v in ((data or {}).get("original") or {}).items()},
-            "dramas": {series_key(t) for t in (data or {}).get("dramas") or []}}
+            "dramas": {series_key(t) for t in (data or {}).get("dramas") or []},
+            "origin": {series_key(t): c for c, titles in ((data or {}).get("origin") or {}).items() for t in titles},
+            "same": (data or {}).get("same") or {}}
+
+
+def file_section(name: str) -> dict:
+    """A hand-written part of names.yaml: "origin" (title key -> country) or "same" (name -> its other names)."""
+    return _file()[name]
 
 
 def hand_names(title: str) -> list[str]:

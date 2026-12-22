@@ -255,6 +255,9 @@ def missing_numbers(numbers: list[int], expected: int | None) -> list[int] | Non
     return [n for n in range(1, expected + 1) if n not in have]
 
 
+STRAY_AFTER = 5
+
+
 def internal_gaps(numbers: list[int]) -> list[int] | None:
     """Numbers missing between 1 and the highest episode we have ("1-10, 12-30" -> [11]),
     or None when the numbering can't be trusted (too few episodes, or most of them missing)."""
@@ -264,6 +267,9 @@ def internal_gaps(numbers: list[int]) -> list[int] | None:
     top = max(have)
     if top > 400 or len(have) < 0.7 * top:
         return None
+    before = max(have - {top})
+    if top - before > STRAY_AFTER and len(have) == before + 1:
+        return []   # 1-39, then one "48": a wrong number on the last video, not eight missing ones
     return [n for n in range(1, top + 1) if n not in have]
 
 

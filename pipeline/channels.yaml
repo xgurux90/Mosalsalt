@@ -119,6 +119,28 @@ channels:
     countries: [JO]
     enabled: false                   # checked 2026-12: first episodes, promos and interviews only
 
+  # ---------------------------------------------------------------- Gulf and North Africa
+  - name: Bahrain TV (تلفزيون البحرين)
+    id: UCzaQqsTWICqdvnstCoirQYw     # @btvbh; found 2026-12
+    countries: [BH]
+
+  - name: Attessia TV (التاسعة)
+    id: UCQS3ejF2jBAhwmbGD9Q3oeA     # found 2026-12
+    countries: [TN]
+
+  - name: Attessia Replay
+    id: UCGxBePbRa6fumnxqEqUqM4A     # found 2026-12
+    countries: [TN]
+
+  - name: Nessma TV (نسمة)
+    id: UC-48PCT3flS86JkLzxlTA9g     # found 2026-12
+    countries: [TN]
+
+  - name: Samira TV (سميرة)
+    id: UC7juqGpIJG7yAQugsXAoYUQ     # found 2026-12; cooking and home programmes, Ramadan series
+    countries: [DZ]
+    kind: show
+
   # ---------------------------------------------------------------- TV programmes
   # kind: show  -> talk shows, religious programmes, cooking, فوازير, competitions ...
   - name: Al Nahar TV
@@ -216,6 +238,21 @@ discovery:
     - {q: "مسلسل مغربي جميع الحلقات", countries: [MA]}
     - {q: "مسلسل جزائري كامل", countries: [DZ]}
     - {q: "مسلسل تونسي كامل", countries: [TN]}
+    - {q: "مسلسل تونسي جميع الحلقات", countries: [TN]}
+    - {q: "سيتكوم تونسي الحلقة 1", countries: [TN]}
+    - {q: "مسلسل تونسي قديم الوطنية", countries: [TN]}
+    - {q: "مسلسل جزائري جميع الحلقات", countries: [DZ]}
+    - {q: "سيتكوم جزائري الحلقة 1", countries: [DZ]}
+    - {q: "مسلسل جزائري رمضان", countries: [DZ]}
+    - {q: "مسلسل بحريني جميع الحلقات", countries: [BH]}
+    - {q: "مسلسل بحريني قديم", countries: [BH]}
+    - {q: "تلفزيون البحرين مسلسل الحلقة 1", countries: [BH]}
+    - {q: "مسلسل إماراتي جميع الحلقات", countries: [AE]}
+    - {q: "مسلسل إماراتي كوميدي", countries: [AE]}
+    - {q: "مسلسل إماراتي قديم", countries: [AE]}
+    - {q: "مسلسل عماني كامل", countries: [OM]}
+    - {q: "مسلسل يمني كامل", countries: [YE]}
+    - {q: "مسلسل ليبي كامل", countries: [LY]}
     # TV programmes
     - {q: "برنامج ديني الحلقة كاملة", kind: show}
     - {q: "خواطر الشعراوي", kind: show, countries: [EG]}

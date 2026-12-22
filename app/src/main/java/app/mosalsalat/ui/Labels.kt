@@ -24,7 +24,7 @@ object Labels {
     var favouriteCountries by mutableStateOf(DEFAULT_COUNTRIES)
 
     /** Countries that can be chosen for home rows. */
-    val allCountries = listOf("SY", "EG", "JO", "LB", "KW", "SA", "AE", "IQ", "MA")
+    val allCountries = listOf("SY", "EG", "JO", "LB", "KW", "SA", "AE", "IQ", "MA", "TN", "DZ")
 
     /** Genres chosen as favourites: their home rows come first. */
     var favouriteGenres by mutableStateOf(emptyList<String>())
@@ -44,6 +44,8 @@ object Labels {
         "talk" to R.string.genre_talk, "cooking" to R.string.genre_cooking, "fawazir" to R.string.genre_fawazir,
         "competition" to R.string.genre_competition, "sports" to R.string.genre_sports,
         "kidsshow" to R.string.genre_kidsshow,
+        "music" to R.string.genre_music, "theatre" to R.string.genre_theatre, "health" to R.string.genre_health,
+        "education" to R.string.genre_education, "morning" to R.string.genre_morning, "variety" to R.string.genre_variety,
     )
 
     /** Section tabs, in order. */
@@ -88,6 +90,20 @@ fun countryLabel(code: String): String {
 fun statusLabel(status: String): String =
     stringResource(if (status == Series.STATUS_ONGOING) R.string.status_ongoing else R.string.status_complete)
 
+/** "Dubbed" / "Subtitled" / "Original language", or null when the uploads don't say. */
+@Composable
+fun audioLabel(audio: String?): String? = when (audio) {
+    Series.AUDIO_DUBBED -> stringResource(R.string.audio_dubbed)
+    Series.AUDIO_SUBTITLED -> stringResource(R.string.audio_subtitled)
+    Series.AUDIO_ORIGINAL -> stringResource(R.string.audio_original)
+    else -> null
+}
+
+/** Being uploaded, complete, or an old series uploaded again. */
+@Composable
+fun statusLabel(series: Series): String =
+    if (series.rerun && series.isOngoing) stringResource(R.string.status_rerun) else statusLabel(series.status)
+
 @Composable
 fun decadeLabel(decade: Int): String = stringResource(R.string.decade_label, decade, decade + 9)
 
@@ -101,6 +117,7 @@ fun seriesMeta(series: Series): String {
     if (series.kind != Series.KIND_SERIES) parts += stringResource(Labels.kindRes(series.kind))
     series.year?.let { parts += localNumber(it) }
     series.countries.take(2).forEach { parts += countryLabel(it) }
+    audioLabel(series.audio)?.let { parts += it }
     parts += plural(R.plurals.episodes_count, series.episodeCount, series.episodeCount)
     return parts.joinToString(" • ")
 }

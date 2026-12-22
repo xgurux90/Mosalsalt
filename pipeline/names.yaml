@@ -3,9 +3,12 @@
 # original:  a dubbed or translated title -> its original name, as TMDB lists it. Used to find
 #            its poster, year, story and cast. Several names can be given: [first, second].
 #            Turkish series whose videos say "Kızılcık Şerbeti 1. Bölüm" don't need a line.
+# origin:    where a foreign series is from, when neither TMDB nor its videos say (country code -> titles).
+# same:      one series known by several names, listed twice: name -> its other names. They become one.
 # dramas:    Arab dramas uploaded by general TV channels, whose lists would otherwise be taken
 #            for programmes. Only the list's episode numbers decide the order then.
 original:
+  إنطلق: Go Ahead
   # Turkish
   الطبيب المعجزة: Mucize Doktor
   السلطانة كوسم: "Muhteşem Yüzyıl: Kösem"
@@ -20,7 +23,49 @@ original:
   يكفي: Yeter
   رامو: Ramo
   أخي العائلة امتحان: A.B.İ.
+  الطائر المبكر: Erkenci Kuş
+  قيامة أرطغرل: "Diriliş: Ertuğrul"
+  المؤسس عثمان: Kuruluş Osman
+  جسرو و الجميلة: Cesur ve Güzel
+  جسور والجميلة: Cesur ve Güzel
+  عشق و جزاء: Aşk ve Ceza
+  أجمل منك: Senden Daha Güzel
+  الطيور الجريحة: Yaralı Kuşlar
+  الغرفه 309: "No: 309"
+  نبضات قلب: Kalp Atışı
+  الغريب في المرآه: Aynadaki Yabancı
+  رائحة الفراولة كلاسيكيات الصيف: Çilek Kokusu
+  رائحة الفراولة: Çilek Kokusu
+  حياتي الرائع: Şahane Hayatım
+  أحببت الاثنين: İkisini de Sevdim
+  السحلية: Kertenkele
+  مصيبة رأسي: Baş Belası
+  الأمانة (مدبلج): Emanet
+  الامانة: Emanet
+  وادي الذئاب: Kurtlar Vadisi
+  وادي الذئاب الكمين: Kurtlar Vadisi Pusu
+  الحفرة: Çukur
   # Indian, Iranian, Asian, Latin American
+  أحلام مراهقتين: Sapne Suhane Ladakpan Ke
+  السلطانة راضية: Razia Sultan
+  فير فايلز: Fear Files
+  الملك والملكة: Ek Tha Raja Ek Thi Rani
+  أسميتها جودان: Guddan Tumse Na Ho Payega
+  اختي هتلر: Hitler Didi
+  كارينا كارينا: Kareena Kareena
+  قبول: Qubool Hai
+  شارع كارول باغ: 12/24 Karol Bagh
+  الصهر: Jamai Raja
+  ألمع نجم في السماء: The Brightest Star in the Sky
+  هيا هيا يا حبار: "Go Go Squid!"
+  حبيبي المذهل: My Amazing Boyfriend
+  حب جميل جدا: A Love So Beautiful
+  أنت بطلي: You Are My Hero
+  هنا نلتقي ثانية: Here We Meet Again
+  ابتسامة جميلة: Love O2O
+  إنطلق: Go Ahead
+  القصيدة الطويلة: The Long Ballad
+  رومانسية الغابة الصغيرة: A Romance of the Little Forest
   جودا اكبر: Jodha Akbar
   ومن الحب ما قتل: Swaragini
   النبي يوسف الصديق: [Prophet Joseph, Yousuf-e Payambar]
@@ -83,6 +128,19 @@ original:
   MonKartTV: Monkart
   Robocar POLI Rescue Tool: Robocar POLI
   Dino Rescue Team: Robocar POLI
+
+origin:
+  TR: [الصقور, علي رضا دبلجة عربية, الغرور, الغدار, دماء فاسدة, رجل العصا, الخليفة, العبقري, بائعة الورد, القبضاي, حكاية وردة,
+       الضيف, الحب لا يفهم الكلام, الطبيب المعجزة, طبيبي المعجزة, المؤسس عثمان, عشق و جزاء, جسرو و الجميلة, زواج مصلحة,
+       الغرفه 309, وتمضي الأيام, الطيور الجريحة, عروس اسطنبول, عائلة كاراداغ, السلطان محمد الفاتح, ماذنب فاطمة جول ؟,
+       انتصار الحب, متاهة الحب]
+  KR: [أسطورة البحر الأزرق]
+  US: [الجريء والجميلة]
+  IR: [الإمام الرضا, السيد المسيح, حجر بن عدي, النبي أيوب]
+  IN: [حياة قلبي, صدمة, الرابطة, غدر الزمن, مكانك في القلب, سالوني, رحلة سالوني, رحلة لاكشمي]
+
+same:
+  بائعة الورد: خاطفة القلب
 
 dramas:
   - أولاد مفيدة

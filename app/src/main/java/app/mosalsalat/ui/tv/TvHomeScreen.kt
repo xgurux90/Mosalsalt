@@ -574,11 +574,13 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
     val titleEnglish = stringResource(R.string.row_english_cartoons)
     val sectionTitles = Labels.kinds.associateWith { stringResource(Labels.kindRes(it)) }
     val countryTitles = Labels.favouriteCountries.associateWith { "${flagOf(it)}  ${countryLabel(it)}" }
+    val worldTitles = (if (kids) emptyList() else index.foreignCountries(Series.KIND_SERIES).take(4))
+        .associateWith { "${flagOf(it)}  ${countryLabel(it)}" }
     val genreKeys = when {
         kids -> listOf("kidsshow", "action", "comedy", "fantasy", "family")
-        kind == Series.KIND_SHOW -> listOf("talk", "religious", "fawazir", "cooking", "competition", "kidsshow", "sports")
+        kind == Series.KIND_SHOW -> listOf("talk", "religious", "fawazir", "cooking", "competition", "theatre", "music", "kidsshow", "sports", "documentary")
         kind == Series.KIND_CARTOON -> listOf("action", "comedy", "fantasy", "kids", "family")
-        kind == Series.KIND_SERIES -> listOf("bedouin", "shami", "comedy", "history", "crime", "saidi", "social")
+        kind == Series.KIND_SERIES -> listOf("bedouin", "shami", "comedy", "history", "romance", "crime", "family", "saidi", "social")
         else -> emptyList()
     }
         .let { keys -> if (kids) keys else (Labels.favouriteGenres + keys).distinct() }   // favourites first
@@ -639,6 +641,11 @@ private fun tvRows(index: CatalogIndex, user: UserData, kind: String?, kids: Boo
                 homeCountries.forEach { c ->
                     add(TvRow("country-$c", countryTitles.getValue(c),
                         poster(index.sort(index.browse(Filter(countries = setOf(c), kind = kind)), SortOrder.RECENT))))
+                }
+            }
+            if (!kids && (kind == null || kind == Series.KIND_SERIES)) {
+                Discover.worldRows(index, Series.KIND_SERIES, ROW, disliked).forEach { (c, list) ->
+                    worldTitles[c]?.let { add(TvRow("world-$c", it, list)) }
                 }
             }
             add(TvRow("top", titleTop, Discover.topRated(pool, ROW)))

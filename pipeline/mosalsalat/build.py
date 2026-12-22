@@ -37,6 +37,7 @@ from .classify import (channel_country, clean_description, country_hints, detect
 from .curation import (apply_corrections, collapse_notes, load_corrections, internal_gaps, missing_numbers, needs_attention,
                        parse_issue, publish_guard, ranges, write_json)
 from .discovery import Discovery
+from .enrich import DUBBED, audio_of, enrich, is_rerun
 from .elcinema import (DATA_VERSION as ELCINEMA_DATA_VERSION, FOREIGN_VERSION as ELCINEMA_FOREIGN_VERSION, NEAR_VERSION as ELCINEMA_NEAR_VERSION, PEOPLE_VERSION as ELCINEMA_PEOPLE_VERSION, refresh_elcinema,
                        refresh_elcinema_extras, refresh_elcinema_genres)
 from .feeds import Feeds
@@ -125,6 +126,7 @@ NEW_UPLOAD_CHANNELS_PER_RUN = 8
 UPLOADS_FIRST_PAGES = 60      # 3,000 newest uploads on a channel's first read
 MISSING_MAX = 12               # more missing episodes than this: not searched for one by one
 MISSING_SEARCHES_PER_RUN = 10  # YouTube searches (100 units each) for missing episodes per full run
+GAP_SEARCHES_PER_RUN = 12     # searches for a whole upload of a series with many gaps (100 units each)
 MISSING_RETRY_DAYS = 30
 ARAB_COUNTRIES = {"SY", "EG", "JO", "LB", "PS", "IQ", "SA", "KW", "AE", "QA", "BH", "OM", "MA", "TN", "DZ"}
 GENERIC_TITLES = {"كوميديه", "كوميدي", "تاريخيه", "تاريخي", "قديمه", "قديم", "حلقات", "الحلقات", "رمضان",
@@ -1426,6 +1428,12 @@ def merge_duplicate_titles(series_list: list[dict], report: list[str] | None = N
                 # (a few stray uploads of it that don't fit its numbering: left out)
                 gone.add(small["id"])
                 merged += 1
+                for k in ("views", "weekViews"):   # the more watched copy may be the shorter one
+                    if small.get(k):
+                        big[k] = (big.get(k) or 0) + small[k]
+                for k in ("overview", "poster", "backdrop", "rating", "titleEn", "year"):
+                    if small.get(k) and not big.get(k):
+                        big[k] = small[k]
             else:
                 rest.append(small)
         years = {s.get("year") for s in [big] + rest}
@@ -1464,6 +1472,10 @@ def _fill_from_copy(big: dict, small: dict) -> bool:
         target["episodes"].append(e)
     for se in big["seasons"]:
         se["episodes"].sort(key=lambda e: e["n"])
+        if se.get("first"):   # the copy may have had the beginning
+            se["first"] = min(e["n"] for e in se["episodes"])
+            if se["first"] <= 1:
+                se.pop("first")
         if "missing" in se:   # recount what is still missing
             numbers = [e["n"] for e in se["episodes"]]
             holes = missing_numbers(numbers, se["total"]) if se.get("total") else internal_gaps(numbers)
@@ -1476,6 +1488,36 @@ def _fill_from_copy(big: dict, small: dict) -> bool:
 
 _DRAMA_GENRES = {"دراما", "كوميدي", "جريمة", "تشويق وإثارة", "رومانسي", "أكشن", "غموض", "تاريخي"}
 _OTHER_GENRES = {"رسوم متحركة", "ديني", "وثائقي"}
+
+
+DUB_WORTH = 1.25
+WHOLE_FROM = 3   # more missing episodes than this: look for another upload of the whole season
+
+
+def _numbers_in(text: str | None) -> list[int]:
+    """"12-15, 20" -> [12, 13, 14, 15, 20] (what curation.ranges wrote)."""
+    out: list[int] = []
+    for part in (text or "").split(","):
+        a, _, b = part.strip().partition("-")
+        if a.isdigit():
+            out += range(int(a), int(b or a) + 1)
+    return out
+
+
+def _season_starts(seasons: list[dict]) -> dict[int, dict]:
+    """{season: {"first": n}} for seasons whose first episodes aren't there ("المؤسس عثمان" from episode
+    167). A season that goes on counting from the one before it isn't missing anything."""
+    out: dict[int, dict] = {}
+    last = 0
+    for s in seasons:
+        numbers = [e["n"] for e in s["episodes"] if isinstance(e["n"], int) and e["n"] > 0]
+        if not numbers:
+            continue
+        low = min(numbers)
+        if low > 1 and not (last and low - last in range(-3, 6)):
+            out[s["season"]] = {"first": low}
+        last = max(numbers)
+    return out
 
 
 def _list_key(list_title: str) -> str:
@@ -1742,8 +1784,12 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                 candidates.append(c)
 
     # Pick the best source for every (series, season): official list first, then most episodes.
+    # A dubbed upload is worth a few episodes more than one in the original language.
     def score(c: dict) -> tuple:
-        return c["curated"], len(c["episodes"]), c["source"] == "playlist"
+        if "dub" not in c:
+            c["dub"] = c.get("kind") == KIND_SERIES and audio_of(
+                c["texts"][:1], [e.get("title") or "" for e in c["episodes"][:12]]) == DUBBED
+        return c["curated"], len(c["episodes"]) * (DUB_WORTH if c["dub"] else 1), c["source"] == "playlist"
 
     folded = fold_ordinal_titles(candidates)
     if folded:
@@ -1763,6 +1809,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         by_series[key].append(c)
 
     series_out = []
+    clues: dict[str, dict] = {}   # what enrich.py reads: names of lists and videos, descriptions...
     people: dict[str, str] = {}
     people_info: dict[str, dict] = {}
     tmdb_cache = state["tmdb"]
@@ -1772,6 +1819,7 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     arwiki_search = state.get("sources", {}).get("arwikiSearch", {})
     wanted_search: list[dict] = []
     wanted_missing: list[dict] = []
+    wanted_whole: list[dict] = []   # series to look for as a whole: many gaps, no beginning, a season missing
     elcinema = state.get("sources", {}).get("elcinema", {})
     el_episodes = state.get("sources", {}).get("elcinemaEpisodes", {})
     el_people = state.get("sources", {}).get("elcinemaPeople", {})
@@ -1962,6 +2010,14 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                     completeness.setdefault(s["season"], {})["missing"] = ranges(holes)
                     if len(holes) <= MISSING_MAX and status != "ongoing":
                         wanted_missing.append({"key": key, "title": first["title"], "season": s["season"], "n": holes})
+        starts = _season_starts(seasons) if kind != KIND_SHOW else {}
+        if kind != KIND_SHOW and not english:
+            lacking = [s["season"] for s in seasons
+                       if s["season"] in starts or len(_numbers_in(completeness.get(s["season"], {}).get("missing"))) > WHOLE_FROM]
+            have_seasons = {s["season"] for s in seasons}
+            lacking += [n for n in range(1, min(max(have_seasons), 12)) if n not in have_seasons]
+            wanted_whole += [{"key": key, "title": first["title"], "season": n, "countries": countries}
+                             for n in sorted(set(lacking))[:3]]
         cast = meta.get("cast") or el.get("cast") or next((s["starring"] for s in seasons if s["starring"]), [])
         # elCinema: about the cast and directors (photos where TMDB has none), and episode titles / summaries.
         crew = cast + (meta.get("directors") or el.get("directors") or [])
@@ -1989,6 +2045,12 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                     wanted_works.append(wid)
                 else:
                     season_eps[s["season"]] = entry.get("eps") or {}
+        list_titles = [s["texts"][0] for s in seasons if s["texts"]]
+        video_titles = [e["title"] for e in all_eps if e.get("title")]
+        audio = audio_of(list_titles, video_titles) if kind != KIND_SHOW and not english else None
+        rerun = kind == KIND_SERIES and status == "ongoing" and is_rerun(
+            year, [s["season"] for s in seasons], [e["p"] for e in latest_season["episodes"] if e["p"]],
+            lambda p: _date(p).year)
         thumb_vid = first["episodes"][0]["v"]
         overview = meta.get("overview") or el.get("overview") or wiki_text or next(
             (d for d in (clean_description(t) for s in seasons for t in s["texts"][1:]) if d), None)
@@ -1999,8 +2061,15 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
                 newest = sorted(all_eps, key=lambda e: -(e["p"] or 0))[:3]
                 if len(newest) >= 2:
                     wanted_texts[key] = [e["v"] for e in newest]
+        sid = _series_id(first.get("idKey") or key)
+        clues[sid] = {
+            "lists": list_titles, "videos": video_titles[:400], "texts": [t for s in seasons for t in s["texts"][1:]],
+            "original": originals, "arab": bool(el_arab or hinted or any(c in ARAB_COUNTRIES for c in meta.get("countries") or [])),
+            "origin": el.get("countries") or (meta.get("countries") if meta.get("tmdbId") else None) or [],
+            "names": [n for n in (el.get("title"), meta.get("name")) if n and has_arabic(n)],
+        }
         series_out.append({
-            "id": _series_id(first.get("idKey") or key),
+            "id": sid,
             "title": first["title"],
             "titleEn": meta.get("nameEn") or el.get("nameEn"),
             "overview": overview,
@@ -2026,11 +2095,14 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             "tmdbId": meta.get("tmdbId"),
             "updatedAt": uploads[-1] if uploads else 0,
             **_popularity(state, key, all_eps, today),
-            **({"airs": airs} if (airs := airing_schedule(latest_season["episodes"], status, today)) else {}),
+            **({"airs": airs} if not rerun and (airs := airing_schedule(latest_season["episodes"], status, today)) else {}),
+            **({"rerun": True} if rerun else {}),
+            **({"audio": audio} if audio else {}),
             "seasons": [{
                 "n": s["season"],
                 "playlistId": s["playlistId"],
                 **completeness.get(s["season"], {}),
+                **starts.get(s["season"], {}),
                 "episodes": [{"v": e["v"], "n": (n := e["n"] if isinstance(e["n"], int) and e["n"] > 0 else i),
                               "d": e["d"] or 0, "p": e["p"] or 0, **({"x": 1} if not e["e"] else {}),
                               **({"a": e["alts"]} if e.get("alts") else {}),
@@ -2042,6 +2114,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         if tmdb and not meta:
             report.append(f"- no TMDB match: {first['title']}")
 
+    actors = [n for src in (tmdb_cache, elcinema) for x in src.values() for n in ((x.get("data") or {}).get("cast") or [])]
+    series_out = enrich(series_out, clues, actors, report)
     series_out = merge_duplicate_titles(series_out, report)
     loose = [s for s in series_out if is_loose_clip(s)]
     if loose:
@@ -2068,6 +2142,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
     wanted_elcinema.sort(key=lambda w: -views_by.get(id_of.get(w["key"]) or _series_id(w["key"]), 0))
     wanted_search.sort(key=lambda w: -views_by.get(id_of.get(w["key"]) or _series_id(w["key"]), 0))
     state["missingWanted"] = wanted_missing
+    wanted_whole.sort(key=lambda w: -views_by.get(id_of.get(w["key"]) or _series_id(w["key"]), 0))
+    state["wholeWanted"] = wanted_whole[:600]
     state["programmeTextsWanted"] = dict(sorted(wanted_texts.items(), key=lambda kv: -views_by.get(_series_id(kv[0]), 0)))
     # Dramas first: elCinema knows few programmes, and only well-known ones are worth the wait.
     shows = {x["id"]: x["kind"] == KIND_SHOW and x.get("views", 0) < ELCINEMA_PROGRAMME_VIEWS for x in series_out}
@@ -2257,6 +2333,9 @@ def fetch_all(fetcher: Fetcher, discovery: Discovery, entries: list[dict], playl
 
         # 3. Look for more series with what is left (keeping a reserve for tomorrow's checks).
         # (With little quota left no searches run, but found playlists still get downloaded.)
+        # Series that lack many episodes or their beginning, the most watched first.
+        if discovery.enabled and left() > 1500:
+            discovery.search_gaps(fetcher.state.get("wholeWanted", []), today, GAP_SEARCHES_PER_RUN)
         if discovery.enabled and left() > 600:
             queued = discovery.search(today, titles, max_searches=max(0, (left() - SEARCH_RESERVE) // 100))
             fetcher.fetch_details_for(discovery.pending_video_ids())

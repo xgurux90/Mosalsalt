@@ -21,6 +21,7 @@ object HomeSections {
     const val RAMADAN = "ramadan"
     const val CLASSICS = "classics"
     const val COUNTRIES = "countries"
+    const val WORLD = "world"
     const val TOP = "top"
     const val ONGOING = "ongoing"
     const val GENRES = "genres"
@@ -28,7 +29,7 @@ object HomeSections {
     const val SHORT = "short"
     const val DECADES = "decades"
 
-    val DEFAULT = listOf(CONTINUE, ALMOST, MY_LIST, TOP10, FOR_YOU, NEW, KINDS, RAMADAN, CLASSICS, COUNTRIES, TOP,
+    val DEFAULT = listOf(CONTINUE, ALMOST, MY_LIST, TOP10, FOR_YOU, NEW, KINDS, RAMADAN, CLASSICS, COUNTRIES, WORLD, TOP,
         ONGOING, GENRES, MOODS, SHORT, DECADES)
 
     /** Parts the phone Home has (the TV has no "ongoing", "short" or "decades" rows; the phone no "kinds"). */
@@ -54,6 +55,7 @@ object HomeSections {
     fun ofTvRow(rowKey: String): String = when {
         rowKey == "loved" -> FOR_YOU
         rowKey.startsWith("kind-") -> KINDS
+        rowKey.startsWith("world-") -> WORLD
         rowKey.startsWith("country-") -> COUNTRIES
         rowKey.startsWith("genre-") -> GENRES
         rowKey.startsWith("mood-") -> MOODS
@@ -71,6 +73,7 @@ object HomeSections {
         RAMADAN -> R.string.section_ramadan
         CLASSICS -> R.string.row_cartoon_classics
         COUNTRIES -> R.string.section_countries
+        WORLD -> R.string.section_world
         TOP -> R.string.row_top_rated
         ONGOING -> R.string.row_ongoing
         GENRES -> R.string.row_genres

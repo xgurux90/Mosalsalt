@@ -9,6 +9,8 @@ private class Indexed(val series: Series, channelTitle: String?) {
     val titleEnSkeleton = ArabicText.skeleton(series.titleEn.orEmpty())
     val people = (series.cast + series.directors).map { ArabicText.normalize(it) }
     val peopleSkeleton = (series.cast + series.directors).map { ArabicText.skeleton(it) }
+    val aka = series.aka.map { ArabicText.normalize(it) }
+    val akaSkeletons = series.aka.map { ArabicText.skeleton(it) }
     val channel = ArabicText.normalize(channelTitle.orEmpty())
 }
 
@@ -93,6 +95,15 @@ class SearchEngine(catalog: Catalog) {
                 ix.titleEn == q -> bump(140)
                 ix.titleEn.startsWith(q) -> bump(115)
                 ix.titleEn.contains(q) -> bump(95)
+            }
+        }
+        // Another name it goes by
+        ix.aka.forEachIndexed { i, a ->
+            when {
+                a == q -> bump(145)
+                a.startsWith(q) -> bump(112)
+                a.contains(q) -> bump(92)
+                qSkel.length >= 4 && ix.akaSkeletons[i].contains(qSkel) -> bump(60)
             }
         }
         // Every query word appears (any order)

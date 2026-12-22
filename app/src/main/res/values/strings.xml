@@ -497,4 +497,21 @@
     <string name="year_note">البطاقة تُصنع على جهازك ولا تُرسل إلى أحد إلا إذا شاركتها.</string>
     <string name="moments_tv_empty">اضغط «احفظ هذه اللحظة» أثناء المشاهدة لتجد المشهد هنا.</string>
     <string name="moments_tv_hint">اضغط OK للمشاهدة من تلك اللحظة، واضغط مطولًا للإزالة</string>
+    <string name="genre_music">غناء وموسيقى</string>
+    <string name="genre_theatre">مسرحيات</string>
+    <string name="genre_health">صحة</string>
+    <string name="genre_education">تعليم</string>
+    <string name="genre_morning">برامج صباحية</string>
+    <string name="genre_variety">منوعات</string>
+    <string name="audio_dubbed">مدبلج</string>
+    <string name="audio_subtitled">مترجم</string>
+    <string name="audio_original">باللغة الأصلية</string>
+    <string name="filter_audio">الصوت</string>
+    <string name="status_rerun">إعادة</string>
+    <string name="section_world">مسلسلات عالمية</string>
+    <string name="rerun_note">مسلسل قديم تعيد القناة رفع حلقاته</string>
+    <string name="also_known_as">يُعرف أيضاً باسم: %1$s</string>
+    <string name="starts_at_episode">يبدأ من الحلقة %1$d: ما قبلها غير متوفر على يوتيوب</string>
+    <string name="season_starts_at_episode">الجزء %1$d يبدأ من الحلقة %2$d</string>
+    <string name="first_seasons_missing">يبدأ من الجزء %1$d: ما قبله غير متوفر على يوتيوب</string>
 </resources>

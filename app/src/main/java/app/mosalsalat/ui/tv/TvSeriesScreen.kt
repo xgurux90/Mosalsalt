@@ -159,6 +159,11 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                             Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp))
                         }
+                        if (series.aka.isNotEmpty()) {
+                            Text(app.mosalsalat.ui.detail.alsoKnownAs(series), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp))
+                        }
                         if (series.genres.isNotEmpty()) {
                             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 series.genres.take(4).forEach { g ->
@@ -175,6 +180,10 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                         series.airs?.takeIf { series.isOngoing && it.days.isNotEmpty() }?.let {
                             Text(airsLabel(it), style = MaterialTheme.typography.titleSmall.copy(shadow = TextOnArt),
                                 color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 10.dp))
+                        }
+                        if (series.rerun && series.isOngoing) {
+                            Text(stringResource(R.string.rerun_note), style = MaterialTheme.typography.bodyLarge.copy(shadow = TextOnArt),
+                                modifier = Modifier.padding(top = 10.dp))
                         }
                         popularityText(series)?.let {
                             Text(it, style = MaterialTheme.typography.bodyLarge.copy(shadow = TextOnArt), modifier = Modifier.padding(top = 4.dp))
