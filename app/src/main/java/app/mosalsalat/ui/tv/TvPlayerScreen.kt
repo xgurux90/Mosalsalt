@@ -445,11 +445,13 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                     container.settings.subtitles = order[(order.indexOf(container.settings.subtitles) + 1).mod(order.size)]
                 }
                 TvRemote.STOP -> nav.back()
+                else -> TvRemote.seekSecond(cmd)?.let { seek(it - second) }
             }
     }
     LaunchedEffect(Unit) { TvRemote.commands.collect { handleRemote(it) } }
-    LaunchedEffect(episodeText) {
-        snapshotFlow { RemoteStatus(series.title, episodeText, second, duration, playing, container.settings.subtitles) }
+    LaunchedEffect(ref.episode.v) {
+        snapshotFlow { RemoteStatus(series.title, episodeText, second, duration, playing, container.settings.subtitles,
+            series.id, ref.episode.v) }
             .collect { TvRemote.report(it) }
     }
     DisposableEffect(Unit) { onDispose { TvRemote.report(null) } }

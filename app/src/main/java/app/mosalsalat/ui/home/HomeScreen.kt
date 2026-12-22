@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -644,7 +645,9 @@ private fun FeaturedBanner(
     val page = MaterialTheme.colorScheme.background
     val onPage = MaterialTheme.colorScheme.onBackground
     val light = page.luminance() > 0.5f
-    Box(Modifier.fillMaxWidth().heroHeight()) {
+    val screen = androidx.compose.ui.platform.LocalConfiguration.current
+    val wide = screen.screenWidthDp >= app.mosalsalat.ui.SIDE_MENU_FROM_DP
+    Box(Modifier.fillMaxWidth().heroHeight(if (wide) (screen.screenHeightDp * 0.7f).coerceIn(260f, 680f).dp else 520.dp)) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { i ->
             val s = items[i]
             val key = "banner/${s.id}"
@@ -669,8 +672,11 @@ private fun FeaturedBanner(
                         ),
                     ),
                 )
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 26.dp)) {
-                    Text(s.title, style = titleLettering(30f, shadow = !light), color = onPage,
+                Column(
+                    Modifier.align(Alignment.BottomStart).widthIn(max = 640.dp).fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 26.dp),
+                ) {
+                    Text(s.title, style = titleLettering(if (wide) 42f else 30f, shadow = !light), color = onPage,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         listOfNotNull(
@@ -683,6 +689,11 @@ private fun FeaturedBanner(
                         color = onPage.copy(alpha = 0.8f),
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
+                    // Room for a taste of the story on a tall wide screen (not on a phone lying down).
+                    s.overview?.takeIf { wide && screen.screenHeightDp >= 600 }?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = onPage.copy(alpha = 0.9f),
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                    }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { onPlay(s) }) {
@@ -719,10 +730,10 @@ private fun FeaturedBanner(
     }
 }
 
-/** The banner's height: a little taller than wide on phones, kept to 520 dp on big screens. */
-private fun Modifier.heroHeight(): Modifier = layout { measurable, constraints ->
+/** The banner's height: a little taller than wide on phones, at most [max]. */
+private fun Modifier.heroHeight(max: Dp): Modifier = layout { measurable, constraints ->
     val w = constraints.maxWidth
-    val h = minOf((w * 1.08f).toInt(), 520.dp.roundToPx())
+    val h = minOf((w * 1.08f).toInt(), max.roundToPx())
     val p = measurable.measure(constraints.copy(minWidth = w, maxWidth = w, minHeight = h, maxHeight = h))
     layout(w, h) { p.place(0, 0) }
 }

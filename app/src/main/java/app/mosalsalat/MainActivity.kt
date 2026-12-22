@@ -182,14 +182,17 @@ class MainActivity : AppCompatActivity() {
         openMyList = intent.getBooleanExtra(EXTRA_OPEN_MY_LIST, false)
         val playSeries = intent.getStringExtra(EXTRA_PLAY_SERIES)
         val playVideo = intent.getStringExtra(EXTRA_PLAY_VIDEO)
+        // "Play" on a notification: the button doesn't put the notification away by itself.
+        intent.getStringExtra(EXTRA_NOTIFICATION)?.let {
+            androidx.core.app.NotificationManagerCompat.from(this).cancel(it, app.mosalsalat.data.Notifications.NOTIFICATION_ID)
+        }
         openPlay = if (playSeries != null && playVideo != null) playSeries to playVideo else null
         when (intent.action) {
             Intent.ACTION_SEARCH -> {
                 searchQuery = intent.getStringExtra(android.app.SearchManager.QUERY).orEmpty()
                 openSearch = true
             }
-            Intent.ACTION_VIEW -> intent.data?.takeIf { it.scheme == "mosalsalat" && it.host == "series" }
-                ?.lastPathSegment?.let { openSeriesId = it }
+            Intent.ACTION_VIEW -> app.mosalsalat.util.ShareLinks.seriesId(intent.data)?.let { openSeriesId = it }
             ACTION_SEARCH -> openSearch = true
             ACTION_MY_LIST -> openMyList = true
             ACTION_CONTINUE -> openContinue = true
@@ -235,6 +238,8 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_OPEN_MY_LIST = "open_my_list"
         const val EXTRA_PLAY_SERIES = "play_series"
         const val EXTRA_PLAY_VIDEO = "play_video"
+        /** Tag of the notification whose "Play" button opened this. */
+        const val EXTRA_NOTIFICATION = "notification"
     }
 }
 

@@ -213,6 +213,17 @@ class Settings(context: Context) {
         _dataSaver.value = v
     }
 
+    /** The web page that opens shared series in the app answers (asked once a day; see ShareLinks). */
+    var sharePageReady: Boolean
+        get() = prefs.getBoolean("share_page", false)
+        set(v) = prefs.edit { putBoolean("share_page", v); putLong("share_page_at", System.currentTimeMillis()) }
+    val sharePageCheckDue: Boolean get() = System.currentTimeMillis() - prefs.getLong("share_page_at", 0) > 86_400_000L
+
+    /** How My List is sorted (a MyListSort name). */
+    var myListSort: String
+        get() = prefs.getString("mylist_sort", null).orEmpty()
+        set(v) = prefs.edit { putString("mylist_sort", v) }
+
     var askedNotificationPermission: Boolean
         get() = prefs.getBoolean("asked_notif", false)
         set(v) = prefs.edit { putBoolean("asked_notif", v) }

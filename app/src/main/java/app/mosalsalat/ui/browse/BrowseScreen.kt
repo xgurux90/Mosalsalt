@@ -141,7 +141,7 @@ fun BrowseScreen(nav: Nav, initial: Filter) {
                 // Three posters across on a phone (more on wider screens).
                 LazyVerticalGrid(
                     state = gridState,
-                    columns = GridCells.Adaptive(minSize = 100.dp),
+                    columns = GridCells.Adaptive(minSize = app.mosalsalat.ui.components.gridPosterWidth()),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp + LocalBarSpace.current),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),

@@ -342,6 +342,15 @@ fun TvRoot(
         }
     }
 
+    // A search typed on the phone's remote.
+    LaunchedEffect(Unit) {
+        app.mosalsalat.data.TvRemote.searches.collect { text ->
+            app.mosalsalat.data.TvRemote.searchHandled()
+            nav.memoryFor(TvDest.Search).text = text
+            if (nav.current != TvDest.Search) nav.top(TvDest.Search)
+        }
+    }
+
     // Opened from the home screen's "Continue watching" row: go straight to the episode.
     LaunchedEffect(openPlay) {
         val (sid, vid) = openPlay ?: return@LaunchedEffect

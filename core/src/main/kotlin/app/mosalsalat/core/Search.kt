@@ -16,7 +16,13 @@ data class SearchHit(val series: Series, val score: Int, val matchedPerson: Stri
 
 data class PersonHit(val name: String, val seriesCount: Int)
 
-data class SearchResult(val series: List<SearchHit>, val people: List<PersonHit>)
+/** [story]: series found by what they are about, for queries that describe one (never also in [series]). */
+data class SearchResult(val series: List<SearchHit>, val people: List<PersonHit>, val story: List<Series> = emptyList()) {
+    val isEmpty: Boolean get() = series.isEmpty() && people.isEmpty() && story.isEmpty()
+}
+
+/** Below this a title match is only partly right (one word of several). */
+private const val GOOD_MATCH = 50
 
 /**
  * In-memory search over the catalog. Catalogs are a few thousand series at most,
@@ -29,6 +35,8 @@ class SearchEngine(catalog: Catalog) {
         .flatMap { it.cast + it.directors }
         .groupingBy { it }.eachCount()
         .toList()
+    /** Built the first time a query describes a story (it goes through every story). */
+    private val stories by lazy { StorySearch(catalog.series) }
     private val peopleNorm = people.map { Triple(it, ArabicText.normalize(it.first), ArabicText.skeleton(it.first)) }
 
     fun search(query: String, filter: Filter = Filter(), limit: Int = 200): SearchResult {
@@ -60,7 +68,12 @@ class SearchEngine(catalog: Catalog) {
             .take(10)
             .map { PersonHit(it.first, it.second) }
             .toList()
-        return SearchResult(hits, personHits)
+        // Several words that aren't a name or a title: look for them in the stories.
+        val good = hits.filter { it.score >= GOOD_MATCH }
+        if (tokens.size < 2 || good.any { it.score >= 95 }) return SearchResult(hits, personHits)
+        val known = good.mapTo(HashSet()) { it.series.id }
+        val story = stories.search(query, filter, STORY_LIMIT + known.size).filter { it.id !in known }.take(STORY_LIMIT)
+        return SearchResult(if (story.isEmpty()) hits else good, personHits, story)
     }
 
     private fun score(ix: Indexed, q: String, tokens: List<String>, qSkel: String, arabic: Boolean): SearchHit? {
@@ -121,6 +134,8 @@ class SearchEngine(catalog: Catalog) {
     }
 
     private fun stripAl(w: String) = if (w.startsWith("ال") && w.length > 3) w.substring(2) else w
+
+    private companion object { const val STORY_LIMIT = 40 }
 
     /** Title completions while typing. */
     fun suggest(query: String, limit: Int = 6): List<String> {

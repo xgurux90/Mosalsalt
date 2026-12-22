@@ -80,6 +80,7 @@ import app.mosalsalat.data.ContinueItem
 import app.mosalsalat.data.resumePoint
 import app.mosalsalat.ui.seriesMeta
 import app.mosalsalat.ui.theme.titleLettering
+import app.mosalsalat.util.ShareLinks
 import app.mosalsalat.util.YouTubeLinks
 import coil3.compose.AsyncImage
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
@@ -313,11 +314,8 @@ fun SeriesQuickMenu(series: Series, expanded: Boolean, onDismiss: () -> Unit) {
             text = { Text(shareTitle) },
             leadingIcon = { Icon(Icons.Filled.Share, null) },
             onClick = {
-                val first = series.seasons.firstOrNull()
-                val link = first?.playlistId?.let { "https://www.youtube.com/playlist?list=$it" }
-                    ?: series.firstVideoId?.let { YouTubeLinks.watchUrl(it) }
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, listOfNotNull("مسلسل ${series.title}", link).joinToString("\n"))
+                val text = ShareLinks.text(series, container.settings.sharePageReady)
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
                 context.startActivity(Intent.createChooser(send, shareTitle).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 onDismiss()
             },
@@ -369,9 +367,14 @@ fun ContinueCard(item: ContinueItem, onClick: () -> Unit) {
             modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp),
         )
         Text(
-            episodeLabel(item.series, item.ref.season.n, item.ref.episode.n),
+            listOfNotNull(
+                episodeLabel(item.series, item.ref.season.n, item.ref.episode.n),
+                item.minutesLeft?.let { stringResource(R.string.ep_minutes_left, it) },
+            ).joinToString(" • "),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp),
         )
     }
@@ -428,6 +431,11 @@ fun SeriesRow(
         }
     }
 }
+
+/** Smallest poster width in grids: three across on phones, bigger posters on wide screens. */
+@Composable
+fun gridPosterWidth(): Dp =
+    if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 136.dp else 100.dp
 
 /** Poster width in rows: 116 dp on phones, larger on tablets and unfolded phones. */
 @Composable

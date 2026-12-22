@@ -6,6 +6,7 @@ import app.mosalsalat.ui.plural
 import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.MyLocation
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -182,7 +183,11 @@ fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
                 missing = index != null, onBack = nav::back, modifier = Modifier.padding(padding),
             )
         } else {
-            LaunchedEffect(series.id, series.episodeCount) { container.userData.markSeen(series) }
+            // (A moment after the page opened: it draws everything again when the data changes.)
+            LaunchedEffect(series.id, series.episodeCount) {
+                kotlinx.coroutines.delay(700)
+                container.userData.markSeen(series)
+            }
             SeriesContent(nav, index, series, user, sharedKey)
         }
     }
@@ -216,9 +221,21 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    // Goes through every series: worked out off the main thread (the row is far down the page).
-    val similar by app.mosalsalat.ui.components.rememberCachedAsync(emptyList<Series>(), "s.similar", series.id, index) {
-        Discover.similarTo(series, index.catalog.series, 15)
+    // The picture and buttons first; the long part (episodes) once the page has finished sliding
+    // in, so opening it is smooth. Saved, so that coming back finds the list where it was.
+    var settled by rememberSaveable(series.id) { mutableStateOf(false) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    if (!settled) LaunchedEffect(series.id) {
+        lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) }
+        settled = true
+    }
+    // Goes through every series: worked out off the main thread, and only when it is looked at.
+    val similar = if (settled && (wide || page == 2)) {
+        app.mosalsalat.ui.components.rememberCachedAsync(emptyList<Series>(), "s.similar", series.id, index) {
+            Discover.similarTo(series, index.catalog.series, 15)
+        }.value
+    } else {
+        emptyList()
     }
     val nextUnwatched = remember(series, user.watched) {
         series.allEpisodes.firstOrNull { it.episode.v !in user.watched }
@@ -557,12 +574,14 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
             Row(Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.weight(0.45f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 32.dp + LocalBarSpace.current)) {
                     topItems()
-                    detailItems()
-                    similarItems()
+                    if (settled) {
+                        detailItems()
+                        similarItems()
+                    }
                 }
                 LazyColumn(Modifier.weight(0.55f).fillMaxHeight(), state = listState,
                     contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp + LocalBarSpace.current)) {
-                    episodeItems()
+                    if (settled) episodeItems()
                 }
             }
         } else {
@@ -590,7 +609,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                         }
                     }
                 }
-                when (page) {
+                if (settled) when (page) {
                     0 -> episodeItems()
                     1 -> detailItems()
                     else -> similarItems()

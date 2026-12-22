@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.BufferedInputStream
 import java.net.InetSocketAddress
@@ -198,21 +199,27 @@ class SyncServer(context: Context, private val userData: UserDataRepository, pri
                     ?: return reply(400, "\"not a play request\"")
                 if (play.start > 1) userData.saveProgress(play.series, play.video, play.start, play.duration)
                 TvRemote.requestPlay(play)
-                // In the background, start the app (allowed for TV apps the user opened recently).
-                if (!ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                    runCatching {
-                        app.startActivity(Intent(app, MainActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            .putExtra(MainActivity.EXTRA_PLAY_SERIES, play.series)
-                            .putExtra(MainActivity.EXTRA_PLAY_VIDEO, play.video))
-                    }
+                bringToFront {
+                    putExtra(MainActivity.EXTRA_PLAY_SERIES, play.series)
+                    putExtra(MainActivity.EXTRA_PLAY_VIDEO, play.video)
+                }
+                reply(200, "\"ok\"")
+            }
+            // A search typed on the phone: shown in the TV's search page.
+            req.method == "POST" && req.path == "/search" -> {
+                val text = runCatching { syncJson.decodeFromString(String.serializer(), req.body) }.getOrNull()?.trim()
+                if (text.isNullOrEmpty() || text.length > TvRemote.MAX_SEARCH) return reply(400, "\"not a search\"")
+                TvRemote.requestSearch(text)
+                bringToFront {
+                    action = Intent.ACTION_SEARCH
+                    putExtra(android.app.SearchManager.QUERY, text)
                 }
                 reply(200, "\"ok\"")
             }
             // The phone remote.
             req.method == "POST" && req.path == "/remote" -> {
                 val cmd = req.body.trim().trim('"')
-                if (cmd !in TvRemote.COMMANDS) return reply(400, "\"unknown command\"")
+                if (!TvRemote.isCommand(cmd)) return reply(400, "\"unknown command\"")
                 TvRemote.send(cmd)
                 reply(200, "\"ok\"")
             }
@@ -229,6 +236,14 @@ class SyncServer(context: Context, private val userData: UserDataRepository, pri
                 reply(200, syncJson.encodeToString(UserData.serializer(), merged))
             }
             else -> reply(404, "\"not found\"")
+        }
+    }
+
+    /** In the background, start the app (allowed for TV apps the user opened recently). */
+    private fun bringToFront(extras: Intent.() -> Unit) {
+        if (ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        runCatching {
+            app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply(extras))
         }
     }
 }
@@ -426,6 +441,10 @@ class SyncClient(context: Context, private val userData: UserDataRepository) {
     /** A remote button (TvRemote.TOGGLE, ...). */
     suspend fun remote(command: String): Boolean =
         call("POST", "/remote", "\"$command\"") { true } ?: false
+
+    /** Shows a search on the TV; false when it can't be reached or its app is too old for this. */
+    suspend fun search(text: String): Boolean =
+        call("POST", "/search", syncJson.encodeToString(String.serializer(), text.trim().take(TvRemote.MAX_SEARCH))) { true } ?: false
 
     /** What the TV is playing (null: nothing, or the TV can't be reached). */
     suspend fun status(): RemoteStatus? =

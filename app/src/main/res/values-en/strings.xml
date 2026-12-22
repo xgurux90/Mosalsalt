@@ -46,7 +46,7 @@
     <string name="search_hint">Search series or actors…</string>
     <string name="search_people">People</string>
     <string name="search_no_results">No results</string>
-    <string name="search_tip">Type in Arabic or in English letters, e.g. \"bab al hara\"</string>
+    <string name="search_tip">Type in Arabic or in English letters, e.g. \"bab al hara\", or describe the story, e.g. \"doctor in old Damascus\"</string>
     <string name="search_recent">Recent searches</string>
     <string name="search_matched_person">With %1$s</string>
     <string name="episode_n">Episode %1$d</string>
@@ -438,4 +438,17 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="search_trending">Trending now</string>
     <string name="search_browse_genres">Browse by category</string>
     <string name="more_actions">More</string>
+    <string name="mylist_sort_added">Newest added</string>
+    <string name="mylist_sort_updated">Newly updated</string>
+    <string name="mylist_sort_nearly">Nearly finished</string>
+    <string name="mylist_only_new">New episodes</string>
+    <string name="mylist_only_unstarted">Not started</string>
+    <string name="mylist_none_shown">Nothing like this in your list.</string>
+    <string name="search_by_story">By story</string>
+    <string name="remote_position">Position in the episode</string>
+    <string name="remote_episodes">Episodes</string>
+    <string name="remote_search_hint">Search on the TV…</string>
+    <string name="remote_search_send">Send the search to the TV</string>
+    <string name="remote_search_sent">The search is on the TV</string>
+    <string name="remote_no_answer">The TV didn\'t answer. Check that the app is open and up to date on it.</string>
 </resources>
