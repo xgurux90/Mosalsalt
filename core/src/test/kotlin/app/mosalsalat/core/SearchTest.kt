@@ -43,6 +43,37 @@ class SearchTest {
         assertEquals("تيم حسن", r.people.first().name)
     }
 
+    private val stories = SearchEngine(Catalog(series = listOf(
+        s("a", "الياسمين").copy(overview = "يعود الطبيب عادل إلى حارته في دمشق القديمة بعد سنوات من الغربة"),
+        s("b", "النيل", countries = listOf("EG")).copy(overview = "ضابط شرطة يحقق في جريمة قتل غامضة بالقاهرة"),
+        s("c", "البحر").copy(overview = "صياد يبحث عن كنز في جزيرة بعيدة"),
+        s("d", "الدار").copy(overview = "تتشابك حياة عائلة كبيرة في دمشق"),
+    )))
+
+    private fun story(q: String) = stories.search(q).story.map { it.id }
+
+    @Test fun findsByStoryInArabic() {
+        assertEquals("a", story("طبيب في دمشق القديمة").first())
+        assertEquals(listOf("b"), story("جريمة قتل في القاهرة"))
+    }
+
+    @Test fun findsByStoryInEnglish() {
+        assertEquals("a", story("a doctor in old Damascus").first())
+        assertEquals(listOf("c"), story("treasure on an island"))
+    }
+
+    @Test fun storySearchKeepsQuietForTitlesAndSingleWords() {
+        assertTrue(engine.search("باب الحارة").story.isEmpty())
+        assertTrue(story("دمشق").isEmpty())
+    }
+
+    @Test fun storyResultsFollowTheFilterAndDoNotRepeatTitles() {
+        val r = stories.search("جريمة قتل", Filter(countries = setOf("SY")))
+        assertTrue(r.story.isEmpty())
+        val all = stories.search("عائلة كبيرة دمشق")
+        assertTrue(all.series.none { h -> h.series.id in all.story.map { it.id } })
+    }
+
     @Test fun filterApplied() {
         val r = engine.search("ة", Filter(countries = setOf("JO")))
         assertTrue(r.series.all { "JO" in it.series.countries })

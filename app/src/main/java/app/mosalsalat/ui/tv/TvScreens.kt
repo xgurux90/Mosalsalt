@@ -106,10 +106,10 @@ fun TvSearchScreen(nav: TvNav) {
     val user by container.userData.data.collectAsStateWithLifecycle()
     val index = state.index
     val memory = nav.memoryFor(TvDest.Search)
-    var query by remember { mutableStateOf(memory.text) }
+    val query = memory.text
     var latin by remember { mutableStateOf(memory.latin) }
     var debounced by remember { mutableStateOf(query) }
-    LaunchedEffect(query) { memory.text = query; delay(250); debounced = query }
+    LaunchedEffect(query) { delay(250); debounced = query }
     LaunchedEffect(latin) { memory.latin = latin }
     val firstKey = remember { FocusRequester() }
     LaunchedEffect(Unit) { memory.restoreFocus(firstKey) }
@@ -122,7 +122,8 @@ fun TvSearchScreen(nav: TvNav) {
         found = withContext(Dispatchers.Default) {
             if (q.isBlank()) return@withContext TvFound(q, null, emptyList(), emptyList(), emptyList(), null)
             val r = idx.search.search(q)
-            val list = r.series.map { it.series }.filter { !kids || app.mosalsalat.data.CurrentProfile.sees(it) }
+            // (Then series whose story fits, for a description like "a doctor in old Damascus".)
+            val list = (r.series.map { it.series } + r.story).filter { !kids || app.mosalsalat.data.CurrentProfile.sees(it) }
             TvFound(
                 q, r, list,
                 if (kids) emptyList() else r.people.take(10).map { it.name },
@@ -136,7 +137,7 @@ fun TvSearchScreen(nav: TvNav) {
     val people = found.people
     val suggestions = found.suggestions
     val didYouMean = found.didYouMean
-    fun type(text: String) { query = text }
+    fun type(text: String) { memory.text = text }
     fun open() { if (query.isNotBlank()) container.userData.addRecentSearch(query) }
 
     // Voice search with the remote's microphone (the TV's own speech recognition).

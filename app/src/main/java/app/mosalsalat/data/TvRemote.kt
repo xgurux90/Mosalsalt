@@ -17,6 +17,9 @@ data class RemoteStatus(
     val duration: Int = 0,
     val playing: Boolean = false,
     val subtitles: String = Settings.SUBS_OFF,
+    /** Ids of the series and episode; empty from older TV versions, which also can't seek or search. */
+    val series: String = "",
+    val video: String = "",
 )
 
 /** A request from the phone to play an episode on the TV. */
@@ -37,6 +40,31 @@ object TvRemote {
     const val SUBTITLES = "subs"
     const val STOP = "stop"
     val COMMANDS = setOf(TOGGLE, BACK, FORWARD, NEXT, PREVIOUS, SUBTITLES, STOP)
+
+    private const val SEEK = "seek:"
+    private const val MAX_SECOND = 24 * 3600
+
+    /** The command to go to this second of the episode. */
+    fun seekTo(second: Int) = "$SEEK$second"
+
+    /** The second a [seekTo] command asks for; null for any other command. */
+    fun seekSecond(command: String): Int? =
+        if (command.startsWith(SEEK)) command.removePrefix(SEEK).toIntOrNull()?.takeIf { it in 0..MAX_SECOND } else null
+
+    fun isCommand(command: String) = command in COMMANDS || seekSecond(command) != null
+
+    /** Longest search text the phone may send. */
+    const val MAX_SEARCH = 100
+
+    private val _searches = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 4)
+
+    /** Searches typed on the phone (the last one is kept until the TV screens take it). */
+    val searches: SharedFlow<String> = _searches.asSharedFlow()
+
+    fun requestSearch(text: String) = _searches.tryEmit(text)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun searchHandled() = _searches.resetReplayCache()
 
     private val _commands = MutableSharedFlow<String>(extraBufferCapacity = 16)
     val commands: SharedFlow<String> = _commands.asSharedFlow()

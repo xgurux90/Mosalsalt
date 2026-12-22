@@ -7,11 +7,14 @@ import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -19,18 +22,25 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -80,10 +90,13 @@ fun MyListScreen(nav: Nav) {
                 LoadEpisodes(remember(user.lists) { user.activeLists.flatMap { it.second.items.keys } })
                 ListsTab(nav, index, user)
             } else if (index != null && tab == 0) {
-                val list = remember(index, user.myList) {
-                    user.myList.entries.sortedByDescending { it.value }.mapNotNull { index.byId[it.key] }
+                var sort by remember {
+                    mutableStateOf(MyListSort.entries.find { it.name == container.settings.myListSort } ?: MyListSort.ADDED)
                 }
-                if (list.isEmpty()) {
+                var show by rememberSaveable { mutableStateOf(MyListShow.ALL) }
+                val total = remember(index, user.myList) { user.myList.keys.count { it in index.byId } }
+                val list = remember(index, user, sort, show) { myListOf(index.byId, user, sort, show) }
+                if (total == 0) {
                     EmptyState(stringResource(R.string.mylist_empty), art = EmptyArt.LIST)
                 } else {
                     // Today's new episodes from My List, one after another (across series).
@@ -98,11 +111,21 @@ fun MyListScreen(nav: Nav) {
                             Text(stringResource(R.string.today_episodes, today))
                         }
                     }
+                    if (total > 1) {
+                        OrderBar(sort, show, onSort = { sort = it; container.settings.myListSort = it.name }, onShow = { show = it })
+                    }
+                    if (list.isEmpty()) {
+                        Text(
+                            stringResource(R.string.mylist_none_shown),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(24.dp),
+                        )
+                    }
                     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
                     app.mosalsalat.ui.ScrollToTopOnReselect(app.mosalsalat.ui.Routes.MY_LIST) { gridState.animateScrollToItem(0) }
                     LazyVerticalGrid(
                         state = gridState,
-                        columns = GridCells.Adaptive(108.dp),
+                        columns = GridCells.Adaptive(app.mosalsalat.ui.components.gridPosterWidth()),
                         contentPadding = PaddingValues(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -150,3 +173,44 @@ fun MyListScreen(nav: Nav) {
         }
     }
 }
+
+/** How My List is sorted, and buttons to show only part of it. */
+@Composable
+private fun OrderBar(sort: MyListSort, show: MyListShow, onSort: (MyListSort) -> Unit, onShow: (MyListShow) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box {
+            AssistChip(
+                onClick = { open = true },
+                label = { Text(stringResource(sort.label)) },
+                leadingIcon = { Icon(Icons.Filled.SwapVert, stringResource(R.string.filter_sort)) },
+            )
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                MyListSort.entries.forEach {
+                    DropdownMenuItem(text = { Text(stringResource(it.label)) }, onClick = { open = false; onSort(it) })
+                }
+            }
+        }
+        for ((what, label) in listOf(
+            MyListShow.NEW_EPISODES to R.string.mylist_only_new,
+            MyListShow.NOT_STARTED to R.string.mylist_only_unstarted,
+        )) {
+            FilterChip(
+                selected = show == what,
+                onClick = { onShow(if (show == what) MyListShow.ALL else what) },
+                label = { Text(stringResource(label)) },
+            )
+        }
+    }
+}
+
+private val MyListSort.label: Int
+    get() = when (this) {
+        MyListSort.ADDED -> R.string.mylist_sort_added
+        MyListSort.UPDATED -> R.string.mylist_sort_updated
+        MyListSort.TITLE -> R.string.sort_title
+        MyListSort.NEARLY_DONE -> R.string.mylist_sort_nearly
+    }

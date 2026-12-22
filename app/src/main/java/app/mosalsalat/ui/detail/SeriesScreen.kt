@@ -6,6 +6,7 @@ import app.mosalsalat.ui.plural
 import app.mosalsalat.ui.components.LoadEpisodes
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.MyLocation
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -69,6 +70,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -157,18 +159,23 @@ fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
     val series = index?.byId?.get(seriesId)
     LoadEpisodes(listOf(seriesId))   // the series list has no episodes; they arrive in a moment
 
+    // The buttons sit on the picture: a disc of the page's colour keeps them readable on any of them.
+    val onPicture = IconButtonDefaults.iconButtonColors(
+        containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.6f),
+        contentColor = MaterialTheme.colorScheme.onBackground,
+    )
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {},
                 navigationIcon = {
-                    IconButton(onClick = nav::back) {
+                    IconButton(onClick = nav::back, colors = onPicture) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
                     }
                 },
                 actions = {
                     if (series != null) {
-                        IconButton(onClick = { app.mosalsalat.ui.mylist.AddToList.series = series }) {
+                        IconButton(onClick = { app.mosalsalat.ui.mylist.AddToList.series = series }, colors = onPicture) {
                             Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.add_to_list))
                         }
                     }
@@ -182,7 +189,11 @@ fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
                 missing = index != null, onBack = nav::back, modifier = Modifier.padding(padding),
             )
         } else {
-            LaunchedEffect(series.id, series.episodeCount) { container.userData.markSeen(series) }
+            // (A moment after the page opened: it draws everything again when the data changes.)
+            LaunchedEffect(series.id, series.episodeCount) {
+                kotlinx.coroutines.delay(700)
+                container.userData.markSeen(series)
+            }
             SeriesContent(nav, index, series, user, sharedKey)
         }
     }
@@ -216,9 +227,21 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    // Goes through every series: worked out off the main thread (the row is far down the page).
-    val similar by app.mosalsalat.ui.components.rememberCachedAsync(emptyList<Series>(), "s.similar", series.id, index) {
-        Discover.similarTo(series, index.catalog.series, 15)
+    // The picture and buttons first; the long part (episodes) once the page has finished sliding
+    // in, so opening it is smooth. Saved, so that coming back finds the list where it was.
+    var settled by rememberSaveable(series.id) { mutableStateOf(false) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    if (!settled) LaunchedEffect(series.id) {
+        lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) }
+        settled = true
+    }
+    // Goes through every series: worked out off the main thread, and only when it is looked at.
+    val similar = if (settled && (wide || page == 2)) {
+        app.mosalsalat.ui.components.rememberCachedAsync(emptyList<Series>(), "s.similar", series.id, index) {
+            Discover.similarTo(series, index.catalog.series, 15)
+        }.value
+    } else {
+        emptyList()
     }
     val nextUnwatched = remember(series, user.watched) {
         series.allEpisodes.firstOrNull { it.episode.v !in user.watched }
@@ -259,7 +282,8 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.55f), 0.45f to background, 1f to background)),
+            // The series' colour at the very top, gone before the picture ends (no edge under it).
+            .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.55f), 0.22f to background, 1f to background)),
     ) {
         val topItems: LazyListScope.() -> Unit = {
             item(key = "header") {
@@ -277,7 +301,13 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                     Box(
                         Modifier
                             .matchParentSize()
-                            .background(Brush.verticalGradient(listOf(Color(0x22000000), tint.copy(alpha = 0.85f)))),
+                            // Into the page colour at the bottom, where the title sits.
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to Color(0x22000000), 0.35f to Color.Transparent,
+                                    0.72f to background.copy(alpha = 0.8f), 1f to background,
+                                ),
+                            ),
                     )
                 }
                 Row(
@@ -557,12 +587,14 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
             Row(Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.weight(0.45f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 32.dp + LocalBarSpace.current)) {
                     topItems()
-                    detailItems()
-                    similarItems()
+                    if (settled) {
+                        detailItems()
+                        similarItems()
+                    }
                 }
                 LazyColumn(Modifier.weight(0.55f).fillMaxHeight(), state = listState,
-                    contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp + LocalBarSpace.current)) {
-                    episodeItems()
+                    contentPadding = PaddingValues(top = 60.dp, bottom = 32.dp + LocalBarSpace.current)) {   // below the add button
+                    if (settled) episodeItems()
                 }
             }
         } else {
@@ -590,7 +622,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                         }
                     }
                 }
-                when (page) {
+                if (settled) when (page) {
                     0 -> episodeItems()
                     1 -> detailItems()
                     else -> similarItems()
@@ -833,9 +865,15 @@ private fun EpisodeRow(
 @Composable
 internal fun completenessLine(series: Series): String? {
     val gaps = series.seasons.filter { !it.missing.isNullOrBlank() }
+    // The list is stored with Latin digits: shown with the digits the rest of the line has.
+    val zero = java.text.DecimalFormatSymbols.getInstance(currentLocale()).zeroDigit
+    fun digits(list: String): String {
+        if (zero == '0') return list
+        return list.map { if (it in '0'..'9') zero + (it - '0') else it }.joinToString("").replace(", ", "، ")
+    }
     return when {
-        gaps.size == 1 && series.seasons.size == 1 -> stringResource(R.string.missing_episodes, gaps[0].missing!!)
-        gaps.isNotEmpty() -> gaps.map { stringResource(R.string.missing_episodes_season, it.n, it.missing!!) }.joinToString("\n")
+        gaps.size == 1 && series.seasons.size == 1 -> stringResource(R.string.missing_episodes, digits(gaps[0].missing!!))
+        gaps.isNotEmpty() -> gaps.map { stringResource(R.string.missing_episodes_season, it.n, digits(it.missing!!)) }.joinToString("\n")
         series.seasons.size == 1 && series.seasons[0].total > 0 && !series.isOngoing &&
             series.seasons[0].size >= series.seasons[0].total -> stringResource(R.string.all_episodes_here, series.seasons[0].total)
         else -> null

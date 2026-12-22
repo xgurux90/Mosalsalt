@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -70,7 +71,12 @@ data class UserData(
     val disliked: Set<String> get() = ratings.filterValues { it < 0 }.keys
 }
 
-data class ContinueItem(val series: Series, val ref: EpisodeRef, val fraction: Float)
+data class ContinueItem(val series: Series, val ref: EpisodeRef, val fraction: Float) {
+    /** Minutes left of an episode stopped part-way; null when it hasn't been started or its length isn't known. */
+    val minutesLeft: Int?
+        get() = if (fraction <= 0f || ref.episode.d <= 0) null
+        else ((1f - fraction) * ref.episode.d / 60).toInt().coerceAtLeast(1)
+}
 
 /** Where "Play" should start for a series: the episode and the second to start at. */
 data class ResumePoint(val ref: EpisodeRef, val startSeconds: Int, val isContinue: Boolean)
@@ -285,6 +291,15 @@ class UserDataRepository(context: Context, private val scope: CoroutineScope) {
         return upTo + 1
     }
 
+    /**
+     * New episodes marked as watched from their notification. "Continue watching" moves on past
+     * them only when everything before them was watched too: otherwise it stays where it was.
+     */
+    fun markNewWatched(series: Series, videoIds: List<String>) = update { it.withNewWatched(series, videoIds) }
+
+    /** Saves now and waits for it (work done while the app may be closed at any moment). */
+    suspend fun save() = withContext(Dispatchers.IO) { writeCurrent() }
+
     fun removeFromHistory(seriesId: String) = update { it.copy(lastWatched = it.lastWatched - seriesId) }
 
     fun clearHistory() = update { it.copy(lastWatched = emptyMap(), progress = emptyMap(), watched = emptySet()) }
@@ -370,6 +385,21 @@ fun UserData.startSecondsFor(videoId: String): Int {
     val p = progress[videoId] ?: return 0
     return if (p.dur > 0 && p.dur - p.pos < 30) 0 else (p.pos - 3).coerceAtLeast(0)
 }
+
+/** See [UserDataRepository.markNewWatched]. */
+fun UserData.withNewWatched(series: Series, videoIds: List<String>, now: Long = System.currentTimeMillis()): UserData {
+    val last = videoIds.maxByOrNull { series.indexOf(it) } ?: return this
+    val before = series.allEpisodes.subList(0, videoIds.minOf { series.indexOf(it) }.coerceAtLeast(0))
+    val caughtUp = series.isShow || before.all { it.episode.v in watched }
+    return copy(
+        watched = watched + videoIds,
+        lastWatched = if (caughtUp) lastWatched + (series.id to LastWatched(last, now)) else lastWatched,
+    )
+}
+
+/** The [count] episodes added last: the newest of a programme, the last ones of a series. */
+fun Series.newest(count: Int): List<EpisodeRef> =
+    (if (isShow) allEpisodes.sortedBy { it.episode.p } else allEpisodes).takeLast(count)
 
 fun UserData.newEpisodes(series: Series): Int {
     val seen = seenCounts[series.id] ?: return 0

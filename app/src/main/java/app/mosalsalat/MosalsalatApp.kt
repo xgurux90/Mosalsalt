@@ -56,6 +56,16 @@ class MosalsalatApp : Application(), SingletonImageLoader.Factory {
             runCatching { Notifications.createChannel(this@MosalsalatApp) }
             runCatching { CatalogRefreshWorker.schedule(this@MosalsalatApp) }
             preconnect()
+            checkSharePage()
+        }
+    }
+
+    /** Whether shared links can go through the app's web page (left as it was when offline). */
+    private fun checkSharePage() {
+        if (!container.settings.sharePageCheckDue) return
+        runCatching {
+            container.http.newCall(Request.Builder().url(app.mosalsalat.util.ShareLinks.CHECK_URL).head().build())
+                .execute().use { container.settings.sharePageReady = it.isSuccessful }
         }
     }
 

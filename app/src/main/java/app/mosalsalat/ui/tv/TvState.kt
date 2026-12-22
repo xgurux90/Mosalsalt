@@ -36,7 +36,7 @@ class TvScreenMemory {
     val restore = FocusRequester()
 
     /** Search screen: typed text and keyboard layout. */
-    var text: String = ""
+    var text by mutableStateOf("")   // the open page follows it (a search sent from the phone)
     var latin: Boolean = false
 
     /** Series page: chosen season (-1 = the one being watched). */

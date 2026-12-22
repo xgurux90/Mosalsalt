@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>مسلسلات</title>
+<meta property="og:title" content="مسلسلات · Mosalsalat">
+<meta property="og:description" content="مسلسلات وبرامج وكرتون بالعربية · Arabic series, programmes and cartoons">
+<style>
+  :root { --page: #17090f; --card: #2a121c; --text: #f8ecec; --soft: #cdb3b8; --accent: #e8a93a; --on-accent: #241300; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px;
+         background: var(--page); color: var(--text); font: 17px/1.6 system-ui, "Segoe UI", Tahoma, sans-serif; }
+  main { width: 100%; max-width: 420px; background: var(--card); border-radius: 24px; padding: 32px 24px; text-align: center; }
+  .app { color: var(--accent); font-weight: 700; margin: 0 0 8px; }
+  h1 { font-size: 30px; line-height: 1.35; margin: 0 0 24px; overflow-wrap: anywhere; }
+  a.button { display: block; margin: 12px 0; padding: 14px 18px; border-radius: 16px; text-decoration: none; font-weight: 700;
+             color: var(--text); border: 1px solid #6b4450; }
+  a.main { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  a[hidden] { display: none; }
+  a:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+  small { display: block; font-weight: 400; opacity: .85; }
+  p.note { color: var(--soft); font-size: 14px; margin: 20px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <p class="app">مسلسلات · Mosalsalat</p>
+  <h1 id="title">مسلسلات وبرامج وكرتون</h1>
+  <a class="button main" id="open" hidden>افتح في التطبيق<small dir="ltr">Open in the app</small></a>
+  <a class="button" id="youtube" hidden rel="noreferrer">شاهد على يوتيوب<small dir="ltr">Watch on YouTube</small></a>
+  <a class="button" href="https://github.com/xgurux90/Mosalsalt/releases/latest">حمّل التطبيق<small dir="ltr">Get the app (Android)</small></a>
+  <p class="note">التطبيق لهواتف أندرويد وأجهزة التلفاز.</p>
+</main>
+<script>
+  // Everything in the address is checked before use: only plain ids become links, and the name is only ever text.
+  const q = new URLSearchParams(location.search);
+  const pick = (name, form) => form.test(q.get(name) || "") ? q.get(name) : null;
+  const id = pick("s", /^[a-z0-9]{2,40}$/);
+  const list = pick("p", /^[\w-]{10,60}$/);
+  const video = pick("v", /^[\w-]{11}$/);
+  const title = (q.get("t") || "").slice(0, 80);
+  if (id && title) { document.getElementById("title").textContent = title; document.title = title + " · مسلسلات"; }
+  if (id && /Android/i.test(navigator.userAgent)) {
+    // Opens the installed app; without it, the browser stays on this page.
+    const open = document.getElementById("open");
+    open.href = `intent://series/${id}#Intent;scheme=mosalsalat;package=app.mosalsalat;S.browser_fallback_url=${encodeURIComponent(location.href)};end`;
+    open.hidden = false;
+  }
+  if (list || video) {
+    const yt = document.getElementById("youtube");
+    yt.href = list ? `https://www.youtube.com/playlist?list=${list}` : `https://www.youtube.com/watch?v=${video}`;
+    yt.hidden = false;
+  }
+</script>
+</body>
+</html>

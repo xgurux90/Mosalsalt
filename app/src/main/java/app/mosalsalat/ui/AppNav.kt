@@ -47,7 +47,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -286,6 +299,28 @@ private fun NavGraphBuilder.screen(
     }
 }
 
+/** A tab's icon (lit in the accent colour while it is the current one) with its name under it. */
+@Composable
+private fun TabFace(tab: Tab, selected: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .background(if (selected) colors.primary else Color.Transparent, RoundedCornerShape(14.dp))
+            .padding(horizontal = 16.dp, vertical = 3.dp),
+    ) {
+        Icon(tab.icon, null, tint = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+            modifier = Modifier.size(22.dp))
+    }
+    Text(
+        stringResource(tab.label),
+        style = MaterialTheme.typography.labelMedium,
+        color = if (selected) colors.primary else colors.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp),
+    )
+}
+
 /**
  * The bottom bar: a rounded bar floating over the page, in the theme's colours, with the
  * current tab lit in the accent colour. It slides away (by [hidden], drawn only: nothing is
@@ -314,28 +349,54 @@ private fun FloatingBar(currentTab: String, hidden: State<Float>, onTab: (String
                             .padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(
-                            Modifier
-                                .background(if (selected) colors.primary else Color.Transparent, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 16.dp, vertical = 3.dp),
-                        ) {
-                            Icon(tab.icon, null, tint = if (selected) colors.onPrimary else colors.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp))
-                        }
-                        Text(
-                            stringResource(tab.label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) colors.primary else colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp),
-                        )
+                        TabFace(tab, selected)
                     }
                 }
             }
         }
     }
 }
+
+/**
+ * Tablets, unfolded phones and phones lying down: the tabs in a menu down the side instead of a
+ * bar at the bottom, so the page keeps its height. It stays while the page scrolls.
+ */
+@Composable
+private fun SideMenu(currentTab: String, onTab: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surfaceContainer, contentColor = colors.onSurface) {
+        Column(
+            Modifier
+                .fillMaxHeight()
+                .windowInsetsPadding(
+                    WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+                )
+                .width(SIDE_MENU_WIDTH)
+                .verticalScroll(rememberScrollState())
+                .selectableGroup()
+                .padding(horizontal = 6.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            tabs.forEach { tab ->
+                val selected = currentTab == tab.route
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .selectable(selected = selected, onClick = { onTab(tab.route) }, role = Role.Tab)
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) { TabFace(tab, selected) }
+            }
+        }
+    }
+}
+
+private val SIDE_MENU_WIDTH = 88.dp
+
+/** From this width the tabs are in a menu at the side. */
+const val SIDE_MENU_FROM_DP = 600
 
 @Composable
 fun AppRoot(
@@ -466,12 +527,27 @@ fun AppRoot(
         }
     }
 
+    // Wide screens: the tabs are down the side, and only the offline notice is at the bottom.
+    val sideMenu = LocalConfiguration.current.screenWidthDp >= SIDE_MENU_FROM_DP
+    val layoutDirection = LocalLayoutDirection.current
     CompositionLocalProvider(LocalPhonePlayerHost provides playerHost) {
+    Row(Modifier.fillMaxSize()) {
+    if (sideMenu && showBar) SideMenu(currentTab, onTab = { nav.tab(it) })
     Scaffold(
+        modifier = Modifier.weight(1f),
         bottomBar = {
-            if (showBar) FloatingBar(currentTab, barShift.asState(), onTab = { nav.tab(it) })
+            if (showBar && sideMenu) {
+                Column(Modifier.navigationBarsPadding()) { app.mosalsalat.ui.components.OfflineBanner() }
+            } else if (showBar) {
+                FloatingBar(currentTab, barShift.asState(), onTab = { nav.tab(it) })
+            }
         },
-    ) { padding ->
+    ) { inner ->
+        // The menu already keeps clear of the system bars on its side.
+        val padding = if (!sideMenu || !showBar) inner else PaddingValues(
+            top = inner.calculateTopPadding(), bottom = inner.calculateBottomPadding(),
+            end = inner.calculateEndPadding(layoutDirection),
+        )
         SharedTransitionLayout {
             CompositionLocalProvider(
                 LocalSharedScope provides this,
@@ -541,6 +617,7 @@ fun AppRoot(
                 }
             }
         }
+    }
     }
     }
 }

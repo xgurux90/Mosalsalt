@@ -76,6 +76,8 @@ import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
 import app.mosalsalat.core.ArabicText
 import app.mosalsalat.core.Filter
+import app.mosalsalat.core.Series
+import androidx.compose.ui.platform.LocalConfiguration
 import app.mosalsalat.ui.Nav
 import app.mosalsalat.ui.components.EmptyArt
 import app.mosalsalat.ui.components.EmptyState
@@ -112,6 +114,7 @@ fun SearchScreen(nav: Nav) {
     }
     val speakPrompt = stringResource(R.string.voice_search)
     val lang = currentLocale().language
+    val wide = LocalConfiguration.current.screenWidthDp >= app.mosalsalat.ui.SIDE_MENU_FROM_DP
 
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -158,7 +161,7 @@ fun SearchScreen(nav: Nav) {
             LaunchedEffect(index, key) {
                 found = withContext(Dispatchers.Default) {
                     val r = index.search.search(debounced, filter)
-                    val empty = r.series.isEmpty() && r.people.isEmpty()
+                    val empty = r.isEmpty
                     Found(
                         key, r,
                         if (empty && debounced.isNotBlank()) index.search.didYouMean(debounced) else null,
@@ -173,7 +176,8 @@ fun SearchScreen(nav: Nav) {
                 val trending = app.mosalsalat.ui.components.rememberCached("s.trending", index) {
                     Discover.topThisWeek(index.catalog.series.filter { !it.isFragment })
                 }
-                val genreRows = remember(index) { index.genres.take(12).chunked(2) }
+                val across = if (wide) 4 else 2
+                val genreRows = remember(index, across) { index.genres.take(12).chunked(across) }
                 LazyColumn(contentPadding = PaddingValues(bottom = 24.dp + LocalBarSpace.current)) {
                     if (user.recentSearches.isNotEmpty()) {
                         item(key = "recent") {
@@ -203,11 +207,11 @@ fun SearchScreen(nav: Nav) {
                     items(genreRows.size, key = { "genres-$it" }) { r ->
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             genreRows[r].forEachIndexed { i, g ->
-                                GenreTile(genreLabel(g.value), r * 2 + i, Modifier.weight(1f)) {
+                                GenreTile(genreLabel(g.value), r * across + i, Modifier.weight(1f)) {
                                     nav.browse(Filter(genres = setOf(g.value)))
                                 }
                             }
-                            if (genreRows[r].size == 1) Spacer(Modifier.weight(1f))
+                            repeat(across - genreRows[r].size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                     item(key = "tip") {
@@ -219,7 +223,7 @@ fun SearchScreen(nav: Nav) {
                         )
                     }
                 }
-            } else if (result.series.isEmpty() && result.people.isEmpty() && found.key == key) {
+            } else if (result.isEmpty && found.key == key) {
                 val guess = found.guess
                 EmptyState(stringResource(R.string.search_no_results), stringResource(R.string.search_tip), art = EmptyArt.SEARCH) {
                     guess?.let { g ->
@@ -262,23 +266,45 @@ fun SearchScreen(nav: Nav) {
                             }
                         }
                     }
-                    item {
-                        SectionHeader(plural(R.plurals.series_count, result.series.size, result.series.size))
+                    fun openHit(s: Series) {
+                        container.userData.addRecentSearch(query)
+                        nav.openSeries(s.id)
                     }
-                    items(result.series, key = { it.series.id }, contentType = { "hit" }) { hit ->
-                        SeriesListItem(
-                            hit.series,
-                            onClick = {
-                                container.userData.addRecentSearch(query)
-                                nav.openSeries(hit.series.id)
-                            },
-                            subtitle = hit.matchedPerson?.let { stringResource(R.string.search_matched_person, it) },
-                        )
+                    val across = if (wide) 2 else 1
+                    if (result.series.isNotEmpty()) {
+                        item {
+                            SectionHeader(plural(R.plurals.series_count, result.series.size, result.series.size))
+                        }
+                        items(result.series.chunked(across), key = { it.first().series.id }, contentType = { "hit" }) { row ->
+                            ListRow(row, across) { hit ->
+                                SeriesListItem(
+                                    hit.series,
+                                    onClick = { openHit(hit.series) },
+                                    subtitle = hit.matchedPerson?.let { stringResource(R.string.search_matched_person, it) },
+                                )
+                            }
+                        }
+                    }
+                    // A description ("طبيب في دمشق القديمة"): series whose story has those words.
+                    if (result.story.isNotEmpty()) {
+                        item { SectionHeader(stringResource(R.string.search_by_story)) }
+                        items(result.story.chunked(across), key = { "story-" + it.first().id }, contentType = { "hit" }) { row ->
+                            ListRow(row, across) { s -> SeriesListItem(s, onClick = { openHit(s) }) }
+                        }
                     }
                 }
             }
             }
         }
+    }
+}
+
+/** One row of results: one across on phones, two on wide screens. */
+@Composable
+private fun <T> ListRow(row: List<T>, across: Int, content: @Composable (T) -> Unit) {
+    Row(Modifier.fillMaxWidth()) {
+        row.forEach { Box(Modifier.weight(1f)) { content(it) } }
+        repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 

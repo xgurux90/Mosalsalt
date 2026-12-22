@@ -73,6 +73,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
+                <!-- From a web page too: shared links open the series here (docs/index.html). -->
+                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="mosalsalat" android:host="series" />
             </intent-filter>
             <meta-data
@@ -90,6 +92,11 @@
             android:authorities="${applicationId}.search"
             android:exported="true"
             android:readPermission="android.permission.GLOBAL_SEARCH" />
+
+        <!-- "Mark as watched" on a new-episode notification. -->
+        <receiver
+            android:name=".data.NotificationActions"
+            android:exported="false" />
 
         <receiver
             android:name=".widget.ContinueWidgetReceiver"
