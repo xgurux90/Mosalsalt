@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.ui.semantics.heading
 
 import androidx.compose.ui.semantics.semantics
@@ -69,7 +71,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -290,11 +291,14 @@ fun TvMyListScreen(nav: TvNav) {
         ScreenTitle(stringResource(R.string.nav_mylist))
         // Today's new episodes from My List, one after another (across series).
         val today = remember(index, user.myList, user.watched) { app.mosalsalat.data.PlayQueue.todayCount(index, user) }
-        if (today > 0) {
-            Row(Modifier.padding(start = TvPadH, bottom = 12.dp)) {
+        val moments = user.savedMoments.isNotEmpty()
+        Row(Modifier.padding(start = TvPadH, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (today > 0) {
                 TvButton(stringResource(R.string.today_episodes, today), Icons.AutoMirrored.Filled.PlaylistPlay, primary = true,
                     onClick = { app.mosalsalat.data.PlayQueue.today(index, user)?.let { (sid, vid) -> nav.playInSeries(index.byId[sid], sid, vid) } })
             }
+            TvButton(stringResource(R.string.schedule_title), Icons.Filled.CalendarMonth, onClick = { nav.go(TvDest.Schedule) })
+            if (moments) TvButton(stringResource(R.string.moments_title), Icons.Filled.Bookmark, onClick = { nav.go(TvDest.Moments) })
         }
         if (mine.isEmpty() && history.isEmpty() && user.activeLists.none { it.second.items.isNotEmpty() }) {
             Column(Modifier.fillMaxWidth().padding(TvPadH), horizontalAlignment = Alignment.CenterHorizontally) {

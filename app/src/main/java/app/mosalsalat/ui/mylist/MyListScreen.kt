@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.mylist
 
+import androidx.compose.material.icons.filled.CalendarMonth
 import app.mosalsalat.ui.components.SwipeAction
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,7 +80,8 @@ fun MyListScreen(nav: Nav) {
     val container = LocalContainer.current
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val user by container.userData.data.collectAsStateWithLifecycle()
-    LoadEpisodes(user.lastWatched.keys + user.myList.keys)   // history and list need their episodes
+    // (history, the list and saved scenes need their episodes)
+    LoadEpisodes(user.lastWatched.keys + user.myList.keys + user.savedMoments.map { it.seriesId })
     // Opened from "See all" on Continue watching: the History tab.
     var tab by rememberSaveable { mutableIntStateOf(if (MyListStart.history) 1 else 0) }
     LaunchedEffect(Unit) { MyListStart.history = false }
@@ -89,16 +91,34 @@ fun MyListScreen(nav: Nav) {
     val scope = rememberCoroutineScope()
     val undoText = stringResource(R.string.undo)
     val removedText = stringResource(R.string.history_removed)
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_mylist), Modifier.semantics { heading() }) }) }) { padding ->
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, topBar = {
+        TopAppBar(
+            title = { Text(stringResource(R.string.nav_mylist), Modifier.semantics { heading() }) },
+            actions = {
+                IconButton(onClick = nav::schedule) { Icon(Icons.Filled.CalendarMonth, stringResource(R.string.schedule_title)) }
+            },
+        )
+    }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             PrimaryTabRow(selectedTabIndex = tab) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.nav_mylist)) })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.history)) })
                 Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(R.string.lists_title)) })
+                Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text(stringResource(R.string.moments_title)) })
             }
             if (index != null && tab == 2) {
                 LoadEpisodes(remember(user.lists) { user.activeLists.flatMap { it.second.items.keys } })
                 ListsTab(nav, index, user)
+            } else if (index != null && tab == 3) {
+                val momentRemoved = stringResource(R.string.moment_removed)
+                MomentsTab(index, user, onPlay = { nav.play(it.seriesId, it.videoId, it.second) }, onRemove = { m ->
+                    container.userData.removeMoment(m)
+                    scope.launch {
+                        snackbar.currentSnackbarData?.dismiss()
+                        val r = snackbar.showSnackbar(momentRemoved, undoText, duration = SnackbarDuration.Short)
+                        if (r == SnackbarResult.ActionPerformed) container.userData.restoreMoment(m)
+                    }
+                })
             } else if (index != null && tab == 0) {
                 var sort by remember {
                     mutableStateOf(MyListSort.entries.find { it.name == container.settings.myListSort } ?: MyListSort.ADDED)

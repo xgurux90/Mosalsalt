@@ -181,6 +181,34 @@ class PhoneFeatureTest {
         F.assertNoCrash()
     }
 
+    /** A saved scene is listed in My List and opens the player; the week's schedule opens from there too. */
+    @Test fun momentsAndSchedule() {
+        ActivityScenario.launch(MainActivity::class.java).use { F.waitForCatalog(rule) }
+        val series = F.seriesWithEpisodes(rule)
+        val user = F.app.container.userData
+        val video = series.allEpisodes.first().episode.v
+        user.saveMoment(series.id, video, 754)
+        ActivityScenario.launch<MainActivity>(F.intent().setAction(MainActivity.ACTION_MY_LIST)).use {
+            val schedule = hasContentDescription(F.str(R.string.schedule_title))
+            rule.waitUntil(20_000) { rule.onAllNodes(schedule).fetchSemanticsNodes().isNotEmpty() }
+            rule.onAllNodes(schedule).onFirst().performClick()
+            val mine = hasText(F.str(R.string.schedule_mine))
+            rule.waitUntil(15_000) { rule.onAllNodes(mine).fetchSemanticsNodes().isNotEmpty() }
+            F.device.pressBack()
+            val tab = hasText(F.str(R.string.moments_title))
+            rule.waitUntil(15_000) { rule.onAllNodes(tab).fetchSemanticsNodes().isNotEmpty() }
+            rule.onAllNodes(tab).onFirst().performClick()
+            val row = hasText(series.title) and hasClickAction()
+            rule.waitUntil(20_000) { rule.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() }
+            rule.onAllNodes(row).onFirst().performClick()
+            val lock = hasContentDescription(F.str(R.string.lock_screen))
+            rule.waitUntil(30_000) { rule.onAllNodes(lock).fetchSemanticsNodes().isNotEmpty() }
+            Log.i("PERF", "Feature phone: a saved scene opens the player")
+        }
+        user.data.value.savedMoments.forEach { user.removeMoment(it) }
+        F.assertNoCrash()
+    }
+
     @Test fun iconShortcutsOpenTheirPage() {
         ActivityScenario.launch<MainActivity>(F.intent().setAction(MainActivity.ACTION_MY_LIST)).use {
             F.waitForCatalog(rule)

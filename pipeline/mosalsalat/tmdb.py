@@ -7,6 +7,7 @@ import time
 import requests
 
 from .arabic import has_arabic, normalize
+from .names import latin_key
 from .parsing import english_key
 
 log = logging.getLogger(__name__)
@@ -15,6 +16,8 @@ IMG = "https://image.tmdb.org/t/p/"
 
 ARAB_COUNTRIES = {"SY", "EG", "JO", "LB", "PS", "IQ", "SA", "KW", "AE", "QA", "BH", "OM", "YE",
                   "MA", "DZ", "TN", "LY", "SD"}
+
+PROGRAMME_GENRES = {10767, 10764, 10763, 99, 10762, 10751, 35}   # talk, reality, news, documentary, kids, family, comedy
 
 
 class Tmdb:
@@ -92,6 +95,40 @@ class Tmdb:
         if not best or best_score < 0.8:
             return None
         return self.details(best["id"])
+
+    def find_original(self, names: list[str], year_hint: int | None, cartoon: bool = False) -> dict | None:
+        """A dubbed series by its original name ("Kızılcık Şerbeti"): the name has to be exactly
+        that (accents aside). Among namesakes an animated one is taken for a [cartoon] (and the
+        other way round), then the one from about [year_hint], then the best known."""
+        for name in names:
+            data = self._get("search/tv", query=name, language="en", include_adult="false")
+            want, hits = latin_key(name), []
+            for r in (data or {}).get("results", [])[:10]:
+                if want not in (latin_key(r.get("name", "")), latin_key(r.get("original_name", ""))):
+                    continue
+                if r.get("original_language") == "ar":
+                    continue
+                same_kind = cartoon == (16 in (r.get("genre_ids") or []))
+                year = (r.get("first_air_date") or "")[:4]
+                near = bool(year_hint and year.isdigit() and abs(int(year) - year_hint) <= 1)
+                hits.append((same_kind, near, r.get("vote_count") or 0, r.get("popularity") or 0, r["id"]))
+            if hits:
+                return self.details(max(hits)[4])
+        return None
+
+    def find_programme(self, title: str, countries: list[str]) -> dict | None:
+        """An Arabic TV programme by its exact name. TMDB must file it as a programme (talk,
+        reality, documentary, news, kids, comedy...), so a drama of the same name isn't taken."""
+        data = self._get("search/tv", query=title, language="ar", include_adult="false")
+        want = normalize(title).replace(" ", "")
+        for r in (data or {}).get("results", [])[:10]:
+            genres = set(r.get("genre_ids") or [])
+            origin = set(r.get("origin_country") or [])
+            if r.get("original_language") == "ar" and genres & PROGRAMME_GENRES and not genres & {18, 16, 80, 9648} \
+                    and (not origin or not countries or origin & set(countries)) \
+                    and want in {normalize(n).replace(" ", "") for n in (r.get("name", ""), r.get("original_name", ""))}:
+                return self.details(r["id"])
+        return None
 
     def details(self, tv_id: int) -> dict | None:
         d = self._get(f"tv/{tv_id}", language="ar", append_to_response="aggregate_credits,translations")

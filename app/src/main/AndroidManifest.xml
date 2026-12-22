@@ -111,6 +111,18 @@
                 android:resource="@xml/continue_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.NewEpisodesWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_new_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/new_episodes_widget_info" />
+        </receiver>
+
         <!-- Stores the in-app language choice on Android 12 and older. -->
         <service
             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"

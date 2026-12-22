@@ -121,6 +121,8 @@ private fun TvDest.label(): String = when (this) {
     TvDest.Dedication -> "dedication"
     TvDest.Licenses -> "licences"
     TvDest.Ramadan -> "ramadan"
+    TvDest.Schedule -> "schedule"
+    TvDest.Moments -> "moments"
     is TvDest.Detail -> "series $id"
     is TvDest.Person -> "person"
     is TvDest.Play -> "player $videoId"
@@ -136,9 +138,12 @@ sealed interface TvDest {
     data object Dedication : TvDest
     data object Licenses : TvDest
     data object Ramadan : TvDest
+    data object Schedule : TvDest
+    data object Moments : TvDest
     data class Detail(val id: String) : TvDest
     data class Person(val name: String) : TvDest
-    data class Play(val seriesId: String, val videoId: String) : TvDest
+    /** [at]: the second to start at (a saved scene), else where the viewer left off. */
+    data class Play(val seriesId: String, val videoId: String, val at: Int? = null) : TvDest
 }
 
 /**
@@ -191,9 +196,11 @@ class TvNav(start: List<TvDest>) {
             TvDest.Dedication -> "dedication"
             TvDest.Licenses -> "licenses"
             TvDest.Ramadan -> "ramadan"
+            TvDest.Schedule -> "schedule"
+            TvDest.Moments -> "moments"
             is TvDest.Detail -> "detail:" + d.id
             is TvDest.Person -> "person:" + d.name
-            is TvDest.Play -> "play:" + d.seriesId + ":" + d.videoId
+            is TvDest.Play -> "play:" + d.seriesId + ":" + d.videoId + (d.at?.let { ":$it" } ?: "")
         }
 
         private fun decode(s: String): TvDest? {
@@ -207,9 +214,11 @@ class TvNav(start: List<TvDest>) {
                 "dedication" -> TvDest.Dedication
                 "licenses" -> TvDest.Licenses
                 "ramadan" -> TvDest.Ramadan
+                "schedule" -> TvDest.Schedule
+                "moments" -> TvDest.Moments
                 "detail" -> TvDest.Detail(rest)
                 "person" -> TvDest.Person(rest)
-                "play" -> rest.split(':', limit = 2).takeIf { it.size == 2 }?.let { TvDest.Play(it[0], it[1]) }
+                "play" -> rest.split(':').takeIf { it.size >= 2 }?.let { TvDest.Play(it[0], it[1], it.getOrNull(2)?.toIntOrNull()) }
                 else -> null
             }
         }
@@ -262,6 +271,7 @@ fun TvRoot(
     openSeries: String? = null,
     openSearch: String? = null,
     openPerson: String? = null,
+    openMyList: Boolean = false,
     onDeepLinkHandled: () -> Unit = {},
 ) {
     val container = LocalContainer.current
@@ -362,9 +372,13 @@ fun TvRoot(
     }
 
     // From the Google TV home row or the TV's own search: open that series (or Search).
-    LaunchedEffect(openSeries, openSearch, openPerson) {
-        if (openSeries == null && openSearch == null && openPerson == null) return@LaunchedEffect
+    LaunchedEffect(openSeries, openSearch, openPerson, openMyList) {
+        if (openSeries == null && openSearch == null && openPerson == null && !openMyList) return@LaunchedEffect
         onDeepLinkHandled()
+        if (openMyList) {
+            nav.top(TvDest.MyList)
+            return@LaunchedEffect
+        }
         if (openPerson != null) {
             nav.top(TvDest.Section(null))
             nav.go(TvDest.Person(openPerson))
@@ -524,9 +538,11 @@ private fun ScreenContent(nav: TvNav, dest: TvDest) {
         TvDest.Dedication -> TvDedicationScreen(nav)
         TvDest.Licenses -> TvLicensesScreen()
         TvDest.Ramadan -> TvRamadanScreen(nav)
+        TvDest.Schedule -> TvScheduleScreen(nav)
+        TvDest.Moments -> TvMomentsScreen(nav)
         is TvDest.Detail -> TvSeriesScreen(nav, dest.id)
         is TvDest.Person -> TvPersonScreen(nav, dest.name)
-        is TvDest.Play -> TvPlayerScreen(nav, dest.seriesId, dest.videoId)
+        is TvDest.Play -> TvPlayerScreen(nav, dest.seriesId, dest.videoId, dest.at)
     }
 }
 

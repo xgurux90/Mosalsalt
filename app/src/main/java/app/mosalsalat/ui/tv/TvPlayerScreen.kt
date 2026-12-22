@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.data.isLookBack
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.ui.text.style.TextOverflow
@@ -24,13 +26,11 @@ import app.mosalsalat.data.KidsMeter
 import app.mosalsalat.data.WatchNext
 import app.mosalsalat.data.PlayQueue
 import android.text.format.DateFormat
-import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -94,7 +94,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mosalsalat.LocalContainer
@@ -107,10 +106,7 @@ import coil3.compose.AsyncImage
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFramePlayerOptions
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.utils.YouTubePlayerTracker
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.utils.loadOrCueVideo
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
 import kotlinx.coroutines.delay
 import java.util.Date
 import kotlin.math.abs
@@ -125,7 +121,7 @@ private val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
 private val SLEEPS = listOf<Int?>(null, 0, 30, 60, 90)
 
 @Composable
-fun TvPlayerScreen(nav: TvNav, seriesId: String, videoId: String) {
+fun TvPlayerScreen(nav: TvNav, seriesId: String, videoId: String, startAt: Int? = null) {
     val container = LocalContainer.current
     val state by container.catalog.state.collectAsStateWithLifecycle()
     val series = state.index?.byId?.get(seriesId)
@@ -139,18 +135,20 @@ fun TvPlayerScreen(nav: TvNav, seriesId: String, videoId: String) {
         // Hand the episode to the YouTube app (native playback) and come back here afterwards.
         LaunchedEffect(seriesId, videoId) {
             val ref = series.find(videoId) ?: series.allEpisodes.first()
-            val start = container.userData.data.value.startSecondsFor(ref.episode.v)
-            container.userData.saveProgress(series.id, ref.episode.v, start.coerceAtLeast(1), ref.episode.d)
+            val start = startAt ?: container.userData.data.value.startSecondsFor(ref.episode.v)
+            if (startAt == null || !container.userData.data.value.isLookBack(series.id, ref.episode.v, startAt)) {
+                container.userData.saveProgress(series.id, ref.episode.v, start.coerceAtLeast(1), ref.episode.d)
+            }
             YouTubeLinks.open(context, ref.episode.v, ref.season.playlistId, ref.indexInSeason, start)
             nav.back()
         }
     } else {
-        TvPlayer(nav, series, videoId)
+        TvPlayer(nav, series, videoId, startAt)
     }
 }
 
 @Composable
-private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
+private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String, startAt: Int?) {
     val context = LocalContext.current
     val container = LocalContainer.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -187,7 +185,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     var overlay by remember { mutableStateOf(true) }
     var controlsRowFocused by remember { mutableStateOf(false) }
     var lastInput by remember { mutableStateOf(System.currentTimeMillis()) }
-    var speed by remember { mutableFloatStateOf(container.settings.playbackSpeed) }
+    var speed by remember { mutableFloatStateOf(container.userData.data.value.speedOf(series.id)) }
     var sleep by remember { mutableStateOf<Int?>(null) }
     var reportOpen by remember { mutableStateOf(false) }
     if (reportOpen) {
@@ -222,8 +220,12 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     val currentNext by rememberUpdatedState(next)
     val currentNextElsewhere by rememberUpdatedState(nextElsewhere)
     val currentSpeed by rememberUpdatedState(speed)
+    // Opened at a saved scene: looking back leaves "Continue watching" where it was.
+    val lookingBack = { vid: String, at: Int ->
+        startAt != null && vid == initialVideoId && container.userData.data.value.isLookBack(series.id, vid, at)
+    }
     val onEnded by rememberUpdatedState {
-        container.userData.markFinished(series.id, currentRef.episode.v)
+        if (!lookingBack(currentRef.episode.v, Int.MAX_VALUE)) container.userData.markFinished(series.id, currentRef.episode.v)
         when {
             sleep == 0 -> { sleep = null; overlay = true }
             countdown != null -> {}   // already counting down (from the end credits)
@@ -239,7 +241,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         // A backup copy counts as the episode itself.
         val vid = (tracker.videoId ?: currentRef.episode.v).let { if (it in currentRef.episode.alternates) currentRef.episode.v else it }
         val dur = tracker.videoDuration.toInt().takeIf { it > 0 } ?: currentRef.episode.d
-        if (series.find(vid) != null && sec > 1f) container.userData.saveProgress(series.id, vid, sec.toInt(), dur)
+        if (series.find(vid) != null && sec > 1f && !lookingBack(vid, sec.toInt())) container.userData.saveProgress(series.id, vid, sec.toInt(), dur)
     }
     val setSecond: (Int) -> Unit = { if (it != second) second = it }
     val setDuration: (Int) -> Unit = { duration = it }
@@ -313,8 +315,8 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
         duration = ref.episode.d
         p.unMute()   // after a muted preview on Home
         if (ref.episode.embeddable || altIndex > 0) {
-            p.loadOrCueVideo(lifecycleOwner.lifecycle, playingVid,
-                container.userData.data.value.startSecondsFor(ref.episode.v).toFloat())
+            val from = startAt?.takeIf { ref.episode.v == initialVideoId } ?: container.userData.data.value.startSecondsFor(ref.episode.v)
+            p.loadOrCueVideo(lifecycleOwner.lifecycle, playingVid, from.toFloat())
         } else {
             p.pause()
             overlay = true
@@ -388,7 +390,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
     LaunchedEffect(inCredits) {
         if (inCredits && countdown == null && sleep != 0 && container.settings.autoplayNext &&
             (next != null || nextElsewhere != null) && autoplayStreak < STILL_WATCHING_AFTER) {
-            container.userData.markFinished(series.id, ref.episode.v)
+            if (!lookingBack(ref.episode.v, Int.MAX_VALUE)) container.userData.markFinished(series.id, ref.episode.v)
             countdown = AUTOPLAY_SECONDS
         }
     }
@@ -597,10 +599,19 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
                                     Icons.Filled.Speed,
                                     onClick = {
                                         speed = SPEEDS[(SPEEDS.indexOf(speed) + 1).mod(SPEEDS.size)]
-                                        container.settings.playbackSpeed = speed
+                                        container.userData.setSpeed(series.id, speed)
                                         player?.setPlaybackRate(rateFor(speed))
                                     },
                                 )
+                            }
+                            item {
+                                val saved = stringResource(R.string.moment_saved)
+                                val zero = app.mosalsalat.ui.zeroDigit(app.mosalsalat.ui.currentLocale())
+                                TvButton(stringResource(R.string.moment_save), Icons.Filled.BookmarkAdd, onClick = {
+                                    container.userData.saveMoment(series.id, ref.episode.v, second)
+                                    val time = app.mosalsalat.ui.withDigits(app.mosalsalat.ui.mylist.clockText(second), zero)
+                                    android.widget.Toast.makeText(context, saved.format(time), android.widget.Toast.LENGTH_SHORT).show()
+                                })
                             }
                             item {
                                 // Subtitles: Off -> Arabic -> English. YouTube's player takes this when it

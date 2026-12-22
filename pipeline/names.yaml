@@ -1,0 +1,102 @@
+# Names the videos themselves don't give away (read by mosalsalat/names.py).
+#
+# original:  a dubbed or translated title -> its original name, as TMDB lists it. Used to find
+#            its poster, year, story and cast. Several names can be given: [first, second].
+#            Turkish series whose videos say "Kızılcık Şerbeti 1. Bölüm" don't need a line.
+# dramas:    Arab dramas uploaded by general TV channels, whose lists would otherwise be taken
+#            for programmes. Only the list's episode numbers decide the order then.
+original:
+  # Turkish
+  الطبيب المعجزة: Mucize Doktor
+  السلطانة كوسم: "Muhteşem Yüzyıl: Kösem"
+  حريم السلطان: Muhteşem Yüzyıl
+  القرن العظيم: Muhteşem Yüzyıl
+  فضيلة هانم و بناتها: Fazilet Hanım ve Kızları
+  ابنة السفير: Sefirin Kızı
+  الياقة المغبرة: Tozluyaka
+  طبيب البلدة: Kasaba Doktoru
+  السبورة السوداء: Kara Tahta
+  غول جمال: Gülcemal
+  يكفي: Yeter
+  رامو: Ramo
+  أخي العائلة امتحان: A.B.İ.
+  # Indian, Iranian, Asian, Latin American
+  جودا اكبر: Jodha Akbar
+  ومن الحب ما قتل: Swaragini
+  النبي يوسف الصديق: [Prophet Joseph, Yousuf-e Payambar]
+  المختار الثقفي: Mokhtarnameh
+  أسطورة بروس لى: The Legend of Bruce Lee
+  أسطورة البحر الأزرق: The Legend of the Blue Sea
+  ماريمار: Marimar
+  ارجنتيني لالولا: Lalola
+  الأرجنتيني الؤلؤة السوداء: Perla Negra
+  # Cartoons
+  زينه ونحول: Maya the Bee
+  مغامرات عدنان و لينا: Future Boy Conan
+  مغامرات فيكي الفايكنج: Vicky the Viking
+  هايدي (انمي): "Heidi, Girl of the Alps"
+  أنا وأخي: [Baby and Me, Aka-chan to Boku]
+  فندق ترانسيلفانيا: "Hotel Transylvania: The Series"
+  كيف تدرب تنينك: DreamWorks Dragons
+  ميراكلوس: "Miraculous: Tales of Ladybug & Cat Noir"
+  ميراكيلوس: "Miraculous: Tales of Ladybug & Cat Noir"
+  فلاد ونيكي: Vlad and Niki
+  بلوي: Bluey
+  شون الشيب: Shaun the Sheep
+  من سامي رجل الإطفاء: Fireman Sam
+  بن تن: Ben 10
+  فتيات القوة: The Powerpuff Girls
+  غامبول: The Amazing World of Gumball
+  صوفيا الأولى: Sofia the First
+  أوم نوم: Om Nom Stories
+  بيبا بيج: Peppa Pig
+  الدالتون بالعربية: The Daltons
+  سلغتيرا: Slugterra
+  يو كاي واتش: Yo-kai Watch
+  بلايز والشاحنات العملاقة: Blaze and the Monster Machines
+  حكايات جنجر: As Told by Ginger
+  الوالدان السحريان: The Fairly OddParents
+  سوبر وينغز: Super Wings
+  بي باتل بيرست تيربو: Beyblade Burst
+  بي باتل بيرست رايز: Beyblade Burst
+  بي باتل بيرست ايفولوشن: Beyblade Burst
+  بيباتل بريست: Beyblade Burst
+  منتقمو طوكيو: Tokyo Revengers
+  أبراج مالوري: Malory Towers
+  # English cartoons listed under a channel's own wording
+  MLP FIM: "My Little Pony: Friendship Is Magic"
+  Bluey Wiki Bluey: Bluey
+  Mickey Mouse Roadster Racers: [Mickey Mouse Roadster Racers, Mickey and the Roadster Racers]
+  SUPERWINGS2: Super Wings
+  SUPERWINGS6: Super Wings
+  SUPERWINGS7: Super Wings
+  SUPERWINGS8: Super Wings
+  SUPERWINGS Top5: Super Wings
+  Superwings Highlight: Super Wings
+  Octonauts in the right order: [The Octonauts, Octonauts]
+  The Jungle Book Show: The Jungle Book
+  PJ Masks Funny Colors: PJ Masks
+  Oggy And The Cockroaches With The End Credits: Oggy and the Cockroaches
+  Oggy And The Cockroaches Halloween: Oggy and the Cockroaches
+  LEGO CITY Adventures 4: LEGO City Adventures
+  LEGO Ninjago Decoded: [LEGO Ninjago Decoded, Ninjago]
+  MonKartTV: Monkart
+  Robocar POLI Rescue Tool: Robocar POLI
+  Dino Rescue Team: Robocar POLI
+
+dramas:
+  - أولاد مفيدة
+  - دنيا أخرى
+  - الفوندو
+  - مكتوب
+  - تاج الحاضرة
+  - انشالله مبروك
+  - الرباعة
+  - صفي قلبك
+  - زين وتيم
+  - بنات المحروسة
+  - فضيلة هانم و بناتها
+  - السلطانة كوسم
+  - حريم السلطان
+  - ومن الحب ما قتل
+  - للموت

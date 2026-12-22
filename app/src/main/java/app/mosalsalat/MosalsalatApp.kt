@@ -26,6 +26,7 @@ import app.mosalsalat.data.DataSaver
 import app.mosalsalat.data.DataSaverInterceptor
 import app.mosalsalat.data.Notifications
 import app.mosalsalat.data.ProfileStore
+import app.mosalsalat.data.SeriesSpeed
 import app.mosalsalat.data.Settings
 import app.mosalsalat.data.UserDataRepository
 import kotlinx.coroutines.CoroutineScope
@@ -147,6 +148,12 @@ class AppContainer(app: Application) {
     val profiles = ProfileStore(app, userData, catalog)
 
     init {
+        // Older versions had one speed for everything: it stays on the series already started.
+        if (settings.playbackSpeed != 1f) {
+            val speed = SeriesSpeed(settings.playbackSpeed, System.currentTimeMillis())
+            userData.update { d -> d.copy(speeds = d.lastWatched.keys.associateWith { speed } + d.speeds) }
+            settings.playbackSpeed = 1f
+        }
         // Episodes loaded at start: recently watched series (continue watching) and My List.
         catalog.wanted = {
             val d = userData.data.value

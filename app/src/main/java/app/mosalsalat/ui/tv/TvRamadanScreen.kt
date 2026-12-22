@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.data.followed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,8 +71,8 @@ fun TvRamadanScreen(nav: TvNav) {
     val memory = nav.memoryFor(TvDest.Ramadan)
     val today = remember { localToday() }
     val series = rememberCached("tv.ramadan", index, season.year) { RamadanGuide.seasonSeries(index, season) }
-    val tonight = remember(series) {
-        if (season.phase(today) == RamadanSeason.Phase.DURING) RamadanGuide.today(series, System.currentTimeMillis() / 1000)
+    val tonight = remember(series, user.myList, user.reminders) {
+        if (season.phase(today) == RamadanSeason.Phase.DURING) RamadanGuide.tonight(series, System.currentTimeMillis() / 1000, user.followed())
         else emptyList()
     }
     val byCountry = remember(series) {
@@ -90,8 +91,11 @@ fun TvRamadanScreen(nav: TvNav) {
         var firstUsed = false
         fun firstFocus(): FocusRequester? = if (firstUsed) null else first.also { firstUsed = true }
         if (tonight.isNotEmpty()) {
+            val times = remember(tonight) { tonight.associate { it.first.id to it.second } }
+            val outNow = stringResource(R.string.schedule_out)
             TvSeriesRow(stringResource(R.string.ramadan_tonight), "tonight", tonight.map { it.first }, memory,
-                onFocus = {}, onOpen = openSeries, firstFocus = firstFocus())
+                onFocus = {}, onOpen = openSeries, firstFocus = firstFocus(),
+                badge = { s -> times[s.id]?.let { app.mosalsalat.ui.ramadan.timeOfDay(it) } ?: outNow })
         }
         if (series.isNotEmpty()) {
             TvSeriesRow(stringResource(R.string.ramadan_on_app, season.year), "season", series.take(40), memory,

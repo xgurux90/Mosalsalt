@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.stats
 
+import androidx.compose.material.icons.filled.AutoAwesome
 import app.mosalsalat.ui.localNumber
 import app.mosalsalat.ui.localDecimal
 import androidx.compose.foundation.layout.Arrangement
@@ -126,6 +127,22 @@ fun StatsScreen(nav: Nav) {
             if (stats.episodes == 0 && stats.hours < 0.1) {
                 EmptyState(stringResource(R.string.stats_empty), art = EmptyArt.STATS)
             } else {
+            // The card of the year, to look at and share.
+            Card(
+                onClick = nav::year,
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.Filled.AutoAwesome, null)
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.year_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        val year = remember { app.mosalsalat.data.YearReview.yearFor(System.currentTimeMillis()) }
+                        Text(stringResource(R.string.year_open, localNumber(year)), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 BigNumber(localDecimal(stats.hours), stringResource(R.string.stats_hours), Modifier.weight(1f))
                 BigNumber(localNumber(stats.episodes), stringResource(R.string.stats_episodes), Modifier.weight(1f))

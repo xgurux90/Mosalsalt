@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -30,7 +29,6 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
-import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
@@ -43,18 +41,8 @@ import app.mosalsalat.R
 import app.mosalsalat.data.ContinueItem
 import app.mosalsalat.data.continueWatching
 import app.mosalsalat.util.YouTubeLinks
-import coil3.imageLoader
-import coil3.request.ImageRequest
-import coil3.request.allowHardware
-import coil3.toBitmap
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
-
-/** Velvet's rose gold (the widget can't follow the app's theme). */
-private val Gold = Color(0xFFECB59E)
-private val Panel = Color(0xFF16181E)
-private val TextMain = Color(0xFFE8E6E3)
-private val TextDim = Color(0xFFB9B5AE)
 
 /** Home-screen widget: episode pictures and progress of up to three series you're watching. */
 class ContinueWidget : GlanceAppWidget() {
@@ -68,34 +56,9 @@ class ContinueWidget : GlanceAppWidget() {
         provideContent { Content(context, items, pictures) }
     }
 
-    private suspend fun loadPicture(context: Context, url: String): Bitmap? = withTimeoutOrNull(5_000) {
-        val request = ImageRequest.Builder(context).data(url).size(320, 180).allowHardware(false).build()
-        context.imageLoader.execute(request).image?.toBitmap()
-    }
-
     @Composable
     private fun Content(context: Context, items: List<ContinueItem>, pictures: List<Bitmap?>) {
-        Column(
-            GlanceModifier
-                .fillMaxSize()
-                .cornerRadius(20.dp)
-                .background(ColorProvider(Panel))
-                .padding(12.dp)
-                .clickable(actionStartActivity(Intent(context, MainActivity::class.java))),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    ImageProvider(R.drawable.ic_notification), null,
-                    modifier = GlanceModifier.size(18.dp),
-                    colorFilter = ColorFilter.tint(ColorProvider(Gold)),
-                )
-                Spacer(GlanceModifier.width(6.dp))
-                Text(
-                    context.getString(R.string.row_continue),
-                    style = TextStyle(color = ColorProvider(Gold), fontWeight = FontWeight.Bold, fontSize = 15.sp),
-                )
-            }
-            Spacer(GlanceModifier.height(8.dp))
+        WidgetFrame(context, R.string.row_continue, Intent(context, MainActivity::class.java)) {
             if (items.isEmpty()) {
                 Text(context.getString(R.string.widget_empty), style = TextStyle(color = ColorProvider(TextDim), fontSize = 13.sp))
             } else {
