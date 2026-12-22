@@ -389,6 +389,49 @@ def test_elcinema_parsing_and_matching():
     assert refresh_elcinema(state, wanted, today, client=Fake()) == 0   # cached
 
 
+def test_elcinema_number_of_episodes_proves_another_spelling_or_country():
+    from mosalsalat.elcinema import NEAR_VERSION, ElCinema, refresh_elcinema
+    searches = {
+        "ضيعة ضايعة": '<a href="/work/1/">ضيعة ضايعة</a>',
+        "ضيعة ضايعه جدا": '<a href="/work/2/">ضيعة ضايعة جد</a>',
+        "ضيعة": '<a href="/work/3/">ضيعة ضايعة</a>',
+    }
+
+    class Fake(ElCinema):
+        def __init__(self):
+            super().__init__(gap=0)
+        def _get(self, path, **params):
+            return searches[params["q"]] if path.startswith("/search") else ELCINEMA_WORK   # Syrian, 27 episodes, 2008
+
+    # On an Egyptian channel, but exactly as long: the same series.
+    assert Fake().find("ضيعة ضايعة", ["EG"], None, 27)["year"] == 2008
+    assert Fake().find("ضيعة ضايعة", ["EG"], None, 15) is None
+    assert Fake().find("ضيعة ضايعة", ["EG"], None) is None
+    # Another spelling needs the same length and the same country.
+    assert Fake().find("ضيعة ضايعه جدا", ["SY"], None, 26)["year"] == 2008
+    assert Fake().find("ضيعة ضايعه جدا", ["SY"], None, 20) is None
+    assert Fake().find("ضيعة ضايعه جدا", ["EG"], None, 27) is None
+    assert Fake().find("ضيعة", ["SY"], None, 27) is None   # only part of the name
+
+    # Not found by the older search: looked up again, once.
+    today = dt.date(2026, 1, 1)
+    state = {"sources": {"elcinema": {"k": {"at": "2025-12-30", "data": None, "v": 3}}}}
+    wanted = [{"key": "k", "title": "ضيعة ضايعة", "countries": ["EG"], "year": None, "episodes": 27}]
+    assert refresh_elcinema(state, wanted, today, client=Fake()) == 1
+    assert state["sources"]["elcinema"]["k"]["near"] == NEAR_VERSION
+    assert refresh_elcinema(state, wanted, today, client=Fake()) == 0
+
+
+def test_one_or_two_unknown_videos_are_left_out():
+    from mosalsalat.build import is_loose_clip
+    def s(n, **kw):
+        return {"title": "x", "kind": "series", "status": "complete", "seasons": [{"n": 1, "episodes": [{}] * n}], **kw}
+    assert is_loose_clip(s(1)) and is_loose_clip(s(2, kind="cartoon", overview="نص"))
+    assert not is_loose_clip(s(3))
+    for known in ({"tmdbId": 5}, {"poster": "p"}, {"cast": ["ممثل"]}, {"status": "ongoing"}, {"kind": "show"}):
+        assert not is_loose_clip(s(1, **known))
+
+
 def test_elcinema_episode_counts_pick_the_right_version():
     from mosalsalat.elcinema import _episode_gap
     assert _episode_gap(30, 30) == 0 and _episode_gap(28, 30) == 2

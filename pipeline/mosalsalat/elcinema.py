@@ -8,6 +8,7 @@ the results are kept for weeks, so each series is looked up rarely.
 from __future__ import annotations
 
 import datetime as dt
+import difflib
 import html
 import logging
 import re
@@ -25,6 +26,9 @@ FOUND_TTL_DAYS = 90
 MISSING_TTL_DAYS = 30
 REQUEST_GAP_S = 1.0
 FOREIGN_VERSION = 1       # dubbed series looked up among foreign works too
+NEAR_VERSION = 1          # other spellings and countries, when the number of episodes agrees
+NEAR_RATIO = 0.88
+NEAR_MIN_EPISODES = 10    # fewer episodes than this prove nothing
 DATA_VERSION = 3          # bump to look series up again after parsing changes
 SUMMARY_CHARS = 240
 BIO_CHARS = 1200
@@ -201,6 +205,11 @@ def _episode_gap(theirs: int | None, ours: int | None) -> int:
     return gap if gap <= max(3, ours // 4) else 500
 
 
+def _same_but_for_spelling(name: str, title: str) -> bool:
+    a, b = (re.sub(r"\bال", "", normalize(base_title(t))).replace(" ", "") for t in (name, title))
+    return min(len(a), len(b)) >= 5 and difflib.SequenceMatcher(None, a, b).ratio() >= NEAR_RATIO
+
+
 def is_tv(work: dict) -> bool:
     cat = work.get("category", "")
     return "مسلسل" in cat or "برنامج" in cat
@@ -246,8 +255,14 @@ class ElCinema:
         hits.sort(key=lambda h: (part_number(h[1]) or 1, h[0]))
         if foreign and len(hits) < 4:
             hits += [(wid, name) for wid, name in found[:6] if not has_arabic(name)][:4 - len(hits)]
-        candidates = []
-        for wid, name in hits[:4]:
+        hits = hits[:4]
+        exact = {wid for wid, _ in hits}
+        if episodes and episodes >= NEAR_MIN_EPISODES:
+            # Spelled a little differently ("الراية البيضاء" / "الراية البيضا"): only with proof, below.
+            near = [(wid, name) for wid, name in found if wid not in exact and _same_but_for_spelling(name, title)]
+            hits += near[:2]
+        candidates, proven = [], []
+        for wid, name in hits:
             work_page = self._get(f"/work/{wid}/")
             if not work_page:
                 continue
@@ -255,17 +270,25 @@ class ElCinema:
             if not is_tv(work):
                 continue
             outside = work.get("countries") and not set(work["countries"]) & _ARAB
+            same_length = bool(episodes and episodes >= NEAR_MIN_EPISODES and work.get("episodes")
+                               and abs(work["episodes"] - episodes) <= 1)
             if not has_arabic(name):   # a foreign work: its Arabic name is on its page
                 arabic = work.get("title") or ""
                 if normalize(base_title(arabic)).replace(" ", "") != key:
                     continue
                 name = arabic
-            if countries and work.get("countries") and not set(countries) & set(work["countries"]) \
-                    and not (foreign and outside):
-                continue
             if year and work.get("year") and abs(work["year"] - year) > 3:
                 continue
             work["id"] = wid
+            elsewhere = countries and work.get("countries") and not set(countries) & set(work["countries"]) \
+                and not (foreign and outside)
+            if elsewhere or wid not in exact:
+                # Another country than ours (often only the channel's: an Egyptian channel showing a
+                # Tunisian series), or another spelling: taken when it is as long as ours, and the
+                # only one that is.
+                if same_length and work.get("year") and not (elsewhere and wid not in exact):
+                    proven.append(work)
+                continue
             candidates.append((
                 _episode_gap(work.get("episodes"), episodes),
                 abs(work["year"] - year) if year and work.get("year") else 99,
@@ -273,7 +296,7 @@ class ElCinema:
                 work,
             ))
         if not candidates:
-            return None
+            return proven[0] if len(proven) == 1 else None
         return min(candidates, key=lambda c: c[:3])[3]
 
     def work(self, wid: int) -> dict | None:
@@ -300,7 +323,8 @@ def refresh_elcinema(state: dict, wanted: list[dict], today: dt.date, limit: int
         if done >= limit or (deadline is not None and time.monotonic() > deadline):
             break
         entry = cache.get(w["key"])
-        retry = w.get("foreign") and entry and not entry.get("data") and entry.get("foreign") != FOREIGN_VERSION
+        retry = entry and not entry.get("data") and (
+            entry.get("near") != NEAR_VERSION or (w.get("foreign") and entry.get("foreign") != FOREIGN_VERSION))
         if entry and entry.get("v") == DATA_VERSION and not retry:
             ttl = FOUND_TTL_DAYS if entry.get("data") else MISSING_TTL_DAYS
             if (today - dt.date.fromisoformat(entry["at"])).days < ttl:
@@ -311,7 +335,7 @@ def refresh_elcinema(state: dict, wanted: list[dict], today: dt.date, limit: int
         except Exception as exc:   # optional source: never fail the run
             log.warning("elCinema unavailable: %s", exc)
             break
-        cache[w["key"]] = {"at": today.isoformat(), "data": data, "v": DATA_VERSION,
+        cache[w["key"]] = {"at": today.isoformat(), "data": data, "v": DATA_VERSION, "near": NEAR_VERSION,
                            **({"foreign": FOREIGN_VERSION} if w.get("foreign") else {})}
         done += 1
     return done

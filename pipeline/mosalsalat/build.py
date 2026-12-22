@@ -37,7 +37,7 @@ from .classify import (channel_country, clean_description, country_hints, detect
 from .curation import (apply_corrections, collapse_notes, load_corrections, internal_gaps, missing_numbers, needs_attention,
                        parse_issue, publish_guard, ranges, write_json)
 from .discovery import Discovery
-from .elcinema import (DATA_VERSION as ELCINEMA_DATA_VERSION, FOREIGN_VERSION as ELCINEMA_FOREIGN_VERSION, PEOPLE_VERSION as ELCINEMA_PEOPLE_VERSION, refresh_elcinema,
+from .elcinema import (DATA_VERSION as ELCINEMA_DATA_VERSION, FOREIGN_VERSION as ELCINEMA_FOREIGN_VERSION, NEAR_VERSION as ELCINEMA_NEAR_VERSION, PEOPLE_VERSION as ELCINEMA_PEOPLE_VERSION, refresh_elcinema,
                        refresh_elcinema_extras, refresh_elcinema_genres)
 from .feeds import Feeds
 from .images import Pictures, merge_same_uploads, same_uploads
@@ -1420,6 +1420,17 @@ def _fill_from_copy(big: dict, small: dict) -> bool:
     return True
 
 
+def is_loose_clip(series: dict) -> bool:
+    """One or two videos that no source knows as a series (no TMDB match, poster or cast): a clip,
+    a short film or a stray upload. A series that has just started, or that shares its few
+    uploaded episodes with a real entry on TMDB / elCinema, stays."""
+    if series.get("kind") == KIND_SHOW or series.get("status") == "ongoing":
+        return False
+    if series.get("tmdbId") or series.get("poster") or series.get("cast"):
+        return False
+    return sum(len(se["episodes"]) for se in series["seasons"]) < MIN_EPISODES
+
+
 def trim_programme(series: dict, keep: int = PROGRAMME_EPISODES) -> None:
     """A daily talk show can have 20,000 episodes; the app keeps the newest [keep] (by
     publish date) and notes how many older ones exist ("older") for a YouTube link.
@@ -1694,7 +1705,8 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
         # elCinema for what TMDB doesn't have (looked up on the next full run if new).
         el = (elcinema.get(key) or {}).get("data") or {}
         el_entry = elcinema.get(key)
-        retry = dubbed and el_entry and not el.get("year") and el_entry.get("foreign") != ELCINEMA_FOREIGN_VERSION
+        retry = el_entry and ((dubbed and not el.get("year") and el_entry.get("foreign") != ELCINEMA_FOREIGN_VERSION)
+                              or (not el and el_entry.get("near") != ELCINEMA_NEAR_VERSION))
         if (not el_entry or el_entry.get("v") != ELCINEMA_DATA_VERSION or retry) and kind != KIND_CARTOON \
                 and not (meta.get("poster") and meta.get("overview") and first_air):
             # (no YouTube upload year here: old series are often uploaded decades later)
@@ -1849,6 +1861,11 @@ def assemble(state: dict, channel_cfg: dict[str, dict], tmdb: Tmdb | None, today
             report.append(f"- no TMDB match: {first['title']}")
 
     series_out = merge_duplicate_titles(series_out, report)
+    loose = [s for s in series_out if is_loose_clip(s)]
+    if loose:
+        report.append(f"- left out, one or two videos nothing is known about: {', '.join(s['title'] for s in loose)}")
+        gone = {id(s) for s in loose}
+        series_out = [s for s in series_out if id(s) not in gone]
     views = state.get("views", {})
     for series in series_out:
         trim_programme(series)
