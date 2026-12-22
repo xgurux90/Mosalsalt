@@ -98,11 +98,11 @@ jobs:
           import glob, os, collections
           from PIL import Image
           sets = collections.defaultdict(list)
-          for f in sorted(glob.glob("shots/phone/review_*.png")):
+          for f in sorted(glob.glob("shots/*/review_*.png")):
               sets[os.path.basename(f).split("_")[1]].append(f)
           os.makedirs("docs/screens", exist_ok=True)
           for name, files in sets.items():
-              wide = name == "wide"
+              wide = name in ("wide", "tv")
               w, cols = (900, 2) if wide else (400, 6)
               pics = [Image.open(f).convert("RGB") for f in files]
               pics = [p.resize((w, round(p.height * w / p.width))) for p in pics]

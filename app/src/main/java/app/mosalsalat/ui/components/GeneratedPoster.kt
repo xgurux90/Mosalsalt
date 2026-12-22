@@ -65,6 +65,7 @@ internal fun posterDesign(series: Series): PosterDesign = when {
 
 private val comedyGrounds = listOf(Color(0xFFF2B53A), Color(0xFFEE9A4D), Color(0xFFF0CB62), Color(0xFFE9A08A))
 private val cartoonGrounds = listOf(Color(0xFF1F7F86), Color(0xFF3A62B0), Color(0xFFB9503A), Color(0xFF7049A6), Color(0xFF2F7D48))
+private val showGrounds = listOf(Color(0xFF17424C), Color(0xFF4A1E3A), Color(0xFF1F3560), Color(0xFF5A2320), Color(0xFF24462F))
 private val INK = Color(0xFF26120A)
 
 /** The colour under the title: the picture's own colour made dark, or a cheerful one for comedies and cartoons. */
@@ -74,11 +75,13 @@ internal fun posterGround(series: Series, design: PosterDesign): Color {
         PosterDesign.COMEDY -> pick(comedyGrounds)
         PosterDesign.CARTOON -> pick(cartoonGrounds)
         else -> {
+            val show = design == PosterDesign.SHOW
             val hsv = FloatArray(3)
             android.graphics.Color.colorToHSV(series.color ?: 0x4A2028, hsv)
-            // Greys stay nearly grey; strong colours are toned down.
-            hsv[1] = hsv[1].coerceAtMost(0.62f)
-            hsv[2] = if (design == PosterDesign.SHOW) 0.30f else 0.19f
+            // A greyish picture would give a programme a dull grey half: one of the fixed colours instead.
+            if (show && hsv[1] < 0.35f) return pick(showGrounds)
+            hsv[1] = if (show) hsv[1].coerceIn(0.5f, 0.68f) else hsv[1].coerceAtMost(0.62f)
+            hsv[2] = if (show) 0.34f else 0.19f
             Color(android.graphics.Color.HSVToColor(hsv))
         }
     }

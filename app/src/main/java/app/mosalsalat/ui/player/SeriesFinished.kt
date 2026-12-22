@@ -133,16 +133,22 @@ private class Piece(random: Random, colors: List<Color>) {
 @Composable
 fun Confetti(modifier: Modifier = Modifier) {
     if (rememberReducedMotion()) return
+    val time = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { time.animateTo(1f, tween(2_600, easing = LinearEasing)) }
+    val falling by remember { derivedStateOf { time.value < 1f } }
+    if (falling) ConfettiFrame(modifier) { time.value }
+}
+
+/** The falling paper at [time] (0 to 1). */
+@Composable
+internal fun ConfettiFrame(modifier: Modifier = Modifier, time: () -> Float) {
     val c = MaterialTheme.colorScheme
     val pieces = remember {
         val random = Random(7)
         List(56) { Piece(random, listOf(c.primary, c.secondary, c.tertiary, Color(0xFF2EA59B), Color(0xFFF2B53A))) }
     }
-    val time = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { time.animateTo(1f, tween(2_600, easing = LinearEasing)) }
-    val falling by remember { derivedStateOf { time.value < 1f } }
-    if (falling) Canvas(modifier) {
-        val t = time.value
+    Canvas(modifier) {
+        val t = time()
         for (p in pieces) {
             val k = ((t - p.late) / (1f - 0.35f)).coerceIn(0f, 1f)
             if (k == 0f || k == 1f) continue

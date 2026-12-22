@@ -23,7 +23,12 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import app.mosalsalat.core.Series
 import app.mosalsalat.data.Settings
+import app.mosalsalat.ui.mylist.MyListStart
+import app.mosalsalat.ui.player.ConfettiFrame
 import app.mosalsalat.ui.player.SeriesFinished
+import app.mosalsalat.ui.tv.TvSeriesFinished
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
 import app.mosalsalat.ui.theme.MosalsalatTheme
 import app.mosalsalat.ui.tv.isTelevision
 import kotlinx.coroutines.runBlocking
@@ -163,7 +168,6 @@ class ScreenshotTest {
      * joins them into one sheet per theme (docs/screens/).
      */
     @Test fun review() {
-        assumeTrue("phone only", !tv)
         ActivityScenario.launch(MainActivity::class.java).use { waitForCatalog() }
         val series = showcase()
         val settings = app.container.settings
@@ -196,6 +200,33 @@ class ScreenshotTest {
                 shot("review_${name}_${lang}_3series")
             }
         }
+        fun endCard(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+            ActivityScenario.launch(androidx.activity.ComponentActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalContainer provides app.container) {
+                            MosalsalatTheme {
+                                androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize()) {
+                                    content()
+                                    // (Animations are off on the test emulator.)
+                                    ConfettiFrame(androidx.compose.ui.Modifier.fillMaxSize()) { 0.5f }
+                                }
+                            }
+                        }
+                    }
+                }
+                Thread.sleep(4_000)
+                shot(name)
+            }
+        }
+        if (tv) {
+            for (lang in listOf("ar", "en")) {
+                setLanguage(lang)
+                endCard("review_tv_${lang}_1end") { TvSeriesFinished(series, remember { FocusRequester() }, onOpen = {}, onBack = {}) }
+            }
+            setLanguage("")
+            return
+        }
         fun extras(lang: String, series: Series) {
             val w = device.displayWidth
             val h = device.displayHeight
@@ -219,22 +250,13 @@ class ScreenshotTest {
                     shot("review_extra_${lang}_${i + 3}series")
                 }
             }
-            ActivityScenario.launch(androidx.activity.ComponentActivity::class.java).use { scenario ->
-                scenario.onActivity { activity ->
-                    activity.setContent {
-                        androidx.compose.runtime.CompositionLocalProvider(LocalContainer provides app.container) {
-                            MosalsalatTheme {
-                                androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize()) {
-                                    SeriesFinished(series, onOpen = {}, onClose = {})
-                                }
-                            }
-                        }
-                    }
-                }
-                Thread.sleep(600)
-                shot("review_extra_${lang}_5end")
-                Thread.sleep(3_000)
-                shot("review_extra_${lang}_6end")
+            endCard("review_extra_${lang}_5end") { SeriesFinished(series, onOpen = {}, onClose = {}) }
+            MyListStart.history = true
+            ActivityScenario.launch<MainActivity>(intent().setAction(MainActivity.ACTION_MY_LIST)).use {
+                Thread.sleep(3_500)
+                device.swipe(w / 3, h * 3 / 10, w * 2 / 3, h * 3 / 10, 60)   // the first one, away
+                Thread.sleep(700)
+                shot("review_extra_${lang}_6history")
             }
         }
         try {

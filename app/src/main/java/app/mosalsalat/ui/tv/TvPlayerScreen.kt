@@ -734,7 +734,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String) {
 
 /** After the last episode: well done, did you like it, and what to watch next. */
 @Composable
-private fun TvSeriesFinished(series: Series, focus: FocusRequester, onOpen: (Series) -> Unit, onBack: () -> Unit) {
+internal fun TvSeriesFinished(series: Series, focus: FocusRequester, onOpen: (Series) -> Unit, onBack: () -> Unit) {
     val container = LocalContainer.current
     val user by container.userData.data.collectAsStateWithLifecycle()
     val next = app.mosalsalat.ui.player.rememberWatchNext(series, user)

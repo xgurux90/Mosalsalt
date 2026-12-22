@@ -325,12 +325,14 @@ private data class Found(
 
 /** A different, much watched title's scene for each of [genres] (the ones that have one). */
 internal fun genrePictures(genres: List<String>, all: List<Series>): Map<String, String> {
-    val known = all.filter { it.backdrop != null }.sortedByDescending { it.views }
+    // Real artwork before video stills, which often have the episode's number written on them.
+    val known = all.filter { it.backdrop != null }
+        .sortedWith(compareByDescending<Series> { "tmdb.org" in it.backdrop!! }.thenByDescending { it.views })
     val used = HashSet<String>()
     return buildMap {
         genres.forEach { g ->
             // Where it is the main genre first: a comedy with a crime in it doesn't stand for crime.
-            val s = known.firstOrNull { it.genres.firstOrNull() == g && it.id !in used }
+            val s = known.firstOrNull { it.genres.firstOrNull() == g && it.id !in used && "tmdb.org" in it.backdrop!! }
                 ?: known.firstOrNull { g in it.genres && it.id !in used } ?: return@forEach
             used += s.id
             put(g, s.backdrop!!)
