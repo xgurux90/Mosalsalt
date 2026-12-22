@@ -2,7 +2,7 @@
 import datetime as dt
 
 from mosalsalat.build import (DAILY_QUOTA, Fetcher, _order_episodes, _parts_are_not_seasons, _split_in_parts,
-                              idle_reason, is_weak_programme, quick_budget)
+                              idle_reason, is_weak_programme, quick_budget, season_candidates_from_playlist)
 from mosalsalat.names import known_dramas, latin_key, original_names
 from mosalsalat.parsing import extract_series_title, is_drama_list, parse_part, rated_list_title, series_key
 from mosalsalat.ramadan import season
@@ -111,9 +111,12 @@ def test_episodes_in_parts_all_kept_in_order():
     assert len(_order_episodes(some())) == 16
     assert len(_order_episodes(some(extra=(11,)))) == 13
     pieces = [{"n": 78, "s": p, "title": f"لالولا الحلقة 78 الجزء {p}"} for p in (2, 4)] + [
-        {"n": 101, "s": 2, "title": "مانويلا الحلقة 101 الجزء 2"}]
+        {"n": n, "s": None, "title": f"لالولا الحلقة {n}"} for n in range(1, 20)]
     _parts_are_not_seasons(pieces)
-    assert [r["s"] for r in pieces] == [None, None, 2]
+    assert {r["s"] for r in pieces} == {None}
+    seasons = [{"n": n, "s": p, "title": f"جواهر الحلقة {n} الجزء {p}"} for n in range(1, 11) for p in (1, 2)]
+    _parts_are_not_seasons(seasons)
+    assert {r["s"] for r in seasons} == {1, 2}
     assert _split_in_parts([{"v": "a", "n": 1, "pos": 0, "title": "Episode 01"}]) == []
 
 
@@ -156,3 +159,11 @@ def test_ramadan_hours_share_the_quota():
     # enough is left for the evening
     evening = at + dt.timedelta(hours=9)
     assert quick_budget({**st, "quota": {"day": start.isoformat(), "used": DAILY_QUOTA - 1100}}, evening) == 150
+
+
+def test_other_cartoons_in_a_list_with_seasons_are_not_its_first_season():
+    items = [[f"a{s}{n}", f"فريج - موسم {s} - الحلقة {n} - قصة", n, OLD] for s in (1, 5) for n in range(1, 7)]
+    items += [[f"x{n}", f"مايا النحلة {n} | كرتون اطفال", 50 + n, OLD] for n in range(5)]
+    videos = {i[0]: [900, 1, OLD] for i in items}
+    out = season_candidates_from_playlist("PL1", {"title": "فريج | كرتون أطفال", "channelId": "c", "items": items}, videos)
+    assert [(c["season"], len(c["episodes"])) for c in out if c["title"] == "فريج"] == [(1, 6), (5, 6)]

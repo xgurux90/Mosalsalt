@@ -652,8 +652,7 @@ def drop_strays(rows: list[dict], kind: str, counts: collections.Counter | None 
 
     def other(name: str) -> bool:
         return bool(main and name and len(name) >= 3
-                    and not (main in name or name in main or _similar(name, main))
-                    and not any(len(a) >= 4 and a in name for a in also))
+                    and not (main in name or name in main or _similar(name, main)))
 
     others = sum(1 for n in names if other(n))
     if others > MAX_OTHER_SERIES * len(rows) and not numbered:
@@ -678,7 +677,7 @@ def drop_strays(rows: list[dict], kind: str, counts: collections.Counter | None 
             why = "compilation"
         elif len(rows) >= 5 and median >= 10 * 60 and d and d <= SHORT_EPISODE * median:
             why = "clip"
-        elif other_ok and other(name):
+        elif other_ok and other(name) and not any(len(a) >= 4 and a in name for a in also):
             why = "other series"
         elif numbered and r.get("n") is None and not name:
             why = "unnumbered"
@@ -914,6 +913,10 @@ def season_candidates_from_playlist(pid: str, pl: dict, videos: dict, default_ki
     display, trailing_season = split_trailing_season(display)
     if trailing_season and len(groups) == 1 and None in groups:
         groups = {trailing_season: groups[None]}
+    if len(groups) > 1 and None in groups:
+        # Other titles' videos in a list whose own episodes name their season are not its season 1.
+        name = series_key(display)
+        groups[None] = [r for r in groups[None] if not r["t"] or name in normalize(r["title"]).replace(" ", "")]
     kind = classify_kind(display, pl["title"], default=kind0)
     if kind is None:
         if not trusted:
@@ -1482,11 +1485,16 @@ def _is_known_drama(list_title: str, dramas: set[str] | frozenset) -> bool:
 
 
 def _parts_are_not_seasons(rows: list[dict]) -> None:
-    """"لالولا الحلقة 78 الجزء 2" beside "… الحلقة 78 الجزء 4": pieces of episode 78, not seasons 2 and 4."""
+    """"لالولا الحلقة 78 الجزء 2" beside "… الحلقة 78 الجزء 4": pieces of episode 78, not seasons 2 and 4.
+    Only when few episodes are like that and none of the first ones: real seasons start at 1."""
     parts = collections.defaultdict(set)
     for r in rows:
         if r["n"] and (part := parse_part(r["title"])):
             parts[r["n"]].add(part)
+    if any(r["s"] and not parse_part(r["title"]) for r in rows):
+        return   # the list names its seasons ("فريج - موسم 1 - الحلقة 6 - ضيف (الجزء الثاني)")
+    if not parts or min(parts) <= 2 or len(parts) > 0.3 * len({r["n"] for r in rows if r["n"]}):
+        return
     for r in rows:
         if len(parts.get(r["n"], ())) >= 2 and r["s"] == parse_part(r["title"]):
             r["s"] = None
