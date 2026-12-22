@@ -503,8 +503,8 @@ fun EmptyState(
 }
 
 /**
- * Where you are with a series you've started: "3 days ago • 2 episodes left" (or
- * "finished"); null for series not watched yet. Shown on cards instead of year/rating.
+ * Where you are with a series you've started: "2 episodes left • 3 days ago" (or
+ * "finished": what matters most first, a narrow card cuts the end); null for series not watched yet. Shown on cards instead of year/rating.
  */
 @Composable
 fun activityLine(series: Series): String? {
@@ -514,11 +514,11 @@ fun activityLine(series: Series): String? {
         if (series.hasEpisodes) series.allEpisodes.count { it.episode.v !in user.watched } else -1
     }
     return listOfNotNull(
-        app.mosalsalat.ui.relativeTime(last.at),
         when {
             left == 0 -> stringResource(R.string.activity_finished)
             left > 0 -> app.mosalsalat.ui.plural(R.plurals.episodes_left, left, left)
             else -> null
         },
+        app.mosalsalat.ui.relativeTime(last.at),
     ).joinToString(" • ")
 }

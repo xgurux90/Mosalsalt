@@ -216,7 +216,11 @@ private fun HomeTopBar(
             .fillMaxWidth()
             .drawBehind {
                 // A soft shade keeps the status bar and the switch readable over bright artwork.
-                drawRect(Brush.verticalGradient(listOf(Color(if (light) 0x55000000 else 0x88000000), Color.Transparent)))
+                // (Light on Paper, where the clock and the name are dark.)
+                drawRect(
+                    if (light) Brush.verticalGradient(0f to page.copy(alpha = 0.92f), 0.6f to page.copy(alpha = 0.75f), 1f to Color.Transparent)
+                    else Brush.verticalGradient(listOf(Color(0x88000000), Color.Transparent)),
+                )
                 drawRect(page.copy(alpha = fill.value * 0.97f))
             }
             .padding(top = statusTop),
