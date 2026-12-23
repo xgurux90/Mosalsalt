@@ -109,6 +109,7 @@ def test_fact_line_says_only_what_is_known():
 def test_programmes():
     assert sort_programme(show("a", "المجهر", kind="show", overview="برنامج تلفزيوني حواري يستضيف نجوما"), {}) == "talk"
     assert is_not_a_programme(show("b", "مداولات مجلس الشورى", kind="show"))
+    assert not is_not_a_programme(show("e", "البرلمان و الناس", kind="show"))
     drama = show("c", "هاذي اخرتها", kind="show", genres=["talk"])
     talk = show("d", "حكايات", kind="show", genres=["talk"])
     clues = {"c": {"videos": [f"مسلسل هاذي اخرتها الحلقة {i}" for i in range(6)]}, "d": {"videos": [f"برنامج حكايات {i}" for i in range(6)]}}
