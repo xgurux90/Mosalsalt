@@ -125,6 +125,9 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
     val similar by app.mosalsalat.ui.components.rememberCachedAsync(emptyList<Series>(), "tv.similar", series.id, index, kids, profileNow) {
         Discover.similarTo(series, index.catalog.series, 20).filter { !kids || profileNow.sees(it) }
     }
+    val related = remember(series, index, kids, profileNow) {
+        Discover.relatedTo(series, index).filter { !kids || profileNow.sees(it) }
+    }
     val people = remember(series, kids) { if (kids) emptyList() else (series.cast + series.directors).distinct().take(16) }
     val resources = androidx.compose.ui.platform.LocalResources.current
     val headerRequester = remember { BringIntoViewRequester() }
@@ -173,7 +176,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                 }
                             }
                         }
-                        series.overview?.let {
+                        series.story?.let {
                             Text(it, style = tvReading().copy(shadow = TextOnArt), maxLines = 4, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 14.dp))
                         }
@@ -390,9 +393,16 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                         }
                     }
                 }
-                if (similar.isNotEmpty()) {
+                if (related.isNotEmpty()) {
+                    item(key = "related") {
+                        TvSeriesRow(stringResource(R.string.row_related), "related", related, memory,
+                            onFocus = {}, onOpen = { nav.go(TvDest.Detail(it.id)) })
+                    }
+                }
+                val others = similar - related.toSet()
+                if (others.isNotEmpty()) {
                     item(key = "similar") {
-                        TvSeriesRow(stringResource(R.string.row_similar), "similar", similar, memory,
+                        TvSeriesRow(stringResource(R.string.row_similar), "similar", others, memory,
                             onFocus = {}, onOpen = { nav.go(TvDest.Detail(it.id)) })
                     }
                 }

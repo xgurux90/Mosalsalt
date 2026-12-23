@@ -141,6 +141,7 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="row_because">Because you watched %1$s</string>
     <string name="row_decade">Series %1$d – %2$d</string>
     <string name="row_short">Short series</string>
+    <string name="row_related">Other parts and related series</string>
     <string name="row_similar">More like this</string>
     <string name="row_top_rated">Top rated</string>
     <string name="settings_theme">Appearance</string>

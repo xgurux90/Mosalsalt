@@ -190,7 +190,13 @@ data class Series(
     val aka: List<String> = emptyList(),
     /** An old series its channel is uploading again: not "airing now". */
     val rerun: Boolean = false,
+    /** One line of plain facts, for titles without an [overview]. */
+    val about: String? = null,
+    /** Ids of the other parts of the same work, and of its remakes. */
+    val related: List<String> = emptyList(),
 ) {
+    /** What to say about it: its story, else the facts known. */
+    val story: String? get() = overview?.takeIf { it.isNotBlank() } ?: about
     /** Made outside the Arab world (Turkish, Indian...). */
     val isForeign: Boolean get() = countries.isNotEmpty() && countries.none { it in ARAB_COUNTRIES }
     /** New episodes are coming out now (not an old series uploaded again). */

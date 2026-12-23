@@ -129,7 +129,7 @@ object Discover {
     /** How alike two series are: shared cast counts most, then genre, country, channel and era. */
     fun similarity(a: Series, b: Series): Double {
         if (a.id == b.id) return 0.0
-        var s = 0.0
+        var s = if (b.id in a.related) 100.0 else 0.0   // its other parts and remakes come first
         // (Cast lists are short: a plain look-up beats making a set for each of 8,000+ series.)
         s += 3.0 * a.cast.count { it in b.cast }
         s += 2.0 * a.directors.count { it in b.directors }
@@ -141,6 +141,10 @@ object Discover {
         if (ya != null && yb != null && kotlin.math.abs(ya - yb) <= 5) s += 0.5
         return s
     }
+
+    /** The other parts of [series] and its remakes that are in the catalog. */
+    fun relatedTo(series: Series, index: CatalogIndex): List<Series> =
+        series.related.mapNotNull { index.byId[it] }.filter { it.id != series.id }
 
     fun similarTo(series: Series, all: List<Series>, limit: Int = 20): List<Series> =
         all.asSequence()

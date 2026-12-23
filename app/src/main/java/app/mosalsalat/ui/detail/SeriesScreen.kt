@@ -258,6 +258,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
     } else {
         emptyList()
     }
+    val related = remember(series, index) { Discover.relatedTo(series, index) }
     val nextUnwatched = remember(series, user.watched) {
         series.allEpisodes.firstOrNull { it.episode.v !in user.watched }
     }
@@ -391,7 +392,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                     }
                 }
             }
-            series.overview?.takeIf { it.isNotBlank() }?.let { text ->
+            series.story?.let { text ->
                 item(key = "overview") {
                     Text(
                         text,
@@ -404,6 +405,10 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                             .clickable { overviewExpanded = !overviewExpanded },
                     )
                 }
+            }
+            // Its other parts and remakes, one tap away.
+            if (related.isNotEmpty()) {
+                item(key = "related") { RelatedSeries(related, onOpen = { nav.openSeries(it.id) }) }
             }
         }
         val detailItems: LazyListScope.() -> Unit = {
@@ -965,6 +970,21 @@ private fun startsLine(series: Series): String? {
         else stringResource(R.string.season_starts_at_episode, it.n, it.first)
     }
     return lines.joinToString("\n").ifEmpty { null }
+}
+
+/** The other parts of a work and its remakes, by name and year. */
+@Composable
+internal fun RelatedSeries(related: List<Series>, onOpen: (Series) -> Unit) {
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Text(stringResource(R.string.row_related), style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(horizontal = 16.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(related.size, key = { related[it].id }) { i ->
+                val s = related[i]
+                SuggestionChip(onClick = { onOpen(s) }, label = { Text(listOfNotNull(s.title, s.year?.toString()).joinToString(" · ")) })
+            }
+        }
+    }
 }
 
 /** "Also known as: …" */
