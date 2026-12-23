@@ -221,7 +221,7 @@ _SEASON_PHRASE = re.compile(
 _NOISE = re.compile(
     rf"\b(?:hd|fhd|uhd|4k|1080p|720p|full|official|exclusive)\b"
     rf"|{_A}قو[ىي]\s+(?:{_A}ل)?مسلسل{_A}ت(?:\s+{_A}ل\S+{_H})?"
-    rf"|{_A}لمسلسل(?:{_A}ت)?|مسلسل{_A}?ت?|\b(?:{_A}ل)?ك{_A}مل{_H}?\b|كامل{_H}?|بجود{_H}\s+ع{_A}لي{_H}|حصري{_A}*ً?|"
+    rf"|{_A}لمسلسل(?:{_A}ت)?(?!يكو)|مسلسل{_A}?ت?(?!يكو)|\b(?:{_A}ل)?ك{_A}مل{_H}?\b|كامل{_H}?|بجود{_H}\s+ع{_A}لي{_H}|حصري{_A}*ً?|"
     rf"جميع\s+{_A}لحلق{_A}ت|{_A}لحلق{_A}ت|بدون\s+فو{_A}صل|رمض{_A}ن\s*\d{{4}}|\b(?:19|20)\d{{2}}\b"
     rf"|بطول{_H}\b.*$",
     re.IGNORECASE,
@@ -351,6 +351,65 @@ def extract_series_title(title: str) -> str:
         name = _finalize(_extract_raw(m.group(1))) if m else ""
         if name and _ONLY_PROGRAMME.match(normalize(name)):
             name = ""
+    return real_name(name, title)
+
+
+# What uploaders say about a series before or instead of its name: "مسلسل الدراما والغموض "حالة عشق"".
+_LABELS = frozenset(normalize(
+    "دراما رومانسيه رومانسي عائليه عائلي اجتماعيه اجتماعي كوميديه كوميدي كوميديا الكوميدى اكشن اثاره تشويق غموض رعب "
+    "تراجيديا تاريخيه تاريخي بوليسيه بوليسي دوبلاج عربي عربيه مدبلج مدبلجه مترجم مترجمه تركي تركيه هندي هنديه كوري كوريه "
+    "صيني صينيه سوري سوريه سورى مصري مصريه مصرى خليجي خليجيه لبناني لبنانيه عراقي عراقيه حلقات حلقه كامل كامله جديد جديده "
+    "حصري حصريا مسلسل مسلسلات افلام فيلم جدا رائع رائعه نادر نادره شيق مميز ممتع مثير قوي بالعربي بالعربيه الزمن الجميل الفن").split())
+_LABEL_LINKS = {"من", "في", "و", "لل", "مع", "رمضان", "جدا"}
+_LONG_LETTER = re.compile(r"(.)\1{2,}")
+
+
+def _is_label(word: str) -> bool:
+    w = _LONG_LETTER.sub(r"\1", word)
+    if re.fullmatch(r"جدا+", w):
+        return True
+    for lead in ("", "ال", "وال", "و"):
+        if w.startswith(lead) and w[len(lead):] in _LABELS:
+            return True
+    return False
+
+
+def is_label_only(name: str) -> bool:
+    """"الدراما الرومانسية", "الأكشن والتشويق والإثارة", "من الزمن الجميل", "جداً": what kind of series
+    it is, not its name."""
+    words = normalize(name or "").split()
+    return bool(words) and all(_is_label(w) or w in _LABEL_LINKS for w in words)
+
+
+def _without_labels(name: str) -> str:
+    """"الدراما برغم القانون" -> "برغم القانون", "الزمن الجميل الباطنية" -> "الباطنية". Only labels with
+    "ال" ("دراما كوين" may well be the name)."""
+    words = name.split()
+    norm = [normalize(w) for w in words]
+    if len(words) < 2 or not (norm[0] in ("الدراما", "الاكشن", "الاثاره", "التشويق", "الكوميدي", "الكوميديا", "الرومانسيه")
+                              or norm[:2] == ["الزمن", "الجميل"]):
+        return name
+    n = 0
+    while n < len(words) and _is_label(norm[n]):
+        n += 1
+    return " ".join(words[n:]) if n < len(words) and len(" ".join(norm[n:])) >= 4 else name
+
+
+def real_name(name: str, title: str) -> str:
+    """[name] as taken from [title], unless it is only labels: then what stands in quotes, brackets
+    or behind a separator in the title. The labels again when there is nothing else (is_generic_name
+    knows them: the list's own name is used then, or the list is left out)."""
+    if not name or not is_label_only(name):
+        return _without_labels(name) if name else name
+    if len(normalize(name).split()) == 1 and not normalize(name).startswith("ال") and normalize(name) not in ("من", "في", "جدا"):
+        return name   # "دراما", "رومانسي": as before
+    parts = re.split(_STRONG_SPLIT.pattern + r"|\s[-–]\s", to_western_digits(title).translate(_ODD_CHARS))
+    for part in parts[1:] + parts[:1]:
+        m = _EP_MARKER_ORIG.search(part)
+        cand = _finalize(_clean_fragment(part[:m.start()] if m else part))
+        if has_arabic(cand) and len(normalize(cand)) >= 3 and len(cand.split()) <= 6 and not is_label_only(cand) \
+                and not is_generic_name(cand):
+            return cand
     return name
 
 
@@ -565,6 +624,9 @@ def is_generic_name(title: str) -> bool:
     words = t.split()
     if len(words) <= 3 and parse_ordinal(words) and all(_is_ordinal_word(w) for w in words):
         return True   # "التاسعة", "الحادي عشر", "الثانية والعشرون"
+    if t.startswith(("ال", "من ", "في ", "و")) or t in ("من", "في", "جدا", "دوبلاج عربي"):
+        if is_label_only(title):
+            return True   # "الدراما الرومانسية", "من الزمن الجميل"
     return bool(_GENERIC_NAME.match(t)) or t in _GENERIC or t in _MIXED_NAMES
 
 

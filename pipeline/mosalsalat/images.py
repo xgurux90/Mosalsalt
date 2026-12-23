@@ -15,12 +15,17 @@ All of it is free: YouTube's picture server (i.ytimg.com) and the poster sites n
 from __future__ import annotations
 
 import concurrent.futures
+import difflib
 import io
 import logging
 import time
 
 import requests
 from PIL import Image, ImageFilter, ImageStat
+
+from .arabic import normalize
+from .enrich import two_works
+from .parsing import KIND_SHOW
 
 log = logging.getLogger(__name__)
 
@@ -96,7 +101,7 @@ class Pictures:
     def __init__(self, state: dict, session: requests.Session | None = None, deadline: float | None = None,
                  limit: int = 4000):
         self.mem = state.setdefault("images", {})
-        for k in ("hash", "colour", "score", "maxres"):
+        for k in ("hash", "colour", "score", "maxres", "poster"):
             self.mem.setdefault(k, {})
         self.session = session or requests.Session()
         self.session.headers.setdefault("User-Agent", "mosalsalat-catalog/1.0")
@@ -149,6 +154,8 @@ class Pictures:
                     self.mem["colour"][key] = main_colour(img) if img else -1
                 elif kind == "score":
                     self.mem["score"][key] = clarity(img) if img and img.size[0] > 120 else 0
+                elif kind == "poster":
+                    self.mem["poster"][key] = clarity(_middle(img)) if img and img.size[0] > 120 else 0
                 elif kind == "maxres":
                     self.mem["maxres"][key] = 1 if img and img.size[0] >= 1280 else 0
 
@@ -169,6 +176,15 @@ class Pictures:
             return None
         best = max(known, key=known.get)
         return YT.format(v=vid, name=best)
+
+    def poster_frame(self, s: dict) -> str | None:
+        """The best picture for a drawn poster among frames of several episodes, once a few were seen."""
+        scores = {(v, f): p for v in poster_videos(s) for f in FRAMES
+                  if (p := self.mem["poster"].get(f"{v}/{f}"))}
+        if len(scores) < len(FRAMES):
+            return None
+        v, f = max(scores, key=lambda k: (scores[k], k))
+        return YT.format(v=v, name=f)
 
     def has_maxres(self, vid: str) -> bool:
         return self.mem["maxres"].get(vid) == 1
@@ -193,6 +209,9 @@ class Pictures:
             for v in first_videos(s, 2):
                 prints.append(("hash", f"{v}/hq1", YT.format(v=v, name="hq1")))
         self._run(prints)
+        # 5. More frames to choose a drawn poster's picture from: dramas and cartoons without one.
+        self._run([("poster", f"{v}/{f}", YT.format(v=v, name=f)) for s in ordered
+                   if not s.get("poster") and s.get("kind") != KIND_SHOW for v in poster_videos(s) for f in FRAMES])
         return self.fetched - before
 
     def apply(self, series_list: list[dict]) -> dict[str, int]:
@@ -205,13 +224,28 @@ class Pictures:
             v = first_video(s)
             if not v:
                 continue
-            if not s.get("poster") and (art := self.best_frame(v)):
+            if not s.get("poster") and (art := self.poster_frame(s) or self.best_frame(v)):
                 s["art"] = art
                 n["art"] += 1
             if not s.get("backdrop") and self.has_maxres(v):
                 s["backdrop"] = YT.format(v=v, name="maxresdefault")
                 n["backdrop"] += 1
         return n
+
+
+def poster_videos(s: dict) -> list[str]:
+    """Three episodes to look for a poster's picture in: not the openings they all share, and not
+    the last ones, which give the ending away."""
+    eps = [e["v"] for season in (s.get("seasons") or [])[:1] for e in season.get("episodes") or []]
+    return list(dict.fromkeys(eps[i] for i in (0, len(eps) // 4, len(eps) // 2))) if eps else []
+
+
+def _middle(img: Image.Image) -> Image.Image:
+    """The part a poster shows of a wide frame: its middle, as wide as it is high."""
+    img = _crop_bars(img)
+    w, h = img.size
+    side = min(w, h)
+    return img.crop(((w - side) // 2, 0, (w + side) // 2, side))
 
 
 def small_version(url: str | None) -> str | None:
@@ -246,9 +280,38 @@ def _episodes(s: dict, n: int) -> list[dict]:
     return [e for season in s.get("seasons") or [] for e in season.get("episodes") or []][:n]
 
 
+TRIM = 3          # seconds an episode may differ once a steady difference (another opening) is taken off
+MAX_OFFSET = 60
+
+
+def same_recording(a: dict, b: dict) -> bool:
+    """Most episodes with the same number last equally long, but for a steady difference (one
+    channel's opening titles). Two series one channel starts with the same clip don't pass."""
+    la, lb = ({(se["n"], e["n"]): e["d"] for se in x["seasons"] for e in se["episodes"] if e.get("d")} for x in (a, b))
+    diffs = sorted(la[k] - lb[k] for k in la if k in lb)
+    if len(diffs) < 2:
+        return False
+    usual = diffs[len(diffs) // 2]
+    if abs(usual) > MAX_OFFSET:
+        return False
+    alike = sum(1 for d in diffs if abs(d - usual) <= TRIM)
+    return alike >= (len(diffs) if len(diffs) < 4 else 0.4 * len(diffs) if len(diffs) >= 40 else 0.6 * len(diffs))
+
+
+def _parts_of_one(a: str, b: str) -> bool:
+    """"المداح أسطورة العشق" / "المداح أسطورة الوادي": parts of one work, each with its own name."""
+    wa, wb = normalize(a).split(), normalize(b).split()
+    n = 0
+    while n < min(len(wa), len(wb)) and wa[n] == wb[n]:
+        n += 1
+    ra, rb = "".join(wa[n:]), "".join(wb[n:])
+    return n > 0 and bool(ra and rb) and difflib.SequenceMatcher(None, ra, rb).ratio() < 0.75
+
+
 def same_uploads(series_list: list[dict], pics: Pictures) -> list[tuple[dict, dict]]:
     """Pairs of series whose first two episodes are the same videos uploaded twice: same
-    lengths (within 3 %) and the same frame a quarter of the way in. Frames of the video
+    lengths (within 3 %) and the same frame a quarter of the way in, and whose other episodes
+    are as long as each other too. Never two series known as different works. Frames of the video
     itself are compared, not thumbnails, which channels often design from one template."""
     keyed = []
     for s in series_list:
@@ -258,8 +321,8 @@ def same_uploads(series_list: list[dict], pics: Pictures) -> list[tuple[dict, di
         if len(eps) < 2 or not all(e.get("d") for e in eps):
             continue
         hashes = [pics.hash_of(e["v"]) for e in eps]
-        if None in hashes:
-            continue
+        if None in hashes or distance(*hashes) <= SAME_HASH_BITS:
+            continue   # (both episodes show the same card: it says nothing)
         keyed.append((s, eps, hashes))
     # Group by rounded length of episode 1 so not every pair is compared.
     buckets: dict[int, list] = {}
@@ -275,7 +338,8 @@ def same_uploads(series_list: list[dict], pics: Pictures) -> list[tuple[dict, di
                 if {e["v"] for e in ea} & {e["v"] for e in eb}:
                     continue   # the very same videos: already handled as alternates
                 if all(abs(x["d"] - y["d"]) <= SAME_LENGTH * max(x["d"], y["d"]) for x, y in zip(ea, eb)) \
-                        and all(distance(x, y) <= SAME_HASH_BITS for x, y in zip(ha, hb)):
+                        and all(distance(x, y) <= SAME_HASH_BITS for x, y in zip(ha, hb)) \
+                        and same_recording(a, b) and not two_works(a, b) and not _parts_of_one(a["title"], b["title"]):
                     seen.add((a["id"], b["id"]))
                     pairs.append((a, b))
     return pairs

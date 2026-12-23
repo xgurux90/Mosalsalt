@@ -740,7 +740,7 @@ private fun FeaturedBanner(
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                     // Room for a taste of the story on a tall wide screen (not on a phone lying down).
-                    s.overview?.takeIf { wide && screen.screenHeightDp >= 600 }?.let {
+                    s.story?.takeIf { wide && screen.screenHeightDp >= 600 }?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = onPage.copy(alpha = 0.9f),
                             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     }

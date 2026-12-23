@@ -12,7 +12,8 @@ import collections
 import re
 
 from .arabic import has_arabic, normalize
-from .names import file_section
+from .learn import learn_genres
+from .names import file_section, hand_names, known_dramas
 from .parsing import KIND_CARTOON, KIND_SERIES, KIND_SHOW, series_key, show_genre
 
 ARAB = {"SY", "EG", "JO", "LB", "PS", "KW", "SA", "AE", "QA", "BH", "OM", "YE", "IQ", "MA", "TN", "DZ", "LY", "SD", "MR"}
@@ -153,6 +154,43 @@ def audio_of(lists: list[str], videos: list[str]) -> str | None:
     return None
 
 
+AUDIO_KNOWN = 5       # a channel's labelled series from one country, at least...
+AUDIO_SHARE = 0.85    # ...and this many of them alike: its other series from there are the same
+
+
+def fill_audio(series: list[dict], clues: dict[str, dict]) -> int:
+    """Dubbed or subtitled, for foreign dramas whose titles don't say: their descriptions, else
+    what their channel posts from that country (Huace Croton's Chinese dramas are subtitled),
+    else names.yaml (Zee Alwan's Indian ones are dubbed)."""
+    foreign = [s for s in series if s["kind"] == KIND_SERIES and s["countries"] and s["countries"][0] not in ARAB]
+    filled = 0
+    for s in foreign:
+        if not s.get("audio"):
+            clue = clues.get(s["id"], {})
+            videos = [t for t in clue.get("videos") or [] if t]
+            if said := audio_of([t for t in clue.get("texts") or [] if t], []):
+                s["audio"] = said
+            elif videos and not any(map(has_arabic, videos)) and s["countries"][0] == "TR" and _share(_SCRIPTS[0][1], videos) >= 0.3:
+                s["audio"] = ORIGINAL
+            filled += bool(s.get("audio"))
+    usual: dict[tuple[str, str], collections.Counter] = collections.defaultdict(collections.Counter)
+    for s in foreign:
+        if s.get("audio"):
+            usual[(s["channelId"], s["countries"][0])][s["audio"]] += 1
+    by_hand = file_section("audio")
+    for s in foreign:
+        if s.get("audio"):
+            continue
+        c = usual.get((s["channelId"], s["countries"][0]))
+        top, n = c.most_common(1)[0] if c else (None, 0)
+        if n >= AUDIO_KNOWN and n >= AUDIO_SHARE * sum(c.values()):
+            s["audio"] = top
+        elif s["channelId"] in by_hand:
+            s["audio"] = by_hand[s["channelId"]]
+        filled += bool(s.get("audio"))
+    return filled
+
+
 # ---------------------------------------------------------------------------
 # An old series uploaded again
 # ---------------------------------------------------------------------------
@@ -235,8 +273,8 @@ def cast_from_uploads(title: str, clue: dict, people: People) -> list[str]:
 _TAIL = re.compile(
     r"\s+(?:(?:ال)?نسخه\s+(?:ال)?(?:اصليه|تركيه|كامله)|(?:ال)?نسخه بدقه محسنه.*|بدقه محسنه.*|باستخدام الذكاء الاصطناعي|دبلجه عربيه|"
     r"مدبلج(?:ه)?(?: (?:بالعربيه|بالعربي|عربي|للعربيه))?|(?:تركي )?(?:و\s?)?مترجم(?:ه)?(?: (?:بالعربيه|للعربيه|عربي))?|"
-    r"دقه عاليه|بدقه عاليه|جوده عاليه|بجوده عاليه|صوت وصوره|اقوي دراما \S+|كلاسيكيات الصيف|عرض اول|كامله طويله)$")
-_HEAD = re.compile(r"^(?:برامج رمضان|شاهد الان مسل?سل?سل|مسالسل|سيتكوم|المسلسل|(?:ال)?دراما (?:ال)?(?:صينيه|تركيه|كوريه|هنديه)|"
+    r"دقه عاليه|بدقه عاليه|جوده عاليه|بجوده(?: عاليه)?|بحله(?: \S+)?|(?:ال)?نسخه (?:ال)?(?:طويله|انكليزيه|انجليزيه|محسنه.*)|صوت وصوره|اقوي دراما \S+|كلاسيكيات الصيف|عرض اول|كامله طويله)$")
+_HEAD = re.compile(r"^(?:سلسله (?!قصص|افلام|حلقات|مسرحيات)|برامج رمضان|شاهد الان مسل?سل?سل|مسالسل|سيتكوم|المسلسل|(?:ال)?دراما (?:ال)?(?:صينيه|تركيه|كوريه|هنديه)|"
                    r"الصيني|الارجنتيني|ارجنتيني|البرنامج الديني|بصيغه)\s+(?=\S)")
 _LATIN_WORD = re.compile(r"[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'’.]*")
 _GLUED = re.compile(r"(?<=[\u0621-\u064A])(?=[A-Za-zÀ-ÿ])|(?<=[A-Za-zÀ-ÿ])(?=[\u0621-\u064A])")
@@ -254,7 +292,7 @@ def tidy_title(title: str, people: People, cast=(), known: set[str] = frozenset(
     twice, Latin words beside the Arabic name. [known]: keys of names an outside source gives."""
     if not has_arabic(title) or series_key(title) in known:
         return title
-    t = re.sub(r"\s+", " ", _GLUED.sub(" ", title)).strip()
+    t = re.sub(r"\s+", " ", _GLUED.sub(" ", re.sub(r"[\u200e\u200f\u202a-\u202e]|\*{2,}", " ", title))).strip()
     if kind != KIND_CARTOON:
         words = t.split()
         arabic = [w for w in words if has_arabic(w)]
@@ -395,7 +433,10 @@ _OFFICIAL = re.compile(
     r"(?:الرييس السيسي|السيد الرييس|الرييس عبد ?الفتاح|رييس الوزراء|مجلس الوزراء|مجلس النواب|موتمر صحفي|البيان الوزاري|مشروعي? قانون|"
     r"النشرات? (?:ال)?(?:رييس|جوي|اخباري)|الانتخابات الرياسيه|للانتخابات|القمه العربيه|القمه الخليجيه|زياره (?:رييس|سمو|ولي|الملك|جلاله)|"
     r"كلمه (?:الرييس|رييس|سمو|جلاله|سياده)|مراسم|جلسه (?:مجلس|البرلمان)|جلسات (?:مجلس|البرلمان)|حفل تخرج|اخبار (?:ال)?(?:ساعه|يوم)|"
-    r"موجز (?:ال)?(?:انباء|اخبار)|نشره|الاجتماعات السنويه|بيان (?:ال)?(?:قوات|جيش)|اصطفاف|في ذمه الله)")
+    r"موجز (?:ال)?(?:انباء|اخبار)|نشره|الاجتماعات السنويه|بيان (?:ال)?(?:قوات|جيش)|اصطفاف|في ذمه الله|"
+    r"مجلس (?:الشوري|الامه|الشعب|الشيوخ|الاعيان|المستشارين)|البرلمان(?:\s|$)|جلسه الافتتاح|القمه (?:ال)?\S+ (?:ال)?(?:عربيه|خليجيه|اسلاميه|اقتصاديه)|"
+    r"موتمر (?:ال)?(?:مناخ|اقتصادي|صحافي|دعم)|الموتمر (?:ال)?(?:اقتصادي|صحافي|وطني|القومي)|افتتاح (?:محطه|المشروعات|مشروعات|مشروع|عدد)|"
+    r"الرساله اليوميه للحج|القداس|حصاد (?:الحكومه|الوزاره)|خطاب (?:الملك|الرييس|العرش|سمو))")
 _SINGLE_GUEST = re.compile(r"^(?:استضاف(?:ه|ات)|مقابل(?:ه|ات)|لقاء(?:ات)?|حوار|ظهور|ضيف)\s+(?!علي\s)\S+\s+\S+")
 GUEST_EPISODES = 12
 
@@ -434,6 +475,14 @@ _SORTS: list[tuple[str, re.Pattern]] = [(g, re.compile(p, re.I)) for g, p in [
     ("talk", r"(?:^|\s)مع\s+\S+|(?:^|\s)(?:ال)?(?:توك شو|حوار|حوارات|لقاء|لقاءات|بودكاست|ضيف|ضيوف|سهره|ليوان|صالون|ستوديو|استوديو|مقابله|مقابلات|"
              r"مساء|اعترافات|بصراحه|مواجهه|اعلامي|اعلاميه|قهوه|ديوانيه|ديوان|القاهره)(?=\s|$)|podcast|talk"),
 ]]
+_SAID_SORTS = {w: g for g, words in {
+    "talk": "حواري حواريه", "competition": "مسابقات العاب تنافسي مقالب", "religious": "ديني دينيه دعوي ايماني", "cooking": "طبخ",
+    "comedy": "كوميدي فكاهي ساخر", "documentary": "وثايقي تاريخي سياحي", "social": "اجتماعي انساني خيري", "sports": "رياضي",
+    "health": "صحي طبي", "education": "تعليمي تثقيفي", "political": "سياسي اخباري اقتصادي", "kidsshow": "اطفال للاطفال",
+    "music": "غنايي فني موسيقي", "morning": "صباحي",
+}.items() for w in words.split()}
+_SAID_SORT = re.compile(r"(?:^|\s)(?:و|ال)?(?:برنامج|سلسله)\s+(?:(?:تلفزيوني|تليفزيوني|يومي|اسبوعي|عربي|رمضاني|منوع)\s+){0,3}(?:ال)?("
+                        + "|".join(_SAID_SORTS) + r")(?=\s|$)")
 OTHER_SHOW = "variety"
 VIDEO_SHARE = 0.35
 
@@ -459,6 +508,8 @@ def sort_programme(series: dict, clue: dict) -> str | None:
     if best:
         return best[1]
     about = normalize(series.get("overview") or "")
+    if m := _SAID_SORT.search(about):   # "برنامج حواري يقدمه ..."
+        return _SAID_SORTS[m.group(1)]
     for g, rx in _SORTS:
         if len(rx.findall(about)) >= (2 if g != "talk" else 1):
             return g
@@ -487,6 +538,140 @@ def sort_programmes(series: list[dict], clues: dict[str, dict]) -> collections.C
         ok = n >= 4 and n >= 0.7 * sum(c.values()) and top not in ("competition", "documentary")
         s["genres"] = [top if ok else OTHER_SHOW] + [g for g in s["genres"] if g != "talk"]
     return collections.Counter(s["genres"][0] for s in series if s["kind"] == KIND_SHOW)
+
+
+_IS_A_SERIES = re.compile(r"(?:^|\s)(?:ال)?مسلسل(?=\s|$)|(?:^|\s)(?:و)?(?:تدور|يدور) (?:ال)?(?:احداث|قصه|حكايه)|في اطار (?:درامي|كوميدي|اجتماعي)")
+_IS_A_PROGRAMME = re.compile(r"(?:^|\s)(?:و|ال|بال|لل)?(?:برنامج|برامج|حلقات حواريه|فوازير|مسابقات|مقدم|يقدمه|تقدمه|يستضيف|تستضيف|سلسله وثايقيه|مسرحيه)(?=\s|$)")
+
+
+def series_among_programmes(series: list[dict], clues: dict[str, dict]) -> list[str]:
+    """Dramas filed as programmes ("السلطانة كوسم" on a channel of programmes): their story, list and
+    videos speak of a "مسلسل", nothing of a programme. They move to the series."""
+    moved = []
+    for s in series:
+        if s["kind"] != KIND_SHOW or s["genres"][:1] not in ([], ["talk"], ["variety"]):
+            continue
+        clue = clues.get(s["id"], {})
+        known = bool(hand_names(s["title"])) or series_key(s["title"]) in known_dramas()   # (names.yaml)
+        lists = " ".join(normalize(t) for t in (clue.get("lists") or [])[:3])
+        about = normalize(s.get("overview") or "")
+        videos = [normalize(t) for t in (clue.get("videos") or [])[:40]]
+        if _IS_A_PROGRAMME.search(f"{normalize(s['title'])} {lists} {about}") or _share(_IS_A_PROGRAMME, videos) > 0.05:
+            continue
+        named = _share(re.compile(r"(?:^|\s)(?:ال)?مسلسل(?=\s|$)"), videos) >= 0.5 or re.search(r"(?:^|\s)مسلسل\s", lists)
+        if len(videos) >= 4 and (known or named or (_IS_A_SERIES.search(about) and s.get("tmdbId"))):
+            s["kind"], s["genres"] = KIND_SERIES, ["drama"] + [g for g in s["genres"] if g not in ("talk", "variety", "drama")]
+            s.pop("logo", None)
+            moved.append(s["title"])
+    return moved
+
+
+# Programmes nothing is said about are often one event's coverage: only the sorts with words of
+# their own are learned, and more surely than the dramas' genres.
+LEARNED_SHOWS = {"religious", "cooking", "competition", "kidsshow", "health", "fawazir"}
+SHOW_PRECISION = 0.93
+
+
+def learn(series: list[dict], clues: dict[str, dict]) -> collections.Counter:
+    """Genres for the dramas that are only "drama" and the programmes that are only "variety" (learn.py)."""
+    given: collections.Counter = collections.Counter()
+    dramas = [(s, clues.get(s["id"], {})) for s in series if s["kind"] == KIND_SERIES]
+    for i, genres in learn_genres(dramas, lambda s: not set(s["genres"]) - _PLAIN).items():
+        dramas[i][0]["genres"] = (dramas[i][0]["genres"] or ["drama"]) + genres
+        given.update(genres)
+    shows = [(s, clues.get(s["id"], {})) for s in series if s["kind"] == KIND_SHOW]
+    for i, genres in learn_genres(shows, lambda s: s["genres"][:1] == [OTHER_SHOW], most=1, precision=SHOW_PRECISION,
+                                  only=LEARNED_SHOWS, channel=False).items():
+        shows[i][0]["genres"] = genres + [g for g in shows[i][0]["genres"] if g not in (OTHER_SHOW, *genres)]
+        given.update(genres)
+    return given
+
+
+# ---------------------------------------------------------------------------
+# What to say about a title nobody describes
+# ---------------------------------------------------------------------------
+BOILERPLATE = 3       # series of one channel "described" by the same words: the channel's own text
+
+
+_CHANNEL_TALK = re.compile(
+    r"^(?:\S+ )?(?:اشترك|اشتركوا|انضم|انضموا|تابعوا|تابعونا|يمكنكم متابع|يمكنكم الاشتراك|لمتابعه|لمشاهده (?:المزيد|باقي|جميع)|للاشتراك|لا تنسي|حمل تطبيق|"
+    r"للمزيد حملوا|شاركنا رايك|يمكنك مشاهده|watch more)|قناه \S+(?: \S+){0,4} (?:هي|تهتم|تقدم|ترفيهيه|مستقله|فضاييه)|تردد|"
+    r"هي (?:قناه|شركه|احدي قناتي)|شبكه قنوات متخصصه|قناه ارشيفيه|القناه الاحتياطيه|تقدم مضمون متميز|اقوي البرامج الحواريه")
+
+
+def drop_boilerplate(series: list[dict]) -> int:
+    """"قناة الشروق هي قناة تلفزيونية..." under twenty programmes describes the channel, not them."""
+    same: collections.Counter = collections.Counter()
+
+    def start(s: dict, words: int) -> tuple:
+        return s["channelId"], words, " ".join(normalize(s["overview"]).split()[:words])
+    told = [s for s in series if s.get("overview") and not s.get("tmdbId")]
+    for s in told:
+        same[start(s, 5)] += 1
+        same[start(s, 12)] += 1
+    gone = [s for s in told if _CHANNEL_TALK.search(normalize(s["overview"])[:160]) and
+            (same[start(s, 5)] >= BOILERPLATE or _CHANNEL_TALK.match(normalize(s["overview"])))
+            or (s["kind"] == KIND_SHOW and same[start(s, 12)] >= BOILERPLATE and not _IS_A_SERIES.search(normalize(s["overview"])))]
+    for s in gone:
+        s["overview"] = None
+    return len(gone)
+
+
+_NATION_NAMES = {"TR": "تركي", "IN": "هندي", "KR": "كوري", "CN": "صيني", "IR": "إيراني", "SY": "سوري", "EG": "مصري", "JO": "أردني",
+                 "LB": "لبناني", "KW": "كويتي", "SA": "سعودي", "AE": "إماراتي", "IQ": "عراقي", "MA": "مغربي", "TN": "تونسي",
+                 "DZ": "جزائري", "QA": "قطري", "BH": "بحريني", "OM": "عُماني", "YE": "يمني", "LY": "ليبي", "PS": "فلسطيني",
+                 "SD": "سوداني", "MX": "مكسيكي", "JP": "ياباني", "US": "أمريكي", "FR": "فرنسي"}
+_GENRE_NAMES = {"comedy": "كوميدي", "history": "تاريخي", "bedouin": "بدوي", "shami": "من البيئة الشامية", "romance": "رومانسي",
+                "crime": "تشويقي", "action": "أكشن", "horror": "رعب", "religious": "ديني", "social": "اجتماعي", "saidi": "صعيدي",
+                "family": "عائلي", "mystery": "غامض", "fantasy": "خيالي", "talk": "حواري", "cooking": "طبخ", "competition": "مسابقات",
+                "sports": "رياضي", "health": "صحي", "education": "تعليمي", "morning": "صباحي", "documentary": "وثائقي",
+                "political": "سياسي", "kidsshow": "للأطفال", "music": "غنائي"}
+
+
+def _on_channel(channel: str) -> str:
+    """"على قناة رؤيا", "على تلفزيون قطر", "على القناة الأولى": the Arabic part of a channel's name."""
+    parts = [p for p in re.split(r"\s+[-|/]\s+|\s*[-|/](?=\s)|(?<=\s)[-|/]\s*", channel) if p.strip()]
+    name = next((p for p in parts if has_arabic(p)), channel)
+    if has_arabic(name):
+        name = " ".join(w for w in name.split() if not _LATIN_WORD.fullmatch(w)) or name
+    name = re.sub(r"^قناة\s+", "", name.strip(" -|/"))
+    return f"على {name}" if normalize(name).startswith(("القناه", "تلفزيون", "التلفزيون", "شبكه")) else f"على قناة {name}"
+
+
+def fact_line(series: dict, channel: str | None = None, year_known: bool = True) -> str | None:
+    """One plain sentence of what is known, for a title without a description. Nothing made up,
+    and None when there is hardly anything to say."""
+    kind = series["kind"]
+    words = [{KIND_SHOW: "برنامج", KIND_CARTOON: "مسلسل كرتون"}.get(kind, "مسلسل")]
+    if series.get("lang"):
+        words.append("بالإنجليزية")
+    facts = 0
+    genre = next((_GENRE_NAMES[g] for g in series["genres"] if g in _GENRE_NAMES), None)
+    if kind == KIND_SHOW and series["genres"][:1] in (["theatre"], ["fawazir"]):
+        words = [{"theatre": "مسرحيات", "fawazir": "فوازير"}[series["genres"][0]]]
+        genre = None
+    nation = _NATION_NAMES.get((series.get("countries") or [""])[0]) if kind != KIND_CARTOON and words[0] in ("مسلسل", "برنامج") else None
+    if genre and kind != KIND_CARTOON:
+        words.append(genre)
+        facts += 1
+    if nation:
+        words.append(nation)
+        facts += 1
+    if series.get("audio") == DUBBED:
+        words.append("مدبلج إلى العربية")
+    elif series.get("audio") == SUBTITLED:
+        words.append("مترجم إلى العربية")
+    if series.get("year") and year_known and kind != KIND_SHOW:
+        words.append(f"من عام {series['year']}")
+        facts += 1
+    line = " ".join(words)
+    if series.get("cast"):
+        line += ("، تقديم " if kind == KIND_SHOW else "، بطولة ") + " و".join(series["cast"][:3])
+        facts += 2
+    if kind == KIND_SHOW and channel:
+        line += "، " + _on_channel(channel)
+        facts += 1
+    return line + "." if facts >= 2 else None
 
 
 # ---------------------------------------------------------------------------
@@ -527,13 +712,18 @@ def _name_worth(s: dict, clue: dict, people: People) -> tuple:
 FAKE_VIEWS = 10
 
 
-def _two_works(a: dict, b: dict) -> bool:
+def two_works(a: dict, b: dict) -> bool:
     """Outside sources know both, as different works (one actor in common at most)."""
     if not all(x.get("tmdbId") or x.get("poster") for x in (a, b)) or \
             (a.get("tmdbId") and a.get("tmdbId") == b.get("tmdbId")) or series_key(a["title"]) == series_key(b["title"]):
         return False
     ca, cb = ({normalize(c) for c in x.get("cast") or []} for x in (a, b))
-    return bool(ca and cb) and len(ca & cb) <= (1 if min(len(ca), len(cb)) >= 3 else 0)
+    if not (ca and cb):
+        return False
+    few = min(len(ca), len(cb))
+    if a.get("tmdbId") and b.get("tmdbId"):   # two entries there: one work only when most of the cast is the same
+        return len(ca & cb) < 0.5 * few
+    return len(ca & cb) <= (1 if few >= 3 else 0)
 
 
 def merge_twins(series: list[dict], clues: dict[str, dict], people: People, report: list[str] | None = None) -> list[dict]:
@@ -582,7 +772,7 @@ def merge_twins(series: list[dict], clues: dict[str, dict], people: People, repo
                                        and _name_worth(small, {}, people) > _name_worth(big, {}, people)):
             continue
         by_hand = any(keys[i] in g and keys[j] in g for g in same_names)
-        if not by_hand and _two_works(small, big):
+        if not by_hand and two_works(small, big):
             # Someone put a series up under another's name. Which of them is the real one shows only
             # when one is far more watched, on another channel: the other isn't what it says.
             if small["channelId"] == big["channelId"] or (big.get("views") or 0) < FAKE_VIEWS * (small.get("views") or 0):
@@ -673,6 +863,19 @@ def tidy_aka(series: list[dict], people: People) -> None:
 
 
 # ---------------------------------------------------------------------------
+def describe(series: list[dict], clues: dict[str, dict], channels: dict[str, str]) -> int:
+    """Gives titles without a description "about": one line of plain facts (fact_line). A year
+    only taken from when it was uploaded isn't said."""
+    n = 0
+    for s in series:
+        s.pop("about", None)
+        if not s.get("overview") and (line := fact_line(s, channels.get(s["channelId"]),
+                                                          bool(clues.get(s["id"], {}).get("year")))):
+            s["about"] = line
+            n += 1
+    return n
+
+
 def enrich(series: list[dict], clues: dict[str, dict], actor_names, report: list[str]) -> list[dict]:
     """All of the above, in order. Returns the series that stay."""
     people = People(actor_names)
@@ -701,6 +904,15 @@ def enrich(series: list[dict], clues: dict[str, dict], actor_names, report: list
         report.append(f"- not programmes, left out ({len(out)}): " + ", ".join(s["title"] for s in out))
         gone = {id(s) for s in out}
         series = [s for s in series if id(s) not in gone]
-    sorts = sort_programmes(series, clues)
+    dropped = drop_boilerplate(series)
+    moved = series_among_programmes(series, clues)
+    if moved:
+        report.append(f"- dramas filed as programmes, moved to the series ({len(moved)}): {', '.join(moved)}")
+    labelled = fill_audio(series, clues)
+    sort_programmes(series, clues)
+    learned = learn(series, clues)
+    report.append(f"- dubbed / subtitled worked out for {labelled} series; channel texts taken for descriptions: {dropped}")
+    report.append("- genres learned from the known titles: " + (", ".join(f"{g} {n}" for g, n in learned.most_common()) or "none"))
+    sorts = collections.Counter(s["genres"][0] for s in series if s["kind"] == KIND_SHOW)
     report.append("- programmes by sort: " + ", ".join(f"{g} {n}" for g, n in sorts.most_common()))
     return series

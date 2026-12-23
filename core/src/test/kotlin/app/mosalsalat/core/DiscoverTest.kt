@@ -42,6 +42,18 @@ class DiscoverTest {
         assertTrue(sim.none { it.id == "4" })
     }
 
+    @Test fun otherPartsComeFirst() {
+        val part = all[3].copy(related = listOf("5", "gone"))
+        assertEquals(listOf("5"), Discover.relatedTo(part, index).map { it.id })   // (one not in the catalog is left out)
+        assertEquals("5", Discover.similarTo(part, all).first().id)
+    }
+
+    @Test fun storyFallsBackToTheFacts() {
+        assertEquals("قصة", all[0].copy(overview = "قصة", about = "مسلسل سوري").story)
+        assertEquals("مسلسل سوري", all[0].copy(overview = " ", about = "مسلسل سوري").story)
+        assertEquals(null, all[0].story)
+    }
+
     @Test fun becauseYouWatchedSkipsWatched() {
         val r = Discover.becauseYouWatched(listOf("1"), index, exclude = setOf("1", "2"), limit = 5)
         // only one candidate left (3) -> fewer than 3 results -> no row

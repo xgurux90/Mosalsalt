@@ -455,7 +455,7 @@ private fun FocusedTitle(focus: HomeFocus, modifier: Modifier) {
                 overflow = TextOverflow.Ellipsis)
             Text(seriesMeta(s), style = MaterialTheme.typography.titleMedium.copy(shadow = TextOnArt),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-            s.overview?.let {
+            s.story?.let {
                 Text(it, style = MaterialTheme.typography.bodyLarge.copy(shadow = TextOnArt), maxLines = 2,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             }

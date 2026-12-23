@@ -435,3 +435,35 @@ def collapse_notes(report: list[str], prefix: str = "- no TMDB match: ", keep: i
 
 def write_json(path: Path, data) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+GAP_HISTORY = 30   # full runs remembered
+
+
+def gap_counts(series: list[dict]) -> dict[str, int]:
+    """Series that lack episodes, that start partway, and that have no first season."""
+    dramas = [s for s in series if s.get("kind") != "show"]
+    return {
+        "gaps": sum(1 for s in dramas if any(se.get("missing") for se in s["seasons"])),
+        "partway": sum(1 for s in dramas if any(se.get("first") for se in s["seasons"])),
+        "nofirst": sum(1 for s in dramas if s["seasons"] and min(se["n"] for se in s["seasons"]) > 1),
+    }
+
+
+def gap_lines(series: list[dict], state: dict, today: dt.date, keep: bool) -> list[str]:
+    """The report's lines on incomplete series, with the change since the last full run.
+    [keep]: a full run, whose numbers are remembered."""
+    now = gap_counts(series)
+    history = state.setdefault("gapHistory", {})
+    before = history.get(max((d for d in history if d < today.isoformat()), default=""), {})
+
+    def shown(name: str) -> str:
+        change = now[name] - before[name] if name in before else 0
+        return f"{now[name]}" + (f" ({change:+d})" if change else "")
+    if keep:
+        history[today.isoformat()] = now
+        for old in sorted(history)[:-GAP_HISTORY]:
+            del history[old]
+    return [f"* Incomplete series: with missing episodes {shown('gaps')}, starting partway {shown('partway')}, "
+            f"without their first season {shown('nofirst')}; whole uploads searched for so far: "
+            f"{len(state.get('discovery', {}).get('gapsSearched', {}))}"]

@@ -143,6 +143,7 @@
     <string name="row_because">لأنك شاهدت %1$s</string>
     <string name="row_decade">مسلسلات %1$d – %2$d</string>
     <string name="row_short">مسلسلات قصيرة</string>
+    <string name="row_related">أجزاء أخرى وأعمال مرتبطة</string>
     <string name="row_similar">مسلسلات مشابهة</string>
     <string name="row_top_rated">الأعلى تقييماً</string>
     <string name="settings_theme">المظهر</string>

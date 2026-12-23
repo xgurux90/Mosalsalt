@@ -7,6 +7,20 @@
 # same:      one series known by several names, listed twice: name -> its other names. They become one.
 # dramas:    Arab dramas uploaded by general TV channels, whose lists would otherwise be taken
 #            for programmes. Only the list's episode numbers decide the order then.
+# audio:     what a channel's foreign dramas are when nothing on YouTube says: dub or sub -> channel ids.
+# remakes:   the same story made again in another country: lists of titles, shown together in the app.
+audio:
+  dub:
+    - UCe03OwhgThuZX3l90gGHz6A   # Zee Alwan (Indian series)
+    - UCiUVsRQpKfulyQI3J815P_w   # Weyyak (Indian series)
+remakes:
+  - [ابنة السفير, ليل]                       # aljazeera.net/arts/2026/1/29
+  - [كريستال النسخة التركية, حرب الورود, كريستال]                    # sayidaty.net/node/1832400
+  - [جرائم صغيرة, ستيليتو]                   # sayidaty.net/node/1658796
+  - [عروس اسطنبول, عروس بيروت]               # arabicpost.net 2023/09/04
+  - [حب للإيجار, لعبة حب]                    # sayidaty.net/node/1832400
+  - [إيزيل, آسر]                             # sayidaty.net/node/1832400
+  - [في الداخل, العميل]                      # broadcastprome.com (İçerde)
 original:
   إنطلق: Go Ahead
   # Turkish

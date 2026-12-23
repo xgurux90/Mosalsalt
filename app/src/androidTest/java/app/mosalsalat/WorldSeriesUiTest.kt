@@ -7,16 +7,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.mosalsalat.core.Season
 import app.mosalsalat.core.Series
 import app.mosalsalat.data.UserData
 import app.mosalsalat.ui.components.SeriesFeedback
+import app.mosalsalat.ui.detail.RelatedSeries
 import app.mosalsalat.ui.detail.alsoKnownAs
 import app.mosalsalat.ui.detail.completenessLine
 import app.mosalsalat.ui.seriesMeta
 import app.mosalsalat.ui.statusLabel
 import app.mosalsalat.ui.theme.MosalsalatTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,5 +57,18 @@ class WorldSeriesUiTest {
             str(R.string.first_seasons_missing, 3), str(R.string.season_starts_at_episode, 3, 12),
         )) rule.onNode(hasText(text, substring = true)).assertIsDisplayed()
         rule.onNode(hasText(str(R.string.status_rerun))).assertIsDisplayed()
+    }
+
+    @Test fun otherPartsAreOneTapAway() {
+        val app = rule.activity.applicationContext as MosalsalatApp
+        var opened: String? = null
+        rule.setContent {
+            CompositionLocalProvider(LocalContainer provides app.container) {
+                MosalsalatTheme { RelatedSeries(listOf(series), onOpen = { opened = it.id }) }
+            }
+        }
+        rule.onNode(hasText(str(R.string.row_related))).assertIsDisplayed()
+        rule.onNode(hasText(series.title, substring = true)).performClick()
+        rule.runOnIdle { assertEquals(series.id, opened) }
     }
 }
