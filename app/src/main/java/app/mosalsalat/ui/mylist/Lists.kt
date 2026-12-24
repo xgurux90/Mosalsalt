@@ -2,6 +2,14 @@
 
 package app.mosalsalat.ui.mylist
 
+import app.mosalsalat.ui.theme.Corners
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +37,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -129,6 +136,24 @@ fun AddToListDialog(series: Series, onDismiss: () -> Unit) {
     }
 }
 
+/** The first posters of a list, held like a hand of cards: the newest in front. */
+@Composable
+private fun PosterFan(shown: List<Series>) {
+    if (shown.isEmpty()) return
+    val out = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+    Box(Modifier.size(width = 128.dp, height = 104.dp), contentAlignment = Alignment.Center) {
+        for (i in shown.indices.reversed()) {
+            // 0 in front and upright when alone; the others lean out to each side.
+            val lean = if (shown.size == 1) 0f else (i - (shown.size - 1) / 2f) * out
+            PosterImage(shown[i], Modifier.width(62.dp).graphicsLayer {
+                rotationZ = lean * 9f
+                translationX = lean * 28.dp.toPx()
+                translationY = kotlin.math.abs(lean) * 4.dp.toPx()
+            }, showBadges = false)
+        }
+    }
+}
+
 /** My List > Lists tab: the user's own lists. */
 @Composable
 fun ListsTab(nav: Nav, index: CatalogIndex, user: UserData) {
@@ -147,17 +172,20 @@ fun ListsTab(nav: Nav, index: CatalogIndex, user: UserData) {
         }
         items(user.activeLists, key = { it.first }) { (id, list) ->
             val shown = list.items.entries.sortedByDescending { it.value }.mapNotNull { index.byId[it.key] }
-            Column(Modifier.fillMaxWidth().clickable { nav.openList(id) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Text(list.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(plural(R.plurals.series_count, shown.size, shown.size), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (shown.isNotEmpty()) {
-                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        shown.take(5).forEach { s -> PosterImage(s, Modifier.width(56.dp), showBadges = false) }
-                    }
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 5.dp).fillMaxWidth().clip(Corners.sheet)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .clickable { nav.openList(id) }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(list.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(plural(R.plurals.series_count, shown.size, shown.size), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                PosterFan(shown.take(3))
             }
-            HorizontalDivider()
         }
     }
     if (naming) {

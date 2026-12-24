@@ -516,4 +516,11 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="stars_watched">Watched %1$s of %2$s</string>
     <string name="block_tonight">Tonight</string>
     <string name="settings_curtain">Theatre curtain when an episode starts</string>
+    <string name="setup_next">Next</string>
+    <string name="setup_theme_title">Choose your colours</string>
+    <string name="setup_theme_body">The app changes as you tap. You can switch later in Settings.</string>
+    <string name="setup_posters_body">Tap series you have enjoyed, even just one.</string>
+    <string name="setup_rows_title">Here is where we\'ll start</string>
+    <string name="search_best">Best match</string>
+    <string name="mylist_saved">Saved</string>
 </resources>

@@ -98,8 +98,13 @@ class PhoneFeatureTest {
         F.app.container.settings.favouriteGenres = emptyList()
         ActivityScenario.launch(MainActivity::class.java).use {
             F.waitForCatalog(rule)
-            val title = F.str(R.string.setup_title)
-            rule.waitUntil(15_000) { rule.onAllNodes(hasText(title)).fetchSemanticsNodes().isNotEmpty() }
+            // Colours, then posters, then the rows.
+            val next = hasText(F.str(R.string.setup_next)) and hasClickAction()
+            for (title in listOf(R.string.setup_theme_title, R.string.setup_title)) {
+                rule.waitUntil(15_000) { rule.onAllNodes(hasText(F.str(title))).fetchSemanticsNodes().isNotEmpty() }
+                rule.onAllNodes(next).onFirst().performClick()
+            }
+            rule.waitUntil(15_000) { rule.onAllNodes(hasText(F.str(R.string.genre_comedy))).fetchSemanticsNodes().isNotEmpty() }
             rule.onAllNodes(hasText(F.str(R.string.genre_comedy)) and hasClickAction()).onFirst().apply {
                 runCatching { performScrollTo() }
                 performClick()

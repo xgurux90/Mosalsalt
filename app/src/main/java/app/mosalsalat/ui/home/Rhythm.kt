@@ -1,5 +1,10 @@
 package app.mosalsalat.ui.home
 
+import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -63,12 +68,21 @@ internal fun tonightsPick(airing: List<Series>, now: Long): Pair<Series, Long>? 
 
 /** One series across the page: its picture, why it is here, and its title in lettering. */
 @Composable
-internal fun WideCard(block: Block, onOpen: (Series, String) -> Unit) {
-    val s = block.series
-    val key = "block-${block.key}/${s.id}"
+internal fun WideCard(block: Block, onOpen: (Series, String) -> Unit) =
+    WideCard(block.series, block.kicker, "block-${block.key}/${block.series.id}", Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp), onOpen = onOpen)
+
+/** The same card anywhere: with [onPlay], a play button at its end. */
+@Composable
+internal fun WideCard(
+    s: Series,
+    kicker: String,
+    key: String,
+    modifier: Modifier = Modifier,
+    onOpen: (Series, String) -> Unit,
+    onPlay: (() -> Unit)? = null,
+) {
     Box(
-        Modifier
-            .padding(start = 16.dp, end = 16.dp, top = 24.dp)
+        modifier
             .widthIn(max = 720.dp).fillMaxWidth()
             .sharedPoster(key)
             .aspectRatio(16f / 9.5f)
@@ -79,12 +93,17 @@ internal fun WideCard(block: Block, onOpen: (Series, String) -> Unit) {
         AsyncImage(s.backdrop, null, contentScale = CropBars, modifier = Modifier.fillMaxSize())
         // Always dark at the foot, in every theme: the words are light on it.
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xE6000000))))
-        Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-            Text(block.kicker, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color(0xFFF3C9A8),
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = if (onPlay != null) 84.dp else 16.dp, top = 16.dp, bottom = 16.dp)) {
+            Text(kicker, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color(0xFFF3C9A8),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(s.title, style = titleLettering(30f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(seriesMeta(s), style = MaterialTheme.typography.bodySmall, color = Color(0xD9FFFFFF),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (onPlay != null) {
+            FilledIconButton(onClick = onPlay, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).size(52.dp)) {
+                Icon(Icons.Filled.PlayArrow, stringResource(R.string.tv_play), Modifier.size(28.dp))
+            }
         }
     }
 }

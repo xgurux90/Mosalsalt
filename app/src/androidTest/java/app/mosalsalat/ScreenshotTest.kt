@@ -1,5 +1,6 @@
 package app.mosalsalat
 
+import app.mosalsalat.ui.components.FirstSetupDialog
 import app.mosalsalat.ui.components.CurtainFrame
 import app.mosalsalat.ui.components.curtainColour
 import app.mosalsalat.core.RamadanSeason
@@ -331,6 +332,18 @@ class ScreenshotTest {
             endCard("review_extra_${lang}_9year", lang, confetti = false) { YearPage(year) }
             skies(lang)
             signature(lang)
+            for (i in 0..2) endCard("review_extra_${lang}_${14 + i}setup", lang, confetti = false) {
+                FirstSetupDialog(firstStep = i, onDone = {})
+            }
+            // The player's page (the video itself doesn't play on an emulator), and its "More".
+            ActivityScenario.launch<MainActivity>(intent().putExtra(MainActivity.EXTRA_PLAY_SERIES, series.id)
+                .putExtra(MainActivity.EXTRA_PLAY_VIDEO, series.allEpisodes[2].episode.v)).use {
+                Thread.sleep(9_000)
+                shot("review_extra_${lang}_17player")
+                device.findObject(By.desc(str(R.string.more_actions, lang)))?.click()
+                Thread.sleep(2_000)
+                shot("review_extra_${lang}_18more")
+            }
             for ((i, t) in listOf(0.5f, 1f).withIndex()) endCard("review_extra_${lang}_${12 + i}curtain", lang, confetti = false) {
                 CurtainFrame(curtainColour(series), "٥", androidx.compose.ui.Modifier.fillMaxSize()) { t }
             }

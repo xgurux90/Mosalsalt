@@ -2,6 +2,8 @@
 
 package app.mosalsalat.ui.browse
 
+import app.mosalsalat.core.SortOrder
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import app.mosalsalat.ui.components.TextTabs
 import app.mosalsalat.ui.components.FiltersButton
 import app.mosalsalat.ui.components.FilterSheet
@@ -112,7 +114,13 @@ fun BrowseScreen(nav: Nav, initial: Filter) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(results, key = { it.id }, contentType = { "card" }) { s ->
+                    // Sorted by newest or best: the first one is worth more than a poster.
+                    val top = results.firstOrNull()?.takeIf { it.backdrop != null && results.size > 6 && filter.sort in TOP_SHOWN }
+                    if (top != null) item(key = "top", span = { GridItemSpan(maxLineSpan) }, contentType = "top") {
+                        app.mosalsalat.ui.home.WideCard(top, stringResource(Labels.sortRes(filter.sort)), "browse-${top.id}",
+                            onOpen = { s, k -> nav.openSeries(s.id, k) })
+                    }
+                    items(if (top != null) results.drop(1) else results, key = { it.id }, contentType = { "card" }) { s ->
                         val key = "browse-${s.id}"
                         PosterCard(s, onClick = { nav.openSeries(s.id, key) }, width = null, modifier = Modifier.animateItem(), sharedKey = key)
                     }
@@ -121,3 +129,5 @@ fun BrowseScreen(nav: Nav, initial: Filter) {
         }
     }
 }
+
+private val TOP_SHOWN = setOf(SortOrder.NEWEST_YEAR, SortOrder.RATING)

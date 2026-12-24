@@ -2,6 +2,8 @@
 
 package app.mosalsalat.ui.search
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import app.mosalsalat.ui.theme.Corners
 import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
@@ -254,7 +256,30 @@ fun SearchScreen(nav: Nav) {
                     }
                 }
             } else {
+                fun openHit(s: Series) {
+                    container.userData.addRecentSearch(query)
+                    nav.openSeries(s.id, "hit-${s.id}")
+                }
+                // The one that was meant, as a large card with Play: only when its name matches well.
+                val best = result.series.firstOrNull()?.takeIf { it.matchedPerson == null && it.score >= CLEAR_MATCH && it.series.backdrop != null }?.series
+                val others = if (best != null) result.series.drop(1) else result.series
+                val playScope = rememberCoroutineScope()
                 LazyColumn(contentPadding = PaddingValues(bottom = 24.dp + LocalBarSpace.current)) {
+                    if (best != null) item(key = "best") {
+                        app.mosalsalat.ui.home.WideCard(
+                            best, stringResource(R.string.search_best), "hit-${best.id}",
+                            Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                            onOpen = { s, _ -> openHit(s) },
+                            onPlay = {
+                                container.userData.addRecentSearch(query)
+                                playScope.launch {
+                                    container.catalog.withEpisodes(best.id)?.let { full ->
+                                        user.resumePoint(full)?.let { nav.play(best.id, it.ref.episode.v) }
+                                    } ?: openHit(best)
+                                }
+                            },
+                        )
+                    }
                     if (result.people.isNotEmpty()) {
                         item {
                             SectionHeader(stringResource(R.string.search_people))
@@ -275,16 +300,12 @@ fun SearchScreen(nav: Nav) {
                             }
                         }
                     }
-                    fun openHit(s: Series) {
-                        container.userData.addRecentSearch(query)
-                        nav.openSeries(s.id, "hit-${s.id}")
-                    }
                     val across = if (wide) 2 else 1
-                    if (result.series.isNotEmpty()) {
+                    if (others.isNotEmpty()) {
                         item {
                             SectionHeader(plural(R.plurals.series_count, result.series.size, result.series.size))
                         }
-                        items(result.series.chunked(across), key = { it.first().series.id }, contentType = { "hit" }) { row ->
+                        items(others.chunked(across), key = { it.first().series.id }, contentType = { "hit" }) { row ->
                             ListRow(row, across) { hit ->
                                 SeriesListItem(
                                     hit.series,
@@ -308,6 +329,9 @@ fun SearchScreen(nav: Nav) {
         }
     }
 }
+
+/** From this score what was typed is a name, or the start of one. */
+private const val CLEAR_MATCH = 110
 
 /** One row of results: one across on phones, two on wide screens. */
 @Composable
