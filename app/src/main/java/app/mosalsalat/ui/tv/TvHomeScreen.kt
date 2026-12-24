@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.components.WrittenTitle
 import app.mosalsalat.ui.theme.Motion
 import app.mosalsalat.data.followed
 import app.mosalsalat.data.almostDone
@@ -522,8 +523,7 @@ private fun FeaturedBanner(
             Column(Modifier.padding(start = TvPadH, end = TvPadH, bottom = 22.dp).widthIn(max = 640.dp)) {
                 Text(stringResource(R.string.tv_featured), style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text(item.title, style = titleLettering(if (item.title.length > 18) 40f else 52f), maxLines = 2,
-                    overflow = TextOverflow.Ellipsis)
+                WrittenTitle(item.title, titleLettering(if (item.title.length > 18) 40f else 52f))
                 Text(seriesMeta(item), style = MaterialTheme.typography.titleMedium.copy(shadow = TextOnArt),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 item.overview?.let {

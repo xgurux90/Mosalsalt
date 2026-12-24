@@ -226,7 +226,7 @@ private fun CardPicture(series: Series) {
 }
 
 /** Saves [bitmap] in the app's cache and opens Android's share sheet with it. */
-private suspend fun sharePicture(context: Context, bitmap: Bitmap, name: String, title: String) {
+internal suspend fun sharePicture(context: Context, bitmap: Bitmap, name: String, title: String) {
     val file = withContext(Dispatchers.IO) {
         val hardware = Build.VERSION.SDK_INT >= 26 && bitmap.config == Bitmap.Config.HARDWARE
         val picture = if (hardware) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap

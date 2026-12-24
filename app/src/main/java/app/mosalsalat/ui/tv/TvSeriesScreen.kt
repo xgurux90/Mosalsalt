@@ -1,5 +1,8 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.components.starsOf
+import app.mosalsalat.ui.components.StarPanel
+import app.mosalsalat.ui.components.WrittenTitle
 import app.mosalsalat.data.UserData
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Dialog
@@ -158,7 +161,7 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                             .bringIntoViewRequester(headerRequester)
                             .onFocusChanged { if (it.hasFocus) headerScope.launch { delay(120); headerRequester.bringIntoView() } },
                     ) {
-                        Text(series.title, style = titleLettering(if (series.title.length > 18) 44f else 56f), maxLines = 2)
+                        WrittenTitle(series.title, titleLettering(if (series.title.length > 18) 44f else 56f))
                         series.titleEn?.let {
                             Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -233,12 +236,18 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                 if (season != null) {
                     item(key = "season-tools-$seasonIdx") {
                         val allWatched = season.episodes.all { it.v in user.watched }
-                        Row(Modifier.padding(start = TvPadH, top = 20.dp)) {
+                        Row(Modifier.padding(start = TvPadH, end = TvPadH, top = 20.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                             TvButton(
                                 stringResource(if (allWatched) R.string.season_mark_unwatched else R.string.season_mark_watched),
                                 if (allWatched) Icons.Filled.RadioButtonUnchecked else Icons.Filled.DoneAll,
                                 onClick = { container.userData.setSeasonWatched(series.id, season.episodes.map { it.v }, !allWatched) },
                             )
+                            // One star for each episode, lit when watched (nothing to press: it isn't in the remote's way).
+                            if (!series.isShow) {
+                                val stars = remember(season, user.watched, user.progress) { starsOf(season, user) }
+                                StarPanel(stars, resume?.ref?.takeIf { it.season == season }?.indexInSeason, accent.value, maxStar = 30.dp)
+                            }
                         }
                     }
                     item(key = "episodes-$seasonIdx") {

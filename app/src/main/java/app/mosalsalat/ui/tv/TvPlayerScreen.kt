@@ -760,6 +760,13 @@ internal fun TvSeriesFinished(series: Series, focus: FocusRequester, onOpen: (Se
             Text(app.mosalsalat.ui.player.finishedTitle(series), style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = TvPadH))
+            series.seasons.lastOrNull()?.takeIf { !series.isShow }?.let { season ->
+                app.mosalsalat.ui.components.StarPanel(
+                    remember(season, user.watched) { app.mosalsalat.ui.components.starsOf(season, user) }, null,
+                    app.mosalsalat.ui.components.rememberImageColor(series.poster ?: series.thumb, MaterialTheme.colorScheme.primary, vivid = true),
+                    maxStar = 30.dp,
+                )
+            }
             Text(stringResource(R.string.finished_rate), style = MaterialTheme.typography.titleMedium, color = Color(0xCCFFFFFF))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 TvButton(stringResource(R.string.rate_love), Icons.Filled.ThumbUp, primary = rating > 0,

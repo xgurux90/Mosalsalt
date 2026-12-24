@@ -2,6 +2,9 @@
 
 package app.mosalsalat.ui.detail
 
+import app.mosalsalat.ui.components.starsOf
+import app.mosalsalat.ui.components.StarPanel
+import app.mosalsalat.ui.components.WrittenTitle
 import app.mosalsalat.ui.theme.Corners
 import app.mosalsalat.ui.components.sharedPoster
 import androidx.compose.material.icons.outlined.Info
@@ -371,8 +374,7 @@ private fun SeriesContent(
                     }
                     Column(Modifier.weight(1f)) {
                         val size = if (wideArt) (if (series.title.length > 18) 30f else 38f) else (if (series.title.length > 18) 22f else 28f)
-                        Text(series.title, style = titleLettering(size, shadow = !lightPage), color = onPage,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        WrittenTitle(series.title, titleLettering(size, shadow = !lightPage), color = onPage)
                         series.titleEn?.let {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = onPage.copy(alpha = 0.8f),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -545,6 +547,14 @@ private fun SeriesContent(
             }
 
         }
+        // Down the list to the episode to go on with (its rows come right after the tools, in the order shown).
+        val jumpTo = { cur: app.mosalsalat.core.EpisodeRef ->
+            val tools = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "episode-tools" }?.index
+            val order = cur.season.episodes.map { it.v }.let { if (descending) it.reversed() else it }
+            val pos = order.indexOf(cur.episode.v)
+            if (tools != null && pos >= 0) scope.launch { listState.animateScrollToItem(tools + 1 + pos, -headerPx) }
+            Unit
+        }
         val episodeItems: LazyListScope.() -> Unit = {
             item(key = "episode-tools") {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -572,6 +582,18 @@ private fun SeriesContent(
                             Icon(Icons.Filled.SwapVert, stringResource(R.string.episodes_order))
                         }
                     }
+                    // The season as stars, one lit for each episode watched (not for programmes).
+                    season?.takeIf { !series.isShow }?.let { s ->
+                        val stars = remember(s, user.watched, user.progress) { starsOf(s, user) }
+                        val cur = resume?.ref?.takeIf { it.season == s }
+                        StarPanel(
+                            stars, cur?.indexInSeason,
+                            rememberImageColor(series.poster ?: series.thumb, MaterialTheme.colorScheme.primary, vivid = true, known = series.color),
+                            Modifier.padding(vertical = 4.dp),
+                            onClickLabel = cur?.let { stringResource(R.string.jump_to_episode, it.episode.n) },
+                            onClick = cur?.let { { jumpTo(it) } },
+                        )
+                    }
                     nextUnwatched?.takeIf { it.episode.v != resume?.ref?.episode?.v }?.let { next ->
                         TextButton(onClick = { nav.play(series.id, next.episode.v) }) {
                             Icon(Icons.Filled.FastForward, null, Modifier.size(18.dp))
@@ -582,13 +604,7 @@ private fun SeriesContent(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         // Jump down the list to where you are.
                         resume?.ref?.takeIf { it.season == season }?.let { cur ->
-                            TextButton(onClick = {
-                                // The episode rows come right after this item, in the order shown.
-                                val tools = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "episode-tools" }?.index
-                                val order = cur.season.episodes.map { it.v }.let { if (descending) it.reversed() else it }
-                                val pos = order.indexOf(cur.episode.v)
-                                if (tools != null && pos >= 0) scope.launch { listState.animateScrollToItem(tools + 1 + pos, -headerPx) }
-                            }) {
+                            TextButton(onClick = { jumpTo(cur) }) {
                                 Icon(Icons.Filled.MyLocation, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.jump_to_episode, cur.episode.n))

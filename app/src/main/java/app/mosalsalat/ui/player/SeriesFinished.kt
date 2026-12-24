@@ -1,5 +1,28 @@
 package app.mosalsalat.ui.player
 
+import kotlinx.coroutines.launch
+import android.util.Log
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import app.mosalsalat.ui.components.rememberImageColor
+import app.mosalsalat.ui.theme.titleLettering
+import app.mosalsalat.ui.theme.Corners
+import app.mosalsalat.ui.stats.sharePicture
+import app.mosalsalat.core.StarGrid
+import app.mosalsalat.ui.components.starsOf
+import app.mosalsalat.ui.components.StarPanel
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -89,6 +112,7 @@ fun SeriesFinished(series: Series, onOpen: (Series) -> Unit, onClose: () -> Unit
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 48.dp).semantics { heading(); liveRegion = LiveRegionMode.Polite },
             )
+            FinishedPanel(series, user)
             Text(stringResource(R.string.finished_rate), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -117,6 +141,42 @@ fun SeriesFinished(series: Series, onOpen: (Series) -> Unit, onClose: () -> Unit
             Icon(Icons.Filled.Close, stringResource(R.string.close))
         }
         Confetti(Modifier.matchParentSize())
+    }
+}
+
+/** The last season's stars, all lit and joined, with a button that shares them as a picture. */
+@Composable
+private fun FinishedPanel(series: Series, user: UserData) {
+    val season = series.seasons.lastOrNull()?.takeIf { !series.isShow && StarGrid.of(it.size) != null } ?: return
+    val stars = remember(season, user.watched, user.progress) { starsOf(season, user) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val layer = rememberGraphicsLayer()
+    val shareTitle = stringResource(R.string.share)
+    Column(
+        Modifier.padding(horizontal = 16.dp).widthIn(max = 420.dp).clip(Corners.panel)
+            .drawWithContent {
+                layer.record { this@drawWithContent.drawContent() }
+                drawLayer(layer)
+            }
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(series.title, style = titleLettering(26f, shadow = false), color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
+        StarPanel(stars, null, rememberImageColor(series.poster ?: series.thumb, MaterialTheme.colorScheme.primary, vivid = true, known = series.color))
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    TextButton(onClick = {
+        scope.launch {
+            runCatching { sharePicture(context, layer.toImageBitmap().asAndroidBitmap(), "finished-${series.id}", shareTitle) }
+                .onFailure { Log.w("SeriesFinished", "could not share", it) }
+        }
+    }) {
+        Icon(Icons.Filled.Share, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(shareTitle)
     }
 }
 

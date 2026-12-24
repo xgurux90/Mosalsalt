@@ -1,5 +1,6 @@
 package app.mosalsalat
 
+import androidx.compose.ui.unit.dp
 import app.mosalsalat.data.YearReview
 import app.mosalsalat.ui.stats.YearPage
 import android.app.SearchManager
@@ -258,6 +259,22 @@ class ScreenshotTest {
                 }
             }
         }
+        /** Panels of several sizes, and a title a third, half and wholly written. */
+        fun signature(lang: String) = endCard("review_extra_${lang}_11stars", lang, confetti = false) {
+            androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                val gold = androidx.compose.material3.MaterialTheme.colorScheme.primary
+                app.mosalsalat.ui.components.StarPanel(List(15) { if (it < 7) 1f else if (it == 7) 0.5f else 0f }, 7, gold)
+                app.mosalsalat.ui.components.StarPanel(List(30) { 1f }, null, gold)
+                app.mosalsalat.ui.components.StarPanel(List(31) { if (it < 12) 1f else 0f }, 12, gold)
+                app.mosalsalat.ui.components.StarPanel(List(60) { if (it < 41) 1f else 0f }, 41, gold)
+                for (t in listOf(0.33f, 0.5f, 1f)) {
+                    app.mosalsalat.ui.components.TitleBeingWritten(
+                        if (lang == "ar") "ليالي الحلمية والأيام الجميلة" else "Layali El Helmeya and the good days",
+                        app.mosalsalat.ui.theme.titleLettering(34f), androidx.compose.ui.Modifier, androidx.compose.ui.graphics.Color.Unspecified, 2,
+                    ) { t }
+                }
+            }
+        }
         fun extras(lang: String, series: Series) {
             val w = device.displayWidth
             val h = device.displayHeight
@@ -306,6 +323,7 @@ class ScreenshotTest {
             val year = YearReview(2026, 412_000, 187, top.map { it to 40_000L }, top.flatMap { it.cast.take(1) }.distinct().take(3), 14)
             endCard("review_extra_${lang}_9year", lang, confetti = false) { YearPage(year) }
             skies(lang)
+            signature(lang)
         }
         try {
             for (theme in listOf(Settings.THEME_VELVET, Settings.THEME_MAJLIS, Settings.THEME_PAPER)) {
