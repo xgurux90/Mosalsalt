@@ -1,5 +1,10 @@
 package app.mosalsalat
 
+import app.mosalsalat.core.RamadanSeason
+import app.mosalsalat.ui.ramadan.RamadanBanner
+import app.mosalsalat.ui.components.StarPanel
+import app.mosalsalat.ui.components.TitleBeingWritten
+import app.mosalsalat.ui.theme.titleLettering
 import androidx.compose.ui.unit.dp
 import app.mosalsalat.data.YearReview
 import app.mosalsalat.ui.stats.YearPage
@@ -251,11 +256,11 @@ class ScreenshotTest {
         }
         /** The Ramadan sky before the season, on some of its nights, and after it. */
         fun skies(lang: String) = endCard("review_extra_${lang}_10sky", lang, confetti = false) {
-            val season = app.mosalsalat.core.RamadanSeason(2027, "2027-02-08", "2027-03-09")
-            val start = app.mosalsalat.core.RamadanSeason.epochDay(season.start)
+            val season = RamadanSeason(2027, "2027-02-08", "2027-03-09")
+            val start = RamadanSeason.epochDay(season.start)
             androidx.compose.foundation.layout.Column {
                 for (day in listOf(-12L, 0L, 6L, 13L, 20L, 40L)) {
-                    app.mosalsalat.ui.ramadan.RamadanBanner(season, start + day, androidx.compose.ui.Modifier, onClick = null)
+                    RamadanBanner(season, start + day, androidx.compose.ui.Modifier, onClick = null)
                 }
             }
         }
@@ -263,14 +268,14 @@ class ScreenshotTest {
         fun signature(lang: String) = endCard("review_extra_${lang}_11stars", lang, confetti = false) {
             androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
                 val gold = androidx.compose.material3.MaterialTheme.colorScheme.primary
-                app.mosalsalat.ui.components.StarPanel(List(15) { if (it < 7) 1f else if (it == 7) 0.5f else 0f }, 7, gold)
-                app.mosalsalat.ui.components.StarPanel(List(30) { 1f }, null, gold)
-                app.mosalsalat.ui.components.StarPanel(List(31) { if (it < 12) 1f else 0f }, 12, gold)
-                app.mosalsalat.ui.components.StarPanel(List(60) { if (it < 41) 1f else 0f }, 41, gold)
+                StarPanel(List(15) { if (it < 7) 1f else if (it == 7) 0.5f else 0f }, 7, gold)
+                StarPanel(List(30) { 1f }, null, gold)
+                StarPanel(List(31) { if (it < 12) 1f else 0f }, 12, gold)
+                StarPanel(List(60) { if (it < 41) 1f else 0f }, 41, gold)
                 for (t in listOf(0.33f, 0.5f, 1f)) {
-                    app.mosalsalat.ui.components.TitleBeingWritten(
+                    TitleBeingWritten(
                         if (lang == "ar") "ليالي الحلمية والأيام الجميلة" else "Layali El Helmeya and the good days",
-                        app.mosalsalat.ui.theme.titleLettering(34f), androidx.compose.ui.Modifier, androidx.compose.ui.graphics.Color.Unspecified, 2,
+                        titleLettering(34f), androidx.compose.ui.Modifier, androidx.compose.ui.graphics.Color.Unspecified, 2,
                     ) { t }
                 }
             }
