@@ -91,7 +91,7 @@ fun ProfilesSection() {
             var limit by remember { mutableStateOf(container.kidsTime.dailyMinutes) }
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 KidsTime.CHOICES.forEach { m ->
-                    androidx.compose.material3.FilterChip(
+                    app.mosalsalat.ui.components.FilterChip(
                         selected = limit == m,
                         onClick = { limit = m; container.kidsTime.dailyMinutes = m },
                         label = { Text(if (m == 0) stringResource(R.string.kids_limit_off) else stringResource(R.string.minutes, m)) },

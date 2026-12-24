@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.theme.Corners
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.ui.semantics.heading
@@ -44,7 +45,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.WbSunny
@@ -163,7 +163,7 @@ fun TvSearchScreen(nav: TvNav) {
         Column(Modifier.width(400.dp).fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(top = TvPadV)) {
             Row(
                 Modifier.padding(horizontal = 24.dp).fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, Corners.panel)
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -214,6 +214,18 @@ fun TvSearchScreen(nav: TvNav) {
                         Text(stringResource(R.string.search_tip), color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = TvPadH, vertical = 12.dp))
                     }
+                    // What everyone watches, until something is typed.
+                    val trending = index?.let { idx ->
+                        app.mosalsalat.ui.components.rememberCached("tv.search.trending", idx, kids, app.mosalsalat.data.CurrentProfile.value) {
+                            app.mosalsalat.core.Discover.topThisWeek(
+                                idx.catalog.series.filter { !it.isFragment && (!kids || app.mosalsalat.data.CurrentProfile.sees(it)) }, limit = 20,
+                            )
+                        }
+                    }.orEmpty()
+                    if (trending.isNotEmpty()) {
+                        SubTitle(stringResource(R.string.search_trending))
+                        TvGrid(trending, nav, memory, "trending", null, Modifier.weight(1f))
+                    }
                 }
                 series.isEmpty() && people.isEmpty() -> {
                     EmptyIllustration(EmptyArt.SEARCH, Modifier.padding(start = TvPadH, top = 8.dp), size = 140.dp)
@@ -238,10 +250,10 @@ private fun Key(
     var focused by remember { mutableStateOf(false) }
     Box(
         modifier.width(width).height(42.dp)
-            .tvFocus(RoundedCornerShape(10.dp), scale = 1.15f, onFocus = { focused = it }, onClick = onClick)
+            .tvFocus(Corners.card, scale = 1.15f, onFocus = { focused = it }, onClick = onClick)
             .background(
                 if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                RoundedCornerShape(10.dp),
+                Corners.card,
             ),
         contentAlignment = Alignment.Center,
     ) {

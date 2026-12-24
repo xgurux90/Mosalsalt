@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.components
 
+import app.mosalsalat.ui.theme.Corners
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.core.animate
@@ -10,7 +11,6 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -89,7 +89,7 @@ fun SwipeAction(
                         }
                     }
                     .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .background(if (armed.value) c.primary else c.surfaceContainerHigh, RoundedCornerShape(14.dp))
+                    .background(if (armed.value) c.primary else c.surfaceContainerHigh, Corners.panel)
                     .padding(horizontal = 24.dp),
                 contentAlignment = if (toRight.value) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight,
             ) {

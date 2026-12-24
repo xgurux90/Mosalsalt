@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.theme.Corners
 import androidx.compose.material.icons.filled.Favorite
 import app.mosalsalat.ui.player.WebViewInfo
 import app.mosalsalat.util.YouTubeLinks
@@ -34,7 +35,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.ChildCare
@@ -597,7 +597,7 @@ internal fun Rail(current: TvDest, profile: Profile, showProfile: Boolean, chrom
                         focused = it.isFocused
                         if (it.isFocused) { if (i !in focusedItems) focusedItems.add(i) } else focusedItems.remove(i)
                     }
-                    .tvFocus(RoundedCornerShape(14.dp), scale = 1.03f, glow = false,
+                    .tvFocus(Corners.panel, scale = 1.03f, glow = false,
                         accentColor = MaterialTheme.colorScheme.onPrimary,
                         // Hold OK on the profile picture: switch profile right here.
                         onLongClick = if (item == null) ({ chrome.quickProfiles = true }) else null,
@@ -608,7 +608,7 @@ internal fun Rail(current: TvDest, profile: Profile, showProfile: Boolean, chrom
                             selected -> selectedColor
                             else -> Color.Transparent
                         },
-                        RoundedCornerShape(14.dp),
+                        Corners.panel,
                     )
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,

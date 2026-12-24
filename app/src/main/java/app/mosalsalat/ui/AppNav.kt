@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui
 
+import app.mosalsalat.ui.theme.Corners
 import androidx.compose.animation.AnimatedContentTransitionScope
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -68,7 +69,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.State
@@ -322,7 +322,7 @@ private fun TabFace(tab: Tab, selected: Boolean) {
     val colors = MaterialTheme.colorScheme
     Box(
         Modifier
-            .background(if (selected) colors.primary else Color.Transparent, RoundedCornerShape(14.dp))
+            .background(if (selected) colors.primary else Color.Transparent, Corners.panel)
             .padding(horizontal = 16.dp, vertical = 3.dp),
     ) {
         Icon(tab.icon, null, tint = if (selected) colors.onPrimary else colors.onSurfaceVariant,
@@ -349,7 +349,7 @@ private fun FloatingBar(currentTab: String, hidden: State<Float>, onTab: (String
     Column(Modifier.fillMaxWidth().graphicsLayer { translationY = hidden.value * size.height }) {
         app.mosalsalat.ui.components.OfflineBanner()
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = Corners.sheet,
             color = colors.surfaceContainerHigh,
             contentColor = colors.onSurface,
             shadowElevation = 4.dp,
@@ -361,7 +361,7 @@ private fun FloatingBar(currentTab: String, hidden: State<Float>, onTab: (String
                     Column(
                         Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(Corners.sheet)
                             .selectable(selected = selected, onClick = { onTab(tab.route) }, role = Role.Tab)
                             .padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -400,7 +400,7 @@ private fun SideMenu(currentTab: String, onTab: (String) -> Unit) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(Corners.sheet)
                         .selectable(selected = selected, onClick = { onTab(tab.route) }, role = Role.Tab)
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -618,6 +618,7 @@ fun AppRoot(
                             navArgument("id") { type = NavType.StringType },
                             navArgument("k") { type = NavType.StringType; nullable = true; defaultValue = null },
                         ),
+                        underTop = true,
                         underBar = true,
                     ) { entry ->
                         SeriesScreen(nav, entry.arguments?.getString("id").orEmpty(), entry.arguments?.getString("k"))

@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.ramadan
 
+import app.mosalsalat.ui.theme.Corners
 import app.mosalsalat.data.followed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Notifications
@@ -119,7 +119,7 @@ fun RamadanBanner(season: RamadanSeason, today: Long, modifier: Modifier = Modif
     Box(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(Corners.panel)
             .background(NightSky)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 18.dp, vertical = 16.dp),
@@ -150,9 +150,9 @@ fun RamadanBanner(season: RamadanSeason, today: Long, modifier: Modifier = Modif
 /** A series announced for Ramadan, not on YouTube yet: its poster (or title) and country. */
 @Composable
 fun ComingCard(item: ComingSeries, reminding: Boolean, onClick: () -> Unit, width: androidx.compose.ui.unit.Dp) {
-    Column(Modifier.width(width).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)) {
+    Column(Modifier.width(width).clip(Corners.card).clickable(onClick = onClick)) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp))
+            Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(Corners.card)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
@@ -162,7 +162,7 @@ fun ComingCard(item: ComingSeries, reminding: Boolean, onClick: () -> Unit, widt
                 Text(item.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(8.dp))
             }
             if (reminding) {
-                Surface(shape = RoundedCornerShape(50), color = Color(0xE6000000), modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)) {
+                Surface(shape = Corners.pill, color = Color(0xE6000000), modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)) {
                     Icon(Icons.Filled.NotificationsActive, null, tint = Color(0xFFF3C969), modifier = Modifier.padding(4.dp))
                 }
             }

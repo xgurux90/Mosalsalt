@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.search
 
+import app.mosalsalat.ui.theme.Corners
 import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -50,14 +50,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AssistChip
+import app.mosalsalat.ui.components.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
+import app.mosalsalat.ui.components.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -84,7 +84,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import app.mosalsalat.ui.Nav
 import app.mosalsalat.ui.components.EmptyArt
 import app.mosalsalat.ui.components.EmptyState
-import app.mosalsalat.ui.components.FilterBar
+import app.mosalsalat.ui.components.FilterSheet
+import app.mosalsalat.ui.components.FiltersButton
 import app.mosalsalat.ui.components.SectionHeader
 import app.mosalsalat.ui.components.SeriesListItem
 import app.mosalsalat.ui.genreLabel
@@ -155,8 +156,6 @@ fun SearchScreen(nav: Nav) {
             )
             val index = state.index
             if (index != null) {
-            FilterBar(index, filter, { filter = it }, showSort = false, modifier = Modifier.padding(bottom = 4.dp))
-
             // Search off the main thread (keeps typing smooth on slower devices); the previous
             // results stay on screen until the new ones are ready.
             val key = debounced to filter
@@ -174,6 +173,22 @@ fun SearchScreen(nav: Nav) {
                 }
             }
             val result = found.result
+            // One line above the results: the filters, then other words to try.
+            var sheet by remember { mutableStateOf(false) }
+            if (debounced.isNotBlank()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 4.dp),
+                ) {
+                    item(key = "filters") { FiltersButton(filter, onClick = { sheet = true }) }
+                    items(found.suggestions) { sug ->
+                        SuggestionChip(onClick = { query = sug }, label = { Text(sug) },
+                            icon = { Icon(Icons.Filled.Search, null, Modifier.size(16.dp)) })
+                    }
+                }
+            }
+            if (sheet) FilterSheet(index, filter, result.series.size, { filter = it }, showSort = false, onDismiss = { sheet = false })
             if (debounced.isBlank()) {
                 // Before typing: what you looked for lately, what everyone watches, and the categories.
                 val trending = app.mosalsalat.ui.components.rememberCached("s.trending", index) {
@@ -238,21 +253,7 @@ fun SearchScreen(nav: Nav) {
                     }
                 }
             } else {
-                val suggestions = found.suggestions
                 LazyColumn(contentPadding = PaddingValues(bottom = 24.dp + LocalBarSpace.current)) {
-                    if (suggestions.isNotEmpty()) {
-                        item {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                items(suggestions) { sug ->
-                                    SuggestionChip(onClick = { query = sug }, label = { Text(sug) },
-                                        icon = { Icon(Icons.Filled.Search, null, Modifier.size(16.dp)) })
-                                }
-                            }
-                        }
-                    }
                     if (result.people.isNotEmpty()) {
                         item {
                             SectionHeader(stringResource(R.string.search_people))
@@ -353,7 +354,7 @@ private fun GenreTile(label: String, n: Int, picture: String?, modifier: Modifie
     Box(
         modifier
             .heightIn(min = 88.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(Corners.panel)
             .background(Brush.linearGradient(listOf(bg, bg.copy(alpha = 0.55f))))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.BottomStart,

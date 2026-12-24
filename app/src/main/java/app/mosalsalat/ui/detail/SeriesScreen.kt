@@ -2,6 +2,14 @@
 
 package app.mosalsalat.ui.detail
 
+import app.mosalsalat.ui.theme.Corners
+import app.mosalsalat.ui.components.sharedPoster
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyListState
 import app.mosalsalat.ui.zeroDigit
 import app.mosalsalat.ui.withDigits
 import app.mosalsalat.ui.audioLabel
@@ -9,8 +17,6 @@ import app.mosalsalat.ui.missingCount
 import app.mosalsalat.ui.localDecimal
 import app.mosalsalat.ui.components.SwipeAction
 import app.mosalsalat.ui.components.CropBars
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
@@ -82,7 +88,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import app.mosalsalat.ui.components.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -90,7 +96,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
+import app.mosalsalat.ui.components.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -179,10 +185,24 @@ fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
         containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.6f),
         contentColor = MaterialTheme.colorScheme.onBackground,
     )
+    // The picture goes up under the clock. Once it has scrolled away, a bar in the page's colour
+    // with the title takes its place (and the tabs stop under it).
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val listState = rememberLazyListState()
+    val barPx = with(androidx.compose.ui.platform.LocalDensity.current) { (statusTop + SERIES_BAR).roundToPx() }
+    val collapsed by remember(listState, barPx) {
+        derivedStateOf { (listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "tabs" }?.offset ?: Int.MAX_VALUE) < barPx }
+    }
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {},
+                modifier = Modifier.padding(top = statusTop),
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                title = {
+                    if (collapsed && series != null) {
+                        Text(series.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = nav::back, colors = onPicture) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
@@ -209,13 +229,21 @@ fun SeriesScreen(nav: Nav, seriesId: String, sharedKey: String?) {
                 kotlinx.coroutines.delay(700)
                 container.userData.markSeen(series)
             }
-            SeriesContent(nav, index, series, user, sharedKey)
+            SeriesContent(nav, index, series, user, sharedKey, listState, statusTop)
         }
     }
 }
 
 @Composable
-private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: UserData, sharedKey: String?) {
+private fun SeriesContent(
+    nav: Nav,
+    index: CatalogIndex,
+    series: Series,
+    user: UserData,
+    sharedKey: String?,
+    listState: LazyListState,
+    statusTop: Dp,
+) {
     val container = LocalContainer.current
     val context = LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
@@ -239,12 +267,15 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
     var tvHintFor by remember { mutableStateOf<(() -> Unit)?>(null) }
     val inMyList = series.id in user.myList
-    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     // The picture and buttons first; the long part (episodes) once the page has finished sliding
     // in, so opening it is smooth. Saved, so that coming back finds the list where it was.
     var settled by rememberSaveable(series.id) { mutableStateOf(false) }
+    // What stays at the top of the page over the episodes: the bar, the tabs and the seasons.
+    val headerPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+        if (wide) 0 else (statusTop + SERIES_BAR + (if (series.seasons.size > 1) 104.dp else 52.dp)).roundToPx()
+    }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     if (!settled) LaunchedEffect(series.id) {
         lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) }
@@ -303,40 +334,48 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
     ) {
         val topItems: LazyListScope.() -> Unit = {
             item(key = "header") {
-                Box(Modifier.fillMaxWidth()) {
-                    // A wide picture: TMDB's backdrop or the first episode's HD thumbnail; else the
-                    // clearest frame, softened so its low resolution doesn't show (Android 12+).
+                // The picture is the page's opening: it runs up under the clock, and a poster that was
+                // tapped grows into it. Series without a wide picture keep their poster beside the title.
+                val wideArt = series.backdrop != null
+                Box(Modifier.fillMaxWidth().then(if (wideArt) Modifier.sharedPoster(sharedKey) else Modifier)) {
+                    // TMDB's backdrop or the first episode's HD thumbnail; else the clearest frame,
+                    // softened so its low resolution doesn't show (Android 12+).
                     AsyncImage(
                         model = series.backdrop ?: series.art ?: series.thumb,
                         contentDescription = null,
                         contentScale = CropBars,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 11f)
                             .then(series.color?.let { Modifier.background(Color(0xFF000000.toInt() or it)) } ?: Modifier.shimmer())
-                            .then(if (series.backdrop == null) Modifier.blur(3.dp) else Modifier),
+                            .then(if (wideArt) Modifier else Modifier.blur(3.dp)),
                     )
                     Box(
                         Modifier
                             .matchParentSize()
-                            // Into the page colour at the bottom, where the title sits.
+                            // The page's colour behind the clock (readable on any picture) and at the
+                            // bottom, where the title sits.
                             .background(
                                 Brush.verticalGradient(
-                                    0f to Color(0x22000000), 0.35f to Color.Transparent,
-                                    0.72f to background.copy(alpha = 0.8f), 1f to background,
+                                    0f to background.copy(alpha = 0.6f), 0.22f to Color.Transparent, 0.45f to Color.Transparent,
+                                    0.78f to background.copy(alpha = 0.8f), 1f to background,
                                 ),
                             ),
                     )
                 }
                 Row(
-                    Modifier.padding(horizontal = 16.dp).pullUp(56.dp),
+                    Modifier.padding(horizontal = 16.dp).pullUp(if (wideArt) 64.dp else 56.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    PosterImage(series, Modifier.width(112.dp), showBadges = false, sharedKey = sharedKey)
-                    Spacer(Modifier.width(14.dp))
+                    if (!wideArt) {
+                        PosterImage(series, Modifier.width(112.dp), showBadges = false, sharedKey = sharedKey)
+                        Spacer(Modifier.width(14.dp))
+                    }
                     Column(Modifier.weight(1f)) {
-                        Text(series.title, style = titleLettering(if (series.title.length > 18) 22f else 28f, shadow = !lightPage), color = onPage,
+                        val size = if (wideArt) (if (series.title.length > 18) 30f else 38f) else (if (series.title.length > 18) 22f else 28f)
+                        Text(series.title, style = titleLettering(size, shadow = !lightPage), color = onPage,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                         series.titleEn?.let {
-                            Text(it, style = MaterialTheme.typography.bodyMedium, color = onPage.copy(alpha = 0.8f))
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = onPage.copy(alpha = 0.8f),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Text(seriesMeta(series), style = MaterialTheme.typography.bodySmall, color = onPage.copy(alpha = 0.8f))
                         Row(
@@ -351,7 +390,6 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                             AppBadge(statusLabel(series), if (series.isAiring) BadgeStyle.ONGOING else BadgeStyle.COMPLETE)
                             series.ramadan?.let { AppBadge("☾ " + stringResource(R.string.ramadan_badge, it), BadgeStyle.RAMADAN) }
                         }
-                        Completeness(series, onPage.copy(alpha = 0.8f))
                     }
                 }
             }
@@ -422,6 +460,15 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                     }
                 })
             }
+            // Which episodes aren't on YouTube (the episode list has a small mark that leads here).
+            item(key = "completeness") {
+                completenessLine(series)?.let {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Outlined.Info, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             if (series.aka.isNotEmpty()) {
                 item(key = "aka") {
                     Text(alsoKnownAs(series), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -458,14 +505,14 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(best, key = { it.episode.v }, contentType = { "episode" }) { ref ->
                             Column(
-                                Modifier.width(168.dp).clip(RoundedCornerShape(10.dp))
+                                Modifier.width(168.dp).clip(Corners.card)
                                     .clickable { nav.play(series.id, ref.episode.v) },
                             ) {
                                 AsyncImage(
                                     model = YouTubeLinks.thumbnail(ref.episode.v),
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).shimmer(),
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Corners.card).shimmer(),
                                 )
                                 Text(ref.episode.title ?: stringResource(R.string.episode_n, ref.episode.n),
                                     style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -502,11 +549,23 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
             item(key = "episode-tools") {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            plural(R.plurals.episodes_count, season?.size ?: 0, season?.size ?: 0),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                plural(R.plurals.episodes_count, season?.size ?: 0, season?.size ?: 0),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            val missing = remember(series) { series.seasons.sumOf { missingCount(it.missing) } }
+                            if (missing > 0 && !wide) {
+                                Text(
+                                    stringResource(R.string.episodes_missing_short, missing),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.clip(Corners.tag)
+                                        .clickable(onClickLabel = stringResource(R.string.show_details)) { page = 1 }
+                                        .padding(vertical = 4.dp),
+                                )
+                            }
+                        }
                         // The seasons are in the bar that stays at the top (phones), or a menu (wide screens).
                         if (wide && series.seasons.size > 1) SeasonPicker(series, seasonIdx) { seasonIdx = it }
                         IconButton(onClick = { descending = !descending }) {
@@ -528,7 +587,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                                 val tools = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "episode-tools" }?.index
                                 val order = cur.season.episodes.map { it.v }.let { if (descending) it.reversed() else it }
                                 val pos = order.indexOf(cur.episode.v)
-                                if (tools != null && pos >= 0) scope.launch { listState.animateScrollToItem(tools + 1 + pos) }
+                                if (tools != null && pos >= 0) scope.launch { listState.animateScrollToItem(tools + 1 + pos, -headerPx) }
                             }) {
                                 Icon(Icons.Filled.MyLocation, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -615,7 +674,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                     }
                 }
                 LazyColumn(Modifier.weight(0.55f).fillMaxHeight(), state = listState,
-                    contentPadding = PaddingValues(top = 60.dp, bottom = 32.dp + LocalBarSpace.current)) {   // below the add button
+                    contentPadding = PaddingValues(top = statusTop + 60.dp, bottom = 32.dp + LocalBarSpace.current)) {   // below the add button
                     if (settled) episodeItems()
                 }
             }
@@ -623,6 +682,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
             // Phones: the series, then Episodes / Details / More like this in a bar that stays at the
             // top (with the seasons under it). Once the Continue button has scrolled away, it
             // floats at the bottom, by the thumb.
+            val barHeight = with(androidx.compose.ui.platform.LocalDensity.current) { (statusTop + SERIES_BAR).roundToPx() }
             val buttonHeight = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.roundToPx() }
             val continueGone by remember(listState) {
                 derivedStateOf {
@@ -635,7 +695,22 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
                 contentPadding = PaddingValues(bottom = 96.dp + LocalBarSpace.current)) {
                 topItems()
                 stickyHeader(key = "tabs", contentType = "tabs") {
-                    Column(Modifier.fillMaxWidth().background(background).padding(top = 6.dp)) {
+                    // The list keeps it at the very top; drawn lower, it stops under the bar with the
+                    // title (moved while drawing only: nothing is laid out again while scrolling).
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .graphicsLayer {
+                                val top = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "tabs" }?.offset ?: Int.MAX_VALUE
+                                translationY = (barHeight - top).coerceAtLeast(0).coerceAtMost(barHeight).toFloat()
+                            }
+                            .drawBehind {
+                                drawRect(background, topLeft = Offset(0f, 0f))
+                                if (listState.layoutInfo.visibleItemsInfo.any { it.key == "tabs" && it.offset < barHeight }) {
+                                    drawRect(background, topLeft = Offset(0f, -barHeight.toFloat()), size = Size(size.width, barHeight.toFloat()))
+                                }
+                            }
+                            .padding(top = 6.dp),
+                    ) {
                         SeriesTabs(tabs.map { stringResource(it) }, page) { page = it }
                         if (page == 0 && series.seasons.size > 1) {
                             // A plain scrolling row: a series has few seasons, so no lazy list is needed.
@@ -686,7 +761,7 @@ private fun SeriesContent(nav: Nav, index: CatalogIndex, series: Series, user: U
 private fun ContinueButton(resume: app.mosalsalat.data.ResumePoint, modifier: Modifier, floating: Boolean = false, onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = Corners.panel,
         elevation = if (floating) ButtonDefaults.buttonElevation(defaultElevation = 3.dp) else null,
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         modifier = modifier,
@@ -701,28 +776,8 @@ private fun ContinueButton(resume: app.mosalsalat.data.ResumePoint, modifier: Mo
     }
 }
 
-/** One short line about missing episodes; which ones they are after a tap. */
-@Composable
-private fun Completeness(series: Series, color: Color) {
-    val line = completenessLine(series) ?: return
-    val missing = remember(series) { series.seasons.sumOf { missingCount(it.missing) } }
-    if (missing == 0) {
-        Text(line, style = MaterialTheme.typography.bodySmall, color = color, modifier = Modifier.padding(top = 4.dp))
-        return
-    }
-    var open by rememberSaveable(series.id) { mutableStateOf(false) }
-    Column(
-        Modifier.padding(top = 2.dp).clip(RoundedCornerShape(8.dp))
-            .clickable(onClickLabel = stringResource(if (open) R.string.hide_details else R.string.show_details)) { open = !open }
-            .animateContentSize().padding(vertical = 4.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.episodes_missing_short, missing), style = MaterialTheme.typography.bodySmall, color = color)
-            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, Modifier.size(18.dp), tint = color)
-        }
-        if (open) Text(line, style = MaterialTheme.typography.bodySmall, color = color)
-    }
-}
+/** Height of the bar at the top of the page (under the clock). */
+private val SERIES_BAR = 64.dp
 
 /** Raises this content by [by] into the item above it (the poster over the backdrop), taking that space back. */
 private fun Modifier.pullUp(by: Dp): Modifier = layout { measurable, constraints ->
@@ -742,7 +797,7 @@ private fun SeriesAction(
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
-        modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
+        modifier.clip(Corners.panel).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, null, tint = if (highlighted) colors.primary else colors.onSurface, modifier = Modifier.size(24.dp))
@@ -759,7 +814,7 @@ private fun SeriesTabs(labels: List<String>, selected: Int, onSelect: (Int) -> U
         labels.forEachIndexed { i, label ->
             val on = i == selected
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                Modifier.weight(1f).clip(Corners.card)
                     .selectable(selected = on, onClick = { onSelect(i) }, role = Role.Tab)
                     .padding(top = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -816,7 +871,7 @@ private fun SectionLabel(text: String) {
 @Composable
 private fun Badge(text: String, highlight: Boolean) {
     Surface(
-        shape = RoundedCornerShape(6.dp),
+        shape = Corners.tag,
         color = if (highlight) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Text(text, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
@@ -843,11 +898,11 @@ private fun EpisodeRow(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(Corners.panel)
             .then(
                 if (isCurrent) Modifier
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .border(1.5.dp, primary, RoundedCornerShape(14.dp))
+                    .border(1.5.dp, primary, Corners.panel)
                 else Modifier,
             )
             .combinedClickable(onClick = onPlay, onLongClick = { menu = true }, onLongClickLabel = stringResource(R.string.more_actions))
@@ -859,7 +914,7 @@ private fun EpisodeRow(
             Modifier
                 .width(152.dp)
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(Corners.card)
                 // A still placeholder: the episodes show as soon as the page opens, and a shimmer
                 // behind each one kept the whole page redrawing for its first seconds.
                 .background(MaterialTheme.colorScheme.surfaceVariant),

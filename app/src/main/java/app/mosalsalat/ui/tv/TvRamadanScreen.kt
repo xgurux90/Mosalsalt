@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.theme.Corners
 import app.mosalsalat.data.followed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
@@ -146,7 +146,7 @@ private fun TvComingCard(item: ComingSeries, reminding: Boolean, onClick: () -> 
                 },
         ) {
             AsyncImage(item.poster, null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))
+                modifier = Modifier.fillMaxSize().clip(Corners.card)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh))
             if (reminding) {
                 Icon(Icons.Filled.NotificationsActive, null, tint = MaterialTheme.colorScheme.secondary,
@@ -171,7 +171,7 @@ private fun TvComingDialog(item: ComingSeries, onDismiss: () -> Unit) {
     ) { }
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp)).padding(28.dp)
+            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, Corners.sheet).padding(28.dp)
                 .widthIn(max = 640.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

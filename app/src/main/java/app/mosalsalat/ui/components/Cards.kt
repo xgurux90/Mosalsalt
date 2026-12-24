@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.components
 
+import app.mosalsalat.ui.theme.Corners
 import app.mosalsalat.ui.localDecimal
 import app.mosalsalat.ui.localNumber
 import kotlin.math.ceil
@@ -38,7 +39,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bookmark
@@ -87,7 +87,7 @@ import app.mosalsalat.util.YouTubeLinks
 import coil3.compose.AsyncImage
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 
-private val CardShape = RoundedCornerShape(10.dp)
+private val CardShape = Corners.card
 private const val WEEK = 7 * 86_400L
 
 /** "SY" -> 🇸🇾 */
@@ -100,7 +100,7 @@ fun flagOf(code: String): String =
 
 @Composable
 fun Pill(text: String, color: Color, contentColor: Color, modifier: Modifier = Modifier) {
-    Surface(color = color, contentColor = contentColor, shape = RoundedCornerShape(6.dp), modifier = modifier) {
+    Surface(color = color, contentColor = contentColor, shape = Corners.tag, modifier = modifier) {
         Text(
             text,
             style = MaterialTheme.typography.labelSmall,
@@ -315,7 +315,7 @@ fun ContinueCard(
                 modifier = Modifier.fillMaxSize(),
             )
             Surface(
-                shape = RoundedCornerShape(50),
+                shape = Corners.pill,
                 color = Color(0xAA000000),
                 modifier = Modifier.align(Alignment.Center).size(44.dp),
             ) {
@@ -507,8 +507,8 @@ fun EmptyState(
 }
 
 /**
- * Where you are with a series you've started: "2 episodes left • 3 days ago" (or
- * "finished": what matters most first, a narrow card cuts the end); null for series not watched yet. Shown on cards instead of year/rating.
+ * Where you are with a series you've started, short enough for a narrow card: "2 episodes left",
+ * "finished", or when it was last watched; null for series not watched yet. Shown instead of year/rating.
  */
 @Composable
 fun activityLine(series: Series): String? {
@@ -517,12 +517,9 @@ fun activityLine(series: Series): String? {
     val left = remember(series, user.watched) {
         if (series.hasEpisodes) series.allEpisodes.count { it.episode.v !in user.watched } else -1
     }
-    return listOfNotNull(
-        when {
-            left == 0 -> stringResource(R.string.activity_finished)
-            left > 0 -> app.mosalsalat.ui.plural(R.plurals.episodes_left, left, left)
-            else -> null
-        },
-        app.mosalsalat.ui.relativeTime(last.at),
-    ).joinToString(" • ")
+    return when {
+        left == 0 -> stringResource(R.string.activity_finished)
+        left > 0 -> app.mosalsalat.ui.plural(R.plurals.episodes_left, left, left)
+        else -> app.mosalsalat.ui.relativeTime(last.at)
+    }
 }

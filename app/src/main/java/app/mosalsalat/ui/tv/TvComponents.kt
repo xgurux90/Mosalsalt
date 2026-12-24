@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.theme.Corners
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 
@@ -82,7 +83,7 @@ import coil3.compose.AsyncImage
  */
 @Composable
 fun Modifier.tvFocus(
-    shape: RoundedCornerShape = RoundedCornerShape(12.dp),
+    shape: RoundedCornerShape = Corners.card,
     scale: Float = 1.08f,
     glow: Boolean = true,
     onFocus: (Boolean) -> Unit = {},
@@ -337,8 +338,8 @@ fun TvButton(
     SafePinning {
         Row(
             modifier
-                .tvFocus(RoundedCornerShape(50), scale = 1.06f, onFocus = { focused = it; onFocus(it) }, onClick = onClick)
-                .background(bg, RoundedCornerShape(50))
+                .tvFocus(Corners.pill, scale = 1.06f, onFocus = { focused = it; onFocus(it) }, onClick = onClick)
+                .background(bg, Corners.pill)
                 .padding(horizontal = 24.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

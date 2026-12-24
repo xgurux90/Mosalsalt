@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.theme.Corners
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberCoroutineScope
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +51,7 @@ fun TvQrReportDialog(title: String, body: String, issueTitle: String, issueBody:
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Row(
             Modifier.widthIn(max = 900.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, Corners.sheet)
                 .padding(32.dp),
             horizontalArrangement = Arrangement.spacedBy(28.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -62,7 +62,7 @@ fun TvQrReportDialog(title: String, body: String, issueTitle: String, issueBody:
                 TvButton(stringResource(R.string.close), null, primary = true, onClick = onDismiss,
                     modifier = Modifier.focusRequester(focus))
             }
-            Box(Modifier.background(Color.White, RoundedCornerShape(12.dp)).padding(10.dp)) {
+            Box(Modifier.background(Color.White, Corners.card).padding(10.dp)) {
                 Image(qr, null, filterQuality = FilterQuality.None, modifier = Modifier.size(220.dp))
             }
         }
@@ -95,7 +95,7 @@ fun TvProblemReport(series: app.mosalsalat.core.Series, onDismiss: () -> Unit) {
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         Dialog(onDismissRequest = onDismiss) {
             Column(
-                Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp)).padding(28.dp),
+                Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, Corners.sheet).padding(28.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(stringResource(R.string.problem_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -130,7 +130,7 @@ fun TvUpdateDialog() {
         properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.widthIn(max = 760.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, Corners.sheet)
                 .padding(32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

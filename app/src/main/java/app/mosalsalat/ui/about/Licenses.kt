@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.about
 
+import app.mosalsalat.ui.theme.Corners
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,7 +70,7 @@ fun TmdbAttribution(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
             Modifier
-                .background(Color(0xFF0D253F), RoundedCornerShape(6.dp))
+                .background(Color(0xFF0D253F), Corners.tag)
                 .padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
             Text(
@@ -106,8 +106,8 @@ fun LicensesList(modifier: Modifier = Modifier, contentPadding: PaddingValues = 
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp))
-                    .border(2.dp, if (focused) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer, Corners.card)
+                    .border(2.dp, if (focused) MaterialTheme.colorScheme.primary else Color.Transparent, Corners.card)
                     .onFocusChanged { focused = it.isFocused }
                     .clickable { open = if (open == lib.name) null else lib.name }
                     .padding(14.dp),

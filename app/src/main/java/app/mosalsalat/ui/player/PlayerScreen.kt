@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.player
 
+import app.mosalsalat.ui.theme.Corners
 import app.mosalsalat.data.isLookBack
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.foundation.layout.widthIn
@@ -42,7 +43,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bedtime
@@ -533,7 +533,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                         color = Color.White,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.align(Alignment.TopCenter).padding(10.dp)
-                            .background(Color.Black.copy(alpha = 0.7f), androidx.compose.foundation.shape.RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.7f), Corners.pill)
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                     )
                 }
@@ -866,7 +866,7 @@ private fun BlockedOverlay(message: String, onOpen: () -> Unit) {
 
 @Composable
 private fun UpNext(text: String, onPlayNow: () -> Unit, onCancel: () -> Unit, modifier: Modifier, about: String? = null) {
-    Surface(modifier = modifier.widthIn(max = 360.dp), shape = RoundedCornerShape(12.dp),
+    Surface(modifier = modifier.widthIn(max = 360.dp), shape = Corners.card,
         color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 6.dp) {
         Column(Modifier.padding(12.dp)) {
             Text(text, style = MaterialTheme.typography.titleSmall)

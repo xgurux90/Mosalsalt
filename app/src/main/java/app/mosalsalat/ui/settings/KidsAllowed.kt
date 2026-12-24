@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.settings
 
+import app.mosalsalat.ui.theme.Corners
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
@@ -148,7 +148,7 @@ fun KidsAllowedTv(p: Profile) {
         var query by remember { mutableStateOf("") }
         Dialog(onDismissRequest = { choosing = false }) {
             Column(
-                Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp)).padding(24.dp),
+                Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, Corners.sheet).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(stringResource(R.string.kids_allowed_edit), style = MaterialTheme.typography.titleMedium)

@@ -65,7 +65,7 @@ private val AppTypography = Typography().let { t ->
 }
 
 /** Velvet (the default): deep wine with a rose-gold accent and crimson for what's new. */
-private val VelvetScheme = darkColorScheme(
+internal val VelvetScheme = darkColorScheme(
     primary = Color(0xFFECB59E),
     onPrimary = Color(0xFF2A0F0D),
     primaryContainer = Color(0xFF5A2A2A),
@@ -76,21 +76,21 @@ private val VelvetScheme = darkColorScheme(
     onSecondaryContainer = Color(0xFFFFD9DE),
     tertiary = Color(0xFFE8C27A),
     onTertiary = Color(0xFF2A1A00),
-    background = Color(0xFF1A0A10),
+    background = Color(0xFF16070C),
     onBackground = Color(0xFFF7E9E3),
-    surface = Color(0xFF1A0A10),
+    surface = Color(0xFF16070C),
     onSurface = Color(0xFFF7E9E3),
-    surfaceVariant = Color(0xFF3A1C24),
+    surfaceVariant = Color(0xFF431E29),
     onSurfaceVariant = Color(0xFFC7A7A3),
-    surfaceContainerLowest = Color(0xFF14070C),
-    surfaceContainerLow = Color(0xFF210E15),
-    surfaceContainer = Color(0xFF2B1219),
-    surfaceContainerHigh = Color(0xFF36171F),
-    surfaceContainerHighest = Color(0xFF42202A),
-    surfaceBright = Color(0xFF42202A),
-    surfaceDim = Color(0xFF1A0A10),
+    surfaceContainerLowest = Color(0xFF0F0407),
+    surfaceContainerLow = Color(0xFF24101A),
+    surfaceContainer = Color(0xFF32161F),
+    surfaceContainerHigh = Color(0xFF431E29),
+    surfaceContainerHighest = Color(0xFF52293A),
+    surfaceBright = Color(0xFF52293A),
+    surfaceDim = Color(0xFF16070C),
     outline = Color(0xFF7A565B),
-    outlineVariant = Color(0xFF4A2A32),
+    outlineVariant = Color(0xFF6B3F4A),
     // Messages at the bottom of the screen.
     inverseSurface = Color(0xFFF7E9E3),
     inverseOnSurface = Color(0xFF2A0F0D),
@@ -98,7 +98,7 @@ private val VelvetScheme = darkColorScheme(
 )
 
 /** Majlis: warm brown with saffron and turquoise (the old gold look, warmer). */
-private val MajlisScheme = darkColorScheme(
+internal val MajlisScheme = darkColorScheme(
     primary = Color(0xFFE8A12F),
     onPrimary = Color(0xFF241400),
     primaryContainer = Color(0xFF4F3510),
@@ -109,21 +109,21 @@ private val MajlisScheme = darkColorScheme(
     onSecondaryContainer = Color(0xFFB4F1E9),
     tertiary = Color(0xFF2EA59B),
     onTertiary = Color(0xFF00201D),
-    background = Color(0xFF14100C),
+    background = Color(0xFF120E0A),
     onBackground = Color(0xFFF4E8D4),
-    surface = Color(0xFF14100C),
+    surface = Color(0xFF120E0A),
     onSurface = Color(0xFFF4E8D4),
-    surfaceVariant = Color(0xFF2E2419),
+    surfaceVariant = Color(0xFF3A2D1F),
     onSurfaceVariant = Color(0xFFB6A58A),
-    surfaceContainerLowest = Color(0xFF0F0C09),
-    surfaceContainerLow = Color(0xFF1B150F),
-    surfaceContainer = Color(0xFF241B13),
-    surfaceContainerHigh = Color(0xFF2E2419),
-    surfaceContainerHighest = Color(0xFF382C1F),
-    surfaceBright = Color(0xFF382C1F),
-    surfaceDim = Color(0xFF14100C),
+    surfaceContainerLowest = Color(0xFF0B0806),
+    surfaceContainerLow = Color(0xFF1F1811),
+    surfaceContainer = Color(0xFF2C2217),
+    surfaceContainerHigh = Color(0xFF3A2D1F),
+    surfaceContainerHighest = Color(0xFF493A29),
+    surfaceBright = Color(0xFF493A29),
+    surfaceDim = Color(0xFF120E0A),
     outline = Color(0xFF6A5A45),
-    outlineVariant = Color(0xFF3A2F22),
+    outlineVariant = Color(0xFF5E4C36),
     // Messages at the bottom of the screen.
     inverseSurface = Color(0xFFF4E8D4),
     inverseOnSurface = Color(0xFF241400),
@@ -131,22 +131,23 @@ private val MajlisScheme = darkColorScheme(
 )
 
 /** True black for OLED screens like the Galaxy S10+ (Velvet's colours on black). */
-private val BlackScheme = VelvetScheme.copy(
-    background = Color.Black,
-    surface = Color.Black,
-    surfaceVariant = Color(0xFF1E1014),
-    surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF0B0507),
-    surfaceContainer = Color(0xFF120A0D),
-    surfaceContainerHigh = Color(0xFF1E1014),
-    surfaceContainerHighest = Color(0xFF29161C),
-    surfaceBright = Color(0xFF29161C),
-    surfaceDim = Color.Black,
+internal val BlackScheme = VelvetScheme.copy(
+    background = Color(0xFF000000),
+    surface = Color(0xFF000000),
+    surfaceVariant = Color(0xFF2B171E),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF12090C),
+    surfaceContainer = Color(0xFF1C0F13),
+    surfaceContainerHigh = Color(0xFF2B171E),
+    surfaceContainerHighest = Color(0xFF3A212A),
+    surfaceBright = Color(0xFF3A212A),
+    surfaceDim = Color(0xFF000000),
+    outlineVariant = Color(0xFF57363F),
 )
 
 /** Paper: the light daytime theme, ink on warm paper with a vermilion accent. */
-private val PaperScheme = lightColorScheme(
-    primary = Color(0xFFC2361F),
+internal val PaperScheme = lightColorScheme(
+    primary = Color(0xFFB5301A),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFFFDAD3),
     onPrimaryContainer = Color(0xFF3E0600),
@@ -154,23 +155,23 @@ private val PaperScheme = lightColorScheme(
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFE8E2D9),
     onSecondaryContainer = Color(0xFF151311),
-    tertiary = Color(0xFFC2361F),
+    tertiary = Color(0xFFB5301A),
     onTertiary = Color.White,
-    background = Color(0xFFF7F4EF),
+    background = Color(0xFFF2EDE4),
     onBackground = Color(0xFF151311),
-    surface = Color(0xFFF7F4EF),
+    surface = Color(0xFFF2EDE4),
     onSurface = Color(0xFF151311),
-    surfaceVariant = Color(0xFFECE6DD),
+    surfaceVariant = Color(0xFFE9E2D4),
     onSurfaceVariant = Color(0xFF5F5A53),
-    surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFFBF9F5),
-    surfaceContainer = Color.White,
-    surfaceContainerHigh = Color(0xFFEFE9E0),
-    surfaceContainerHighest = Color(0xFFE6DFD4),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFFAF7F1),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFE9E2D4),
+    surfaceContainerHighest = Color(0xFFDFD6C6),
     surfaceBright = Color.White,
-    surfaceDim = Color(0xFFE6DFD4),
+    surfaceDim = Color(0xFFDFD6C6),
     outline = Color(0xFF8F887E),
-    outlineVariant = Color(0xFFD8D1C6),
+    outlineVariant = Color(0xFFBDB19C),
     // Messages at the bottom of the screen.
     inverseSurface = Color(0xFF2A2623),
     inverseOnSurface = Color(0xFFF7F4EF),
@@ -192,7 +193,7 @@ fun colorSchemeFor(theme: String): ColorScheme = when {
 
 @Composable
 fun MosalsalatTheme(theme: String = Settings.THEME_VELVET, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = colorSchemeFor(theme), typography = AppTypography, content = content)
+    MaterialTheme(colorScheme = colorSchemeFor(theme), typography = AppTypography, shapes = AppShapes, content = content)
 }
 
 /** A small round sample of a theme for the theme choice: its page colour with its accent. */

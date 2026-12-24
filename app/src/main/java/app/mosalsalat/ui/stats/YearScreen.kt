@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.stats
 
+import app.mosalsalat.ui.theme.Corners
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -124,7 +124,7 @@ internal fun YearPage(review: YearReview, modifier: Modifier = Modifier) {
     ) {
         YearCard(
             review,
-            Modifier.widthIn(max = 420.dp).clip(RoundedCornerShape(24.dp)).drawWithContent {
+            Modifier.widthIn(max = 420.dp).clip(Corners.sheet).drawWithContent {
                 layer.record { this@drawWithContent.drawContent() }
                 drawLayer(layer)
             },
@@ -213,7 +213,7 @@ private fun CardPicture(series: Series) {
     val context = LocalContext.current
     val image = series.poster ?: series.backdrop ?: series.thumb
     Box(
-        Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(Corners.card)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     ) {
         if (image != null) {

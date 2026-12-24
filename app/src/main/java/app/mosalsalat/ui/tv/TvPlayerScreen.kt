@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.theme.Corners
 import app.mosalsalat.data.isLookBack
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ThumbDown
@@ -533,7 +534,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String, startAt
             Text(
                 stringResource(if (skip?.kind == Skip.Kind.RECAP) R.string.skip_recap else R.string.skip_intro) + "  ⏎",
                 color = Color.Black, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                modifier = Modifier.background(Color.White, RoundedCornerShape(50)).padding(horizontal = 24.dp, vertical = 12.dp),
+                modifier = Modifier.background(Color.White, Corners.pill).padding(horizontal = 24.dp, vertical = 12.dp),
             )
         }
 
@@ -712,7 +713,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String, startAt
                     (if (target >= second) "⏩ " else "⏪ ") + clock(target),
                     color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
-                        .background(Color(0x99000000), RoundedCornerShape(50)).padding(horizontal = 24.dp, vertical = 10.dp),
+                        .background(Color(0x99000000), Corners.pill).padding(horizontal = 24.dp, vertical = 10.dp),
                 )
                 if (duration > 0) TimeBar({ target }, duration)
             }
@@ -785,13 +786,13 @@ internal fun TvSeriesFinished(series: Series, focus: FocusRequester, onOpen: (Se
 private fun NextCard(videoId: String, label: String, countdown: Int?, about: String? = null) {
     Row(
         Modifier.width(if (about != null) 560.dp else 420.dp)
-            .background(Color(0xE6141414), RoundedCornerShape(16.dp))
-            .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
+            .background(Color(0xE6141414), Corners.panel)
+            .border(2.dp, MaterialTheme.colorScheme.primary, Corners.panel)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(YouTubeLinks.thumbnail(videoId), null, contentScale = ContentScale.Crop,
-            modifier = Modifier.width(160.dp).aspectRatio(16f / 9f).background(Color.DarkGray, RoundedCornerShape(10.dp)))
+            modifier = Modifier.width(160.dp).aspectRatio(16f / 9f).background(Color.DarkGray, Corners.card))
         Spacer(Modifier.width(14.dp))
         Column {
             Text(stringResource(R.string.next_episode), color = MaterialTheme.colorScheme.primary,

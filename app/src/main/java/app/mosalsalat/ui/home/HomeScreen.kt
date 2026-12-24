@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.home
 
+import app.mosalsalat.ui.theme.Corners
 import app.mosalsalat.data.followed
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -41,7 +42,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
@@ -55,7 +55,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SuggestionChip
+import app.mosalsalat.ui.components.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -259,7 +259,7 @@ private fun HomeTopBar(
 private fun KindSwitch(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = Corners.pill,
         color = colors.surfaceContainerHigh.copy(alpha = 0.88f),
         contentColor = colors.onSurface,
         modifier = modifier,
@@ -275,7 +275,7 @@ private fun KindSwitch(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modi
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
+                        .clip(Corners.pill)
                         .background(if (selected) colors.primary else Color.Transparent)
                         .selectable(selected = selected, onClick = { onTab(i) }, role = Role.Tab)
                         .padding(horizontal = 14.dp, vertical = 6.dp),

@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.mylist
 
+import app.mosalsalat.ui.theme.Corners
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Share
@@ -97,7 +97,7 @@ private fun MomentRow(item: SavedMoment, onPlay: () -> Unit, onRemove: () -> Uni
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))
+            Modifier.width(128.dp).aspectRatio(16f / 9f).clip(Corners.card)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             AsyncImage(YouTubeLinks.thumbnail(moment.videoId), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -107,7 +107,7 @@ private fun MomentRow(item: SavedMoment, onPlay: () -> Unit, onRemove: () -> Uni
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp)
-                    .background(Color(0xCC000000), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                    .background(Color(0xCC000000), Corners.tag).padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
         Column(Modifier.weight(1f)) {
