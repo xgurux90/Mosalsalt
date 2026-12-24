@@ -768,7 +768,7 @@ internal fun TvSeriesFinished(series: Series, focus: FocusRequester, onOpen: (Se
             Row(horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) {
                 series.seasons.lastOrNull()?.takeIf { !series.isShow }?.let { season ->
                     val stars = remember(season, user.watched) { app.mosalsalat.ui.components.starsOf(season, user) }
-                    val rows = app.mosalsalat.ui.components.StarGrid.of(stars.size)?.rows ?: 1
+                    val rows = app.mosalsalat.core.StarGrid.of(stars.size)?.rows ?: 1
                     app.mosalsalat.ui.components.StarPanel(
                         stars, null,
                         app.mosalsalat.ui.components.rememberImageColor(series.poster ?: series.thumb, MaterialTheme.colorScheme.primary, vivid = true),
