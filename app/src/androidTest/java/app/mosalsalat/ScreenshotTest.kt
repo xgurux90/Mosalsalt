@@ -248,6 +248,16 @@ class ScreenshotTest {
             setLanguage("")
             return
         }
+        /** The Ramadan sky before the season, on some of its nights, and after it. */
+        fun skies(lang: String) = endCard("review_extra_${lang}_10sky", lang, confetti = false) {
+            val season = app.mosalsalat.core.RamadanSeason(2027, "2027-02-08", "2027-03-09")
+            val start = app.mosalsalat.core.RamadanSeason.epochDay(season.start)
+            androidx.compose.foundation.layout.Column {
+                for (day in listOf(-12L, 0L, 6L, 13L, 20L, 40L)) {
+                    app.mosalsalat.ui.ramadan.RamadanBanner(season, start + day, androidx.compose.ui.Modifier, onClick = null)
+                }
+            }
+        }
         fun extras(lang: String, series: Series) {
             val w = device.displayWidth
             val h = device.displayHeight
@@ -295,6 +305,7 @@ class ScreenshotTest {
             val top = all.filter { it.poster != null && it.cast.isNotEmpty() }.sortedByDescending { it.views }.take(5)
             val year = YearReview(2026, 412_000, 187, top.map { it to 40_000L }, top.flatMap { it.cast.take(1) }.distinct().take(3), 14)
             endCard("review_extra_${lang}_9year", lang, confetti = false) { YearPage(year) }
+            skies(lang)
         }
         try {
             for (theme in listOf(Settings.THEME_VELVET, Settings.THEME_MAJLIS, Settings.THEME_PAPER)) {
