@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.player
 
+import app.mosalsalat.ui.theme.Corners
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -23,14 +24,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import app.mosalsalat.ui.components.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -108,7 +108,7 @@ fun LockedOverlay(shownAt: Long, onTouch: () -> Unit, onUnlock: () -> Unit) {
     ) {
         AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.Center)) {
             Column(
-                Modifier.background(Color(0xB3000000), RoundedCornerShape(16.dp)).padding(20.dp),
+                Modifier.background(Color(0xB3000000), Corners.panel).padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(Icons.Filled.Lock, null, tint = Color.White, modifier = Modifier.size(40.dp))

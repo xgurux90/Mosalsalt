@@ -2,6 +2,10 @@
 
 package app.mosalsalat.ui.components
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.BoundsTransform
+import app.mosalsalat.ui.theme.Motion
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -30,6 +34,9 @@ import androidx.compose.ui.graphics.Brush
 val LocalSharedScope = staticCompositionLocalOf<SharedTransitionScope?> { null }
 val LocalNavScope = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
 
+/** How a poster moves and grows on its way. */
+private val Flight = BoundsTransform { _, _ -> Motion.cloth(Rect.VisibilityThreshold) }
+
 /** Shared-element transition for a poster; [key] must be unique on screen. */
 @Composable
 fun Modifier.sharedPoster(key: String?): Modifier {
@@ -37,7 +44,7 @@ fun Modifier.sharedPoster(key: String?): Modifier {
     val anim = LocalNavScope.current ?: return this
     if (key == null) return this
     return with(shared) {
-        this@sharedPoster.sharedElement(rememberSharedContentState("poster:$key"), anim)
+        this@sharedPoster.sharedElement(rememberSharedContentState("poster:$key"), anim, boundsTransform = Flight)
     }
 }
 

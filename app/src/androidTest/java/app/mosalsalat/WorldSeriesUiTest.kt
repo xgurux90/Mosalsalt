@@ -71,4 +71,14 @@ class WorldSeriesUiTest {
         rule.onNode(hasText(series.title, substring = true)).performClick()
         rule.runOnIdle { assertEquals(series.id, opened) }
     }
+
+    @Test fun textTabsChangeTheChoice() {
+        val chosen = androidx.compose.runtime.mutableStateOf(0)
+        rule.setContent {
+            MosalsalatTheme { app.mosalsalat.ui.components.TextTabs(listOf("A1", "B2", "C3"), chosen.value) { chosen.value = it } }
+        }
+        rule.onNode(hasText("B2")).performClick()
+        rule.runOnIdle { assertEquals(1, chosen.value) }
+        rule.onNode(hasText("B2") and androidx.compose.ui.test.isSelected()).assertIsDisplayed()
+    }
 }

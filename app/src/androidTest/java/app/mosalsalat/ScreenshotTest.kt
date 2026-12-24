@@ -1,5 +1,14 @@
 package app.mosalsalat
 
+import app.mosalsalat.ui.components.FirstSetupDialog
+import app.mosalsalat.ui.components.CurtainFrame
+import app.mosalsalat.ui.components.curtainColour
+import app.mosalsalat.core.RamadanSeason
+import app.mosalsalat.ui.ramadan.RamadanBanner
+import app.mosalsalat.ui.components.StarPanel
+import app.mosalsalat.ui.components.TitleBeingWritten
+import app.mosalsalat.ui.theme.titleLettering
+import androidx.compose.ui.unit.dp
 import app.mosalsalat.data.YearReview
 import app.mosalsalat.ui.stats.YearPage
 import android.app.SearchManager
@@ -69,6 +78,8 @@ class ScreenshotTest {
             .commit()
         ctx.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putLong("checked", System.currentTimeMillis()).commit()
         shell("mkdir -p $out")
+        // A slow emulator's own apps can stop responding: Android's message about it would lie over every picture.
+        shell("settings put global hide_error_dialogs 1")
     }
 
     private fun shell(cmd: String) {
@@ -100,7 +111,10 @@ class ScreenshotTest {
             it.kind == Series.KIND_SERIES && it.poster != null && it.backdrop != null && it.overview != null && it.episodeCount >= 10
         }.sortedByDescending { it.views }.take(4)
         runBlocking { app.container.catalog.ensureEpisodes(picks.map { it.id }) }
-        Thread.sleep(2_000)
+        // The end card's stars and the history need the episodes.
+        val end = System.currentTimeMillis() + 60_000
+        while (picks.any { app.container.catalog.state.value.index!!.byId[it.id]?.hasEpisodes != true } && System.currentTimeMillis() < end) Thread.sleep(250)
+        Thread.sleep(500)
         val index = app.container.catalog.state.value.index!!
         val user = app.container.userData
         picks.mapNotNull { index.byId[it.id] }.forEachIndexed { i, s ->
@@ -248,6 +262,32 @@ class ScreenshotTest {
             setLanguage("")
             return
         }
+        /** The Ramadan sky before the season, on some of its nights, and after it. */
+        fun skies(lang: String) = endCard("review_extra_${lang}_10sky", lang, confetti = false) {
+            val season = RamadanSeason(2027, "2027-02-08", "2027-03-09")
+            val start = RamadanSeason.epochDay(season.start)
+            androidx.compose.foundation.layout.Column {
+                for (day in listOf(-12L, 0L, 6L, 13L, 20L, 40L)) {
+                    RamadanBanner(season, start + day, androidx.compose.ui.Modifier, onClick = null)
+                }
+            }
+        }
+        /** Panels of several sizes, and a title a third, half and wholly written. */
+        fun signature(lang: String) = endCard("review_extra_${lang}_11stars", lang, confetti = false) {
+            androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                val gold = androidx.compose.material3.MaterialTheme.colorScheme.primary
+                StarPanel(List(15) { if (it < 7) 1f else if (it == 7) 0.5f else 0f }, 7, gold)
+                StarPanel(List(30) { 1f }, null, gold)
+                StarPanel(List(31) { if (it < 12) 1f else 0f }, 12, gold)
+                StarPanel(List(60) { if (it < 41) 1f else 0f }, 41, gold)
+                for (t in listOf(0.33f, 0.5f, 1f)) {
+                    TitleBeingWritten(
+                        if (lang == "ar") "ليالي الحلمية والأيام الجميلة" else "Layali El Helmeya and the good days",
+                        titleLettering(34f), androidx.compose.ui.Modifier, androidx.compose.ui.graphics.Color.Unspecified, 2,
+                    ) { t }
+                }
+            }
+        }
         fun extras(lang: String, series: Series) {
             val w = device.displayWidth
             val h = device.displayHeight
@@ -295,6 +335,23 @@ class ScreenshotTest {
             val top = all.filter { it.poster != null && it.cast.isNotEmpty() }.sortedByDescending { it.views }.take(5)
             val year = YearReview(2026, 412_000, 187, top.map { it to 40_000L }, top.flatMap { it.cast.take(1) }.distinct().take(3), 14)
             endCard("review_extra_${lang}_9year", lang, confetti = false) { YearPage(year) }
+            skies(lang)
+            signature(lang)
+            for (i in 0..2) endCard("review_extra_${lang}_${14 + i}setup", lang, confetti = false) {
+                FirstSetupDialog(firstStep = i, onDone = {})
+            }
+            // The player's page (the video itself doesn't play on an emulator), and its "More".
+            ActivityScenario.launch<MainActivity>(intent().putExtra(MainActivity.EXTRA_PLAY_SERIES, series.id)
+                .putExtra(MainActivity.EXTRA_PLAY_VIDEO, series.allEpisodes[2].episode.v)).use {
+                Thread.sleep(9_000)
+                shot("review_extra_${lang}_17player")
+                device.findObject(By.desc(str(R.string.more_actions, lang)))?.click()
+                Thread.sleep(2_000)
+                shot("review_extra_${lang}_18more")
+            }
+            for ((i, t) in listOf(0.5f, 1f).withIndex()) endCard("review_extra_${lang}_${12 + i}curtain", lang, confetti = false) {
+                CurtainFrame(curtainColour(series), str(R.string.episode_n, lang).format(5), androidx.compose.ui.Modifier.fillMaxSize()) { t }
+            }
         }
         try {
             for (theme in listOf(Settings.THEME_VELVET, Settings.THEME_MAJLIS, Settings.THEME_PAPER)) {

@@ -1,5 +1,9 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import app.mosalsalat.ui.theme.Corners
 import app.mosalsalat.data.followed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
@@ -52,7 +55,6 @@ import app.mosalsalat.core.RamadanGuide
 import app.mosalsalat.core.RamadanSeason
 import app.mosalsalat.ui.components.flagOf
 import app.mosalsalat.ui.components.rememberCached
-import app.mosalsalat.ui.ramadan.RamadanBanner
 import app.mosalsalat.ui.ramadan.localToday
 import coil3.compose.AsyncImage
 
@@ -86,8 +88,24 @@ fun TvRamadanScreen(nav: TvNav) {
     val openSeries: (app.mosalsalat.core.Series) -> Unit = { nav.go(TvDest.Detail(it.id)) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenTitle(stringResource(R.string.ramadan_title, season.year))
-        RamadanBanner(season, today, Modifier.padding(horizontal = TvPadH).padding(bottom = 16.dp).widthIn(max = 900.dp))
+        // The sky across the whole screen, fading into the page above the rows.
+        val page = MaterialTheme.colorScheme.background
+        Box(Modifier.fillMaxWidth().height(250.dp)) {
+            app.mosalsalat.ui.ramadan.RamadanSky(season, today, Modifier.matchParentSize(), moon = 40.dp)
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(18.dp)
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(page.copy(alpha = 0f), page))))
+            Column(Modifier.padding(start = TvPadH, end = 220.dp, top = TvPadV + 16.dp)) {
+                Text(stringResource(R.string.ramadan_title, season.year), style = MaterialTheme.typography.titleLarge,
+                    color = app.mosalsalat.ui.ramadan.MoonGold, modifier = Modifier.semantics { heading() })
+                Text(app.mosalsalat.ui.ramadan.ramadanHeadline(season, today), style = MaterialTheme.typography.displaySmall,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = androidx.compose.ui.graphics.Color.White)
+                if (season.phase(today) == RamadanSeason.Phase.BEFORE) {
+                    Text(app.mosalsalat.ui.ramadan.ramadanStarts(season), style = MaterialTheme.typography.titleMedium,
+                        color = androidx.compose.ui.graphics.Color(0xE6FFFFFF))
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         var firstUsed = false
         fun firstFocus(): FocusRequester? = if (firstUsed) null else first.also { firstUsed = true }
         if (tonight.isNotEmpty()) {
@@ -146,7 +164,7 @@ private fun TvComingCard(item: ComingSeries, reminding: Boolean, onClick: () -> 
                 },
         ) {
             AsyncImage(item.poster, null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))
+                modifier = Modifier.fillMaxSize().clip(Corners.card)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh))
             if (reminding) {
                 Icon(Icons.Filled.NotificationsActive, null, tint = MaterialTheme.colorScheme.secondary,
@@ -171,7 +189,7 @@ private fun TvComingDialog(item: ComingSeries, onDismiss: () -> Unit) {
     ) { }
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp)).padding(28.dp)
+            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, Corners.sheet).padding(28.dp)
                 .widthIn(max = 640.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

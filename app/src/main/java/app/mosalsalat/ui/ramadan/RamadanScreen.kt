@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.ramadan
 
+import app.mosalsalat.ui.theme.Corners
 import app.mosalsalat.data.followed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Notifications
@@ -46,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -111,37 +110,31 @@ fun TonightRow(tonight: List<Pair<app.mosalsalat.core.Series, Long?>>, rowKey: S
         badge = { s -> times[s.id]?.let { timeOfDay(it) } ?: stringResource(R.string.schedule_out) })
 }
 
-private val NightSky = Brush.linearGradient(listOf(Color(0xFF0E2A3A), Color(0xFF173F4E), Color(0xFF3A2A12)))
-
-/** The countdown / "day N of Ramadan" card at the top of Home and of the Ramadan page. */
+/** The season's sky with the countdown / "day N of Ramadan", at the top of Home and of the Ramadan page. */
 @Composable
 fun RamadanBanner(season: RamadanSeason, today: Long, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     Box(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(NightSky)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .clip(Corners.sheet)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("☾", style = MaterialTheme.typography.displaySmall, color = Color(0xFFF3C969))
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(ramadanHeadline(season, today), style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold, color = Color.White)
-                val sub = when (season.phase(today)) {
-                    RamadanSeason.Phase.BEFORE -> listOfNotNull(
-                        ramadanStarts(season),
-                        season.coming.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.ramadan_announced, it, it) },
-                    ).joinToString(" • ")
-                    else -> null
-                }
-                if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = Color(0xCCFFFFFF))
-                if (onClick != null) {
-                    Text(stringResource(R.string.ramadan_open), style = MaterialTheme.typography.labelLarge,
-                        color = Color(0xFFF3C969), modifier = Modifier.padding(top = 4.dp))
-                }
+        RamadanSky(season, today, Modifier.matchParentSize())
+        // Beside the moon and above the city.
+        Column(Modifier.padding(start = 18.dp, end = 96.dp, top = 16.dp, bottom = SKYLINE + 14.dp)) {
+            Text(ramadanHeadline(season, today), style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold, color = Color.White)
+            val sub = when (season.phase(today)) {
+                RamadanSeason.Phase.BEFORE -> listOfNotNull(
+                    ramadanStarts(season),
+                    season.coming.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.ramadan_announced, it, it) },
+                ).joinToString(" • ")
+                else -> null
+            }
+            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = Color(0xE6FFFFFF))
+            if (onClick != null) {
+                Text(stringResource(R.string.ramadan_open), style = MaterialTheme.typography.labelLarge,
+                    color = MoonGold, modifier = Modifier.padding(top = 4.dp))
             }
         }
     }
@@ -150,9 +143,9 @@ fun RamadanBanner(season: RamadanSeason, today: Long, modifier: Modifier = Modif
 /** A series announced for Ramadan, not on YouTube yet: its poster (or title) and country. */
 @Composable
 fun ComingCard(item: ComingSeries, reminding: Boolean, onClick: () -> Unit, width: androidx.compose.ui.unit.Dp) {
-    Column(Modifier.width(width).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)) {
+    Column(Modifier.width(width).clip(Corners.card).clickable(onClick = onClick)) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp))
+            Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(Corners.card)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
@@ -162,7 +155,7 @@ fun ComingCard(item: ComingSeries, reminding: Boolean, onClick: () -> Unit, widt
                 Text(item.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(8.dp))
             }
             if (reminding) {
-                Surface(shape = RoundedCornerShape(50), color = Color(0xE6000000), modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)) {
+                Surface(shape = Corners.pill, color = Color(0xE6000000), modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)) {
                     Icon(Icons.Filled.NotificationsActive, null, tint = Color(0xFFF3C969), modifier = Modifier.padding(4.dp))
                 }
             }

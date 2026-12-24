@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.components.Curtain
+import app.mosalsalat.ui.theme.Corners
 import app.mosalsalat.data.isLookBack
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ThumbDown
@@ -254,7 +256,9 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String, startAt
 
             override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
                 when (state) {
+                    PlayerConstants.PlayerState.BUFFERING -> Curtain.hurry()
                     PlayerConstants.PlayerState.PLAYING -> {
+                        Curtain.clear()
                         error = null; countdown = null; setPlaying(true)
                         youTubePlayer.setPlaybackRate(rateFor(currentSpeed))
                         if (kidsMeter != null && container.kidsTime.isUsedUp()) { youTubePlayer.pause(); timeUp = true }
@@ -296,6 +300,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String, startAt
             saveProgress(tracker.currentSecond)
             host.listener = null
             host.player?.pause()
+            Curtain.clear()
             // Google TV home: "Continue watching" this series (or its next episode).
             val vid = (tracker.videoId ?: currentRef.episode.v).let { if (it in currentRef.episode.alternates) currentRef.episode.v else it }
             series.find(vid)?.let { ref ->
@@ -533,7 +538,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String, startAt
             Text(
                 stringResource(if (skip?.kind == Skip.Kind.RECAP) R.string.skip_recap else R.string.skip_intro) + "  ⏎",
                 color = Color.Black, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                modifier = Modifier.background(Color.White, RoundedCornerShape(50)).padding(horizontal = 24.dp, vertical = 12.dp),
+                modifier = Modifier.background(Color.White, Corners.pill).padding(horizontal = 24.dp, vertical = 12.dp),
             )
         }
 
@@ -712,7 +717,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String, startAt
                     (if (target >= second) "⏩ " else "⏪ ") + clock(target),
                     color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
-                        .background(Color(0x99000000), RoundedCornerShape(50)).padding(horizontal = 24.dp, vertical = 10.dp),
+                        .background(Color(0x99000000), Corners.pill).padding(horizontal = 24.dp, vertical = 10.dp),
                 )
                 if (duration > 0) TimeBar({ target }, duration)
             }
@@ -750,22 +755,36 @@ internal fun TvSeriesFinished(series: Series, focus: FocusRequester, onOpen: (Se
     val user by container.userData.data.collectAsStateWithLifecycle()
     val next = app.mosalsalat.ui.player.rememberWatchNext(series, user)
     val rating = user.ratings[series.id] ?: 0
-    Box(Modifier.fillMaxSize().background(Color(0xE6000000))) {
+    app.mosalsalat.ui.components.ClosingCurtain(series, Modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxSize().padding(vertical = 32.dp),
+            Modifier.fillMaxSize().padding(vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
             Text(app.mosalsalat.ui.player.finishedTitle(series), style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = TvPadH))
-            Text(stringResource(R.string.finished_rate), style = MaterialTheme.typography.titleMedium, color = Color(0xCCFFFFFF))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                TvButton(stringResource(R.string.rate_love), Icons.Filled.ThumbUp, primary = rating > 0,
-                    onClick = { container.userData.rate(series.id, 1) }, modifier = Modifier.focusRequester(focus))
-                TvButton(stringResource(R.string.rate_dislike), Icons.Filled.ThumbDown, primary = rating < 0,
-                    onClick = { container.userData.rate(series.id, -1) })
-                TvButton(stringResource(R.string.back), null, onClick = onBack)
+            // The stars beside the question, not above it: the posters below need the height.
+            Row(horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                series.seasons.lastOrNull()?.takeIf { !series.isShow }?.let { season ->
+                    val stars = remember(season, user.watched) { app.mosalsalat.ui.components.starsOf(season, user) }
+                    val rows = app.mosalsalat.core.StarGrid.of(stars.size)?.rows ?: 1
+                    app.mosalsalat.ui.components.StarPanel(
+                        stars, null,
+                        app.mosalsalat.ui.components.rememberImageColor(series.poster ?: series.thumb, MaterialTheme.colorScheme.primary, vivid = true),
+                        maxStar = minOf(28.dp, 84.dp / rows),
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.finished_rate), style = MaterialTheme.typography.titleMedium, color = Color(0xCCFFFFFF))
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        TvButton(stringResource(R.string.rate_love), Icons.Filled.ThumbUp, primary = rating > 0,
+                            onClick = { container.userData.rate(series.id, 1) }, modifier = Modifier.focusRequester(focus))
+                        TvButton(stringResource(R.string.rate_dislike), Icons.Filled.ThumbDown, primary = rating < 0,
+                            onClick = { container.userData.rate(series.id, -1) })
+                        TvButton(stringResource(R.string.back), null, onClick = onBack)
+                    }
+                }
             }
             if (next.isNotEmpty()) {
                 Text(stringResource(R.string.finished_next), style = MaterialTheme.typography.titleMedium, color = Color.White,
@@ -785,13 +804,13 @@ internal fun TvSeriesFinished(series: Series, focus: FocusRequester, onOpen: (Se
 private fun NextCard(videoId: String, label: String, countdown: Int?, about: String? = null) {
     Row(
         Modifier.width(if (about != null) 560.dp else 420.dp)
-            .background(Color(0xE6141414), RoundedCornerShape(16.dp))
-            .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
+            .background(Color(0xE6141414), Corners.panel)
+            .border(2.dp, MaterialTheme.colorScheme.primary, Corners.panel)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(YouTubeLinks.thumbnail(videoId), null, contentScale = ContentScale.Crop,
-            modifier = Modifier.width(160.dp).aspectRatio(16f / 9f).background(Color.DarkGray, RoundedCornerShape(10.dp)))
+            modifier = Modifier.width(160.dp).aspectRatio(16f / 9f).background(Color.DarkGray, Corners.card))
         Spacer(Modifier.width(14.dp))
         Column {
             Text(stringResource(R.string.next_episode), color = MaterialTheme.colorScheme.primary,

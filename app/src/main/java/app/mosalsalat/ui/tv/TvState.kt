@@ -104,6 +104,8 @@ class TvChrome {
     var quickMenu by mutableStateOf<Series?>(null)
     /** The quick profile switch (hold OK on the menu's profile picture) is open. */
     var quickProfiles by mutableStateOf(false)
+    /** The colour of the series Home shows, falling softly on the edge of the menu (null: none). */
+    var light by mutableStateOf<State<androidx.compose.ui.graphics.Color>?>(null)
     /** Video id of the muted preview playing behind Home, or null. */
     var preview by mutableStateOf<String?>(null)
 }

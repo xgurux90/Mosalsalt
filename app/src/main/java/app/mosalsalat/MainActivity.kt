@@ -135,7 +135,7 @@ class MainActivity : AppCompatActivity() {
                 enableEdgeToEdge(
                     statusBarStyle = if (light) SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                     else SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-                    navigationBarStyle = if (light) SystemBarStyle.light(0xE6F7F4EF.toInt(), 0x801B1B1B.toInt())
+                    navigationBarStyle = if (light) SystemBarStyle.light(0xE6F2EDE4.toInt(), 0x801B1B1B.toInt())
                     else SystemBarStyle.dark(0x801B1B1B.toInt()),
                 )
             }

@@ -2,6 +2,10 @@
 
 package app.mosalsalat.ui.search
 
+import app.mosalsalat.data.resumePoint
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import app.mosalsalat.ui.theme.Corners
 import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
@@ -23,7 +27,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -50,14 +53,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AssistChip
+import app.mosalsalat.ui.components.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
+import app.mosalsalat.ui.components.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -84,7 +87,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import app.mosalsalat.ui.Nav
 import app.mosalsalat.ui.components.EmptyArt
 import app.mosalsalat.ui.components.EmptyState
-import app.mosalsalat.ui.components.FilterBar
+import app.mosalsalat.ui.components.FilterSheet
+import app.mosalsalat.ui.components.FiltersButton
 import app.mosalsalat.ui.components.SectionHeader
 import app.mosalsalat.ui.components.SeriesListItem
 import app.mosalsalat.ui.genreLabel
@@ -155,8 +159,6 @@ fun SearchScreen(nav: Nav) {
             )
             val index = state.index
             if (index != null) {
-            FilterBar(index, filter, { filter = it }, showSort = false, modifier = Modifier.padding(bottom = 4.dp))
-
             // Search off the main thread (keeps typing smooth on slower devices); the previous
             // results stay on screen until the new ones are ready.
             val key = debounced to filter
@@ -174,6 +176,22 @@ fun SearchScreen(nav: Nav) {
                 }
             }
             val result = found.result
+            // One line above the results: the filters, then other words to try.
+            var sheet by remember { mutableStateOf(false) }
+            if (debounced.isNotBlank()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 4.dp),
+                ) {
+                    item(key = "filters") { FiltersButton(filter, onClick = { sheet = true }) }
+                    items(found.suggestions) { sug ->
+                        SuggestionChip(onClick = { query = sug }, label = { Text(sug) },
+                            icon = { Icon(Icons.Filled.Search, null, Modifier.size(16.dp)) })
+                    }
+                }
+            }
+            if (sheet) FilterSheet(index, filter, result.series.size, { filter = it }, showSort = false, onDismiss = { sheet = false })
             if (debounced.isBlank()) {
                 // Before typing: what you looked for lately, what everyone watches, and the categories.
                 val trending = app.mosalsalat.ui.components.rememberCached("s.trending", index) {
@@ -205,7 +223,8 @@ fun SearchScreen(nav: Nav) {
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 items(trending, key = { it.id }, contentType = { "card" }) { s ->
-                                    PosterCard(s, onClick = { nav.openSeries(s.id) }, width = 104.dp)
+                                    val shared = "trending-${s.id}"
+                                    PosterCard(s, onClick = { nav.openSeries(s.id, shared) }, width = 104.dp, sharedKey = shared)
                                 }
                             }
                         }
@@ -238,20 +257,29 @@ fun SearchScreen(nav: Nav) {
                     }
                 }
             } else {
-                val suggestions = found.suggestions
+                fun openHit(s: Series) {
+                    container.userData.addRecentSearch(query)
+                    nav.openSeries(s.id, "hit-${s.id}")
+                }
+                // The one that was meant, as a large card with Play: only when its name matches well.
+                val best = result.series.firstOrNull()?.takeIf { it.matchedPerson == null && it.score >= CLEAR_MATCH && it.series.backdrop != null }?.series
+                val others = if (best != null) result.series.drop(1) else result.series
+                val playScope = rememberCoroutineScope()
                 LazyColumn(contentPadding = PaddingValues(bottom = 24.dp + LocalBarSpace.current)) {
-                    if (suggestions.isNotEmpty()) {
-                        item {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                items(suggestions) { sug ->
-                                    SuggestionChip(onClick = { query = sug }, label = { Text(sug) },
-                                        icon = { Icon(Icons.Filled.Search, null, Modifier.size(16.dp)) })
+                    if (best != null) item(key = "best") {
+                        app.mosalsalat.ui.home.WideCard(
+                            best, stringResource(R.string.search_best), "hit-${best.id}",
+                            Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                            onOpen = { s, _ -> openHit(s) },
+                            onPlay = {
+                                container.userData.addRecentSearch(query)
+                                playScope.launch {
+                                    container.catalog.withEpisodes(best.id)?.let { full ->
+                                        user.resumePoint(full)?.let { nav.play(best.id, it.ref.episode.v) }
+                                    } ?: openHit(best)
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
                     if (result.people.isNotEmpty()) {
                         item {
@@ -273,21 +301,18 @@ fun SearchScreen(nav: Nav) {
                             }
                         }
                     }
-                    fun openHit(s: Series) {
-                        container.userData.addRecentSearch(query)
-                        nav.openSeries(s.id)
-                    }
                     val across = if (wide) 2 else 1
-                    if (result.series.isNotEmpty()) {
+                    if (others.isNotEmpty()) {
                         item {
                             SectionHeader(plural(R.plurals.series_count, result.series.size, result.series.size))
                         }
-                        items(result.series.chunked(across), key = { it.first().series.id }, contentType = { "hit" }) { row ->
+                        items(others.chunked(across), key = { it.first().series.id }, contentType = { "hit" }) { row ->
                             ListRow(row, across) { hit ->
                                 SeriesListItem(
                                     hit.series,
                                     onClick = { openHit(hit.series) },
                                     subtitle = hit.matchedPerson?.let { stringResource(R.string.search_matched_person, it) },
+                                    sharedKey = "hit-${hit.series.id}",
                                 )
                             }
                         }
@@ -296,7 +321,7 @@ fun SearchScreen(nav: Nav) {
                     if (result.story.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.search_by_story)) }
                         items(result.story.chunked(across), key = { "story-" + it.first().id }, contentType = { "hit" }) { row ->
-                            ListRow(row, across) { s -> SeriesListItem(s, onClick = { openHit(s) }) }
+                            ListRow(row, across) { s -> SeriesListItem(s, onClick = { openHit(s) }, sharedKey = "hit-${s.id}") }
                         }
                     }
                 }
@@ -305,6 +330,9 @@ fun SearchScreen(nav: Nav) {
         }
     }
 }
+
+/** From this score what was typed is a name, or the start of one. */
+private const val CLEAR_MATCH = 110
 
 /** One row of results: one across on phones, two on wide screens. */
 @Composable
@@ -353,7 +381,7 @@ private fun GenreTile(label: String, n: Int, picture: String?, modifier: Modifie
     Box(
         modifier
             .heightIn(min = 88.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(Corners.panel)
             .background(Brush.linearGradient(listOf(bg, bg.copy(alpha = 0.55f))))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.BottomStart,

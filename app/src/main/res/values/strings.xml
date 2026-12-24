@@ -76,7 +76,7 @@
 
 بديل: من إعدادات الهاتف استخدم Smart View لعرض شاشة الهاتف على التلفاز.</string>
     <string name="mylist_empty">أضف مسلسلات إلى قائمتك لتظهر هنا وتصلك إشعارات بالحلقات الجديدة.</string>
-    <string name="history">سجل المشاهدة</string>
+    <string name="history">السجل</string>
     <string name="history_empty">لم تشاهد أي حلقة بعد.</string>
     <string name="remove">إزالة</string>
     <string name="settings_language">اللغة</string>
@@ -515,4 +515,14 @@
     <string name="starts_at_episode">يبدأ من الحلقة %1$d: ما قبلها غير متوفر على يوتيوب</string>
     <string name="season_starts_at_episode">الجزء %1$d يبدأ من الحلقة %2$d</string>
     <string name="first_seasons_missing">يبدأ من الجزء %1$d: ما قبله غير متوفر على يوتيوب</string>
+    <string name="stars_watched">شاهدت %1$s من %2$s</string>
+    <string name="block_tonight">الليلة</string>
+    <string name="settings_curtain">ستارة المسرح عند بدء الحلقة</string>
+    <string name="setup_next">التالي</string>
+    <string name="setup_theme_title">اختر ألوان مسرحك</string>
+    <string name="setup_theme_body">يتغيّر التطبيق كلما اخترت. يمكنك تبديلها لاحقاً من الإعدادات.</string>
+    <string name="setup_posters_body">المس المسلسلات التي أحببتها، ولو واحداً.</string>
+    <string name="setup_rows_title">هذا ما سنبدأ به</string>
+    <string name="search_best">الأقرب لبحثك</string>
+    <string name="mylist_saved">المحفوظ</string>
 </resources>

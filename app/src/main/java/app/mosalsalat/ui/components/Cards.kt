@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.components
 
+import app.mosalsalat.ui.theme.Corners
 import app.mosalsalat.ui.localDecimal
 import app.mosalsalat.ui.localNumber
 import kotlin.math.ceil
@@ -38,7 +39,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bookmark
@@ -87,7 +87,7 @@ import app.mosalsalat.util.YouTubeLinks
 import coil3.compose.AsyncImage
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 
-private val CardShape = RoundedCornerShape(10.dp)
+private val CardShape = Corners.card
 private const val WEEK = 7 * 86_400L
 
 /** "SY" -> 🇸🇾 */
@@ -100,7 +100,7 @@ fun flagOf(code: String): String =
 
 @Composable
 fun Pill(text: String, color: Color, contentColor: Color, modifier: Modifier = Modifier) {
-    Surface(color = color, contentColor = contentColor, shape = RoundedCornerShape(6.dp), modifier = modifier) {
+    Surface(color = color, contentColor = contentColor, shape = Corners.tag, modifier = modifier) {
         Text(
             text,
             style = MaterialTheme.typography.labelSmall,
@@ -114,6 +114,15 @@ fun Pill(text: String, color: Color, contentColor: Color, modifier: Modifier = M
 /**
  * Poster with badges. Series without an official poster get a drawn one (GeneratedPoster).
  */
+/**
+ * A picture's own colour (from the catalog) for as long as it loads, or if it fails. As the
+ * picture's placeholder, not as a background: that would be painted under it on every frame.
+ */
+@Composable
+fun rememberGround(series: Series): androidx.compose.ui.graphics.painter.Painter? = remember(series.color) {
+    series.color?.let { androidx.compose.ui.graphics.painter.ColorPainter(Color(0xFF000000.toInt() or it)) }
+}
+
 @Composable
 fun PosterImage(
     series: Series,
@@ -124,18 +133,24 @@ fun PosterImage(
 ) {
     val now = remember { System.currentTimeMillis() / 1000 }
     val newLabel = stringResource(R.string.badge_new)
+    val ground = rememberGround(series)
     Box(
         modifier
             .sharedPoster(sharedKey)
             .aspectRatio(2f / 3f)
             .clip(CardShape)
             // The picture's own colour while it loads (from the catalog), else a brief shimmer.
-            .then(series.color?.let { Modifier.background(Color(0xFF000000.toInt() or it)) } ?: Modifier.shimmer()),
+            .then(
+                if (series.color == null) Modifier.shimmer()
+                else if (series.poster == null) Modifier.background(Color(0xFF000000.toInt() or series.color!!))
+                else Modifier,
+            ),
     ) {
         if (series.poster != null) {
             AsyncImage(
                 model = series.poster,
                 contentDescription = series.title,
+                placeholder = ground, error = ground,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -176,6 +191,8 @@ fun PosterCard(
                 .fillMaxWidth()
                 .clip(CardShape)
                 .combinedClickable(
+                    interactionSource = null,
+                    indication = PressIndication,
                     onClick = onClick,
                     onLongClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -279,6 +296,8 @@ fun ContinueCard(
             .width(width)
             .clip(CardShape)
             .combinedClickable(
+                interactionSource = null,
+                indication = PressIndication,
                 onClick = onClick,
                 onLongClickLabel = stringResource(R.string.more_actions),
                 onLongClick = {
@@ -315,7 +334,7 @@ fun ContinueCard(
                 modifier = Modifier.fillMaxSize(),
             )
             Surface(
-                shape = RoundedCornerShape(50),
+                shape = Corners.pill,
                 color = Color(0xAA000000),
                 modifier = Modifier.align(Alignment.Center).size(44.dp),
             ) {
@@ -380,7 +399,8 @@ fun SectionHeader(title: String, onSeeAll: (() -> Unit)? = null) {
  */
 @Composable
 fun SeriesRow(
-    title: String,
+    /** (Null: the heading is elsewhere.) */
+    title: String?,
     series: List<Series>,
     rowKey: String,
     onOpen: (Series, String) -> Unit,
@@ -390,7 +410,7 @@ fun SeriesRow(
     if (series.isEmpty()) return
     // Tablets: bigger posters instead of a long stretch of small ones.
     val width = rowPosterWidth()
-    SectionHeader(title, onSeeAll)
+    if (title != null) SectionHeader(title, onSeeAll)
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -453,7 +473,7 @@ fun rowPosterWidth(): Dp {
 }
 
 @Composable
-fun SeriesListItem(series: Series, onClick: () -> Unit, subtitle: String? = null) {
+fun SeriesListItem(series: Series, onClick: () -> Unit, subtitle: String? = null, sharedKey: String? = null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -461,7 +481,7 @@ fun SeriesListItem(series: Series, onClick: () -> Unit, subtitle: String? = null
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PosterImage(series, Modifier.width(64.dp), showBadges = false)
+        PosterImage(series, Modifier.width(64.dp), showBadges = false, sharedKey = sharedKey)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(series.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
@@ -507,8 +527,8 @@ fun EmptyState(
 }
 
 /**
- * Where you are with a series you've started: "2 episodes left • 3 days ago" (or
- * "finished": what matters most first, a narrow card cuts the end); null for series not watched yet. Shown on cards instead of year/rating.
+ * Where you are with a series you've started, short enough for a narrow card: "2 episodes left",
+ * "finished", or when it was last watched; null for series not watched yet. Shown instead of year/rating.
  */
 @Composable
 fun activityLine(series: Series): String? {
@@ -517,12 +537,9 @@ fun activityLine(series: Series): String? {
     val left = remember(series, user.watched) {
         if (series.hasEpisodes) series.allEpisodes.count { it.episode.v !in user.watched } else -1
     }
-    return listOfNotNull(
-        when {
-            left == 0 -> stringResource(R.string.activity_finished)
-            left > 0 -> app.mosalsalat.ui.plural(R.plurals.episodes_left, left, left)
-            else -> null
-        },
-        app.mosalsalat.ui.relativeTime(last.at),
-    ).joinToString(" • ")
+    return when {
+        left == 0 -> stringResource(R.string.activity_finished)
+        left > 0 -> app.mosalsalat.ui.plural(R.plurals.episodes_left, left, left)
+        else -> app.mosalsalat.ui.relativeTime(last.at)
+    }
 }

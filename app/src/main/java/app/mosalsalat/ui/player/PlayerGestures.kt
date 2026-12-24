@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.player
 
+import app.mosalsalat.ui.theme.Corners
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BrightnessMedium
@@ -205,7 +205,7 @@ fun PlayerGestureLayer(onSeek: (Int) -> Unit, onTap: () -> Unit, modifier: Modif
                 Feedback.VOLUME -> Icons.AutoMirrored.Filled.VolumeUp
             }
             Row(
-                Modifier.background(Color(0x99000000), RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 10.dp),
+                Modifier.background(Color(0x99000000), Corners.pill).padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

@@ -2,6 +2,22 @@
 
 package app.mosalsalat.ui.components
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,11 +30,9 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.Text
@@ -222,6 +236,80 @@ private fun FilterChips(index: CatalogIndex, filter: Filter, onChange: (Filter) 
                 onSelect = { onChange(filter.copy(sort = it ?: SortOrder.RECENT)) },
                 allowAny = false,
             )
+        }
+    }
+}
+
+/** Opens the sheet with every filter; says how many are on. */
+@Composable
+fun FiltersButton(filter: Filter, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val active = filter.activeCount
+    FilterChip(
+        selected = active > 0,
+        onClick = onClick,
+        label = { Text(if (active > 0) "${stringResource(R.string.filters)} ($active)" else stringResource(R.string.filters)) },
+        leadingIcon = { Icon(Icons.Filled.Tune, null, Modifier.size(18.dp)) },
+        modifier = modifier,
+    )
+}
+
+/** Every filter, wrapped onto lines; the results behind it change with them. */
+@Composable
+fun FilterSheet(
+    index: CatalogIndex,
+    filter: Filter,
+    count: Int,
+    onChange: (Filter) -> Unit,
+    showSort: Boolean = true,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            stringResource(R.string.filters),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() },
+        )
+        Text(
+            app.mosalsalat.ui.plural(R.plurals.series_count, count, count),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        )
+        FilterBar(index, filter, onChange, showSort = showSort, wrap = true)
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
+            Spacer(Modifier.weight(1f))
+            Button(onClick = onDismiss) { Text(stringResource(R.string.done)) }
+        }
+    }
+}
+
+/** Plain text tabs: the chosen one stronger, with a short line under it in the accent colour. */
+@Composable
+fun TextTabs(
+    labels: List<String>, selected: Int, modifier: Modifier = Modifier,
+    /** The colour of the others; stronger where the tabs lie on a picture. */
+    quiet: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onSelect: (Int) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.selectableGroup()) {
+        labels.forEachIndexed { i, label ->
+            val on = i == selected
+            Column(
+                Modifier.clip(app.mosalsalat.ui.theme.Corners.card)
+                    .selectable(selected = on, onClick = { onSelect(i) }, role = Role.Tab)
+                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                    color = if (on) colors.onSurface else quiet)
+                Box(
+                    Modifier.padding(top = 6.dp, bottom = 6.dp).size(width = 24.dp, height = 3.dp)
+                        .background(if (on) colors.primary else androidx.compose.ui.graphics.Color.Transparent,
+                            app.mosalsalat.ui.theme.Corners.pill),
+                )
+            }
         }
     }
 }

@@ -2,6 +2,10 @@
 
 package app.mosalsalat.ui.mylist
 
+import app.mosalsalat.ui.components.TextTabs
+import androidx.compose.ui.semantics.selected
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CalendarMonth
 import app.mosalsalat.ui.components.SwipeAction
 import kotlinx.coroutines.launch
@@ -34,12 +38,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.AssistChip
+import app.mosalsalat.ui.components.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -100,12 +101,10 @@ fun MyListScreen(nav: Nav) {
         )
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            PrimaryTabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.nav_mylist)) })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.history)) })
-                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(R.string.lists_title)) })
-                Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text(stringResource(R.string.moments_title)) })
-            }
+            TextTabs(
+                listOf(R.string.mylist_saved, R.string.history, R.string.lists_title, R.string.moments_title).map { stringResource(it) },
+                tab, Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
+            ) { tab = it }
             if (index != null && tab == 2) {
                 LoadEpisodes(remember(user.lists) { user.activeLists.flatMap { it.second.items.keys } })
                 ListsTab(nav, index, user)
@@ -162,10 +161,12 @@ fun MyListScreen(nav: Nav) {
                     ) {
                         items(list, key = { it.id }, contentType = { "card" }) { s ->
                             val n = user.newEpisodes(s)
+                            val key = "mylist-${s.id}"
                             PosterCard(
                                 s,
-                                onClick = { nav.openSeries(s.id) },
+                                onClick = { nav.openSeries(s.id, key) },
                                 width = null,
+                                sharedKey = key,
                                 modifier = Modifier.animateItem(),
                                 badge = if (n > 0) plural(R.plurals.new_episodes_badge, n, n) else null,
                             )
@@ -220,35 +221,34 @@ fun MyListScreen(nav: Nav) {
     }
 }
 
-/** How My List is sorted, and buttons to show only part of it. */
+/** What is shown and how it is sorted, in one menu. */
 @Composable
 private fun OrderBar(sort: MyListSort, show: MyListShow, onSort: (MyListSort) -> Unit, onShow: (MyListShow) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box {
-            AssistChip(
-                onClick = { open = true },
-                label = { Text(stringResource(sort.label)) },
-                leadingIcon = { Icon(Icons.Filled.SwapVert, stringResource(R.string.filter_sort)) },
+    val shows = listOf(
+        MyListShow.ALL to R.string.filter_any,
+        MyListShow.NEW_EPISODES to R.string.mylist_only_new,
+        MyListShow.NOT_STARTED to R.string.mylist_only_unstarted,
+    )
+    Box(Modifier.padding(horizontal = 12.dp)) {
+        AssistChip(
+            onClick = { open = true },
+            label = {
+                val order = stringResource(sort.label)
+                Text(if (show == MyListShow.ALL) order else stringResource(shows.first { it.first == show }.second) + " · " + order)
+            },
+            leadingIcon = { Icon(Icons.Filled.SwapVert, stringResource(R.string.filter_sort)) },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            @Composable fun item(label: Int, on: Boolean, choose: () -> Unit) = DropdownMenuItem(
+                text = { Text(stringResource(label)) },
+                onClick = { open = false; choose() },
+                trailingIcon = if (on) { { Icon(Icons.Filled.Check, null) } } else null,
+                modifier = Modifier.semantics { selected = on },
             )
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                MyListSort.entries.forEach {
-                    DropdownMenuItem(text = { Text(stringResource(it.label)) }, onClick = { open = false; onSort(it) })
-                }
-            }
-        }
-        for ((what, label) in listOf(
-            MyListShow.NEW_EPISODES to R.string.mylist_only_new,
-            MyListShow.NOT_STARTED to R.string.mylist_only_unstarted,
-        )) {
-            FilterChip(
-                selected = show == what,
-                onClick = { onShow(if (show == what) MyListShow.ALL else what) },
-                label = { Text(stringResource(label)) },
-            )
+            MyListSort.entries.forEach { item(it.label, it == sort) { onSort(it) } }
+            HorizontalDivider()
+            shows.forEach { (what, label) -> item(label, what == show) { onShow(what) } }
         }
     }
 }

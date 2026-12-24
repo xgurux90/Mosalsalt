@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The pages' colours, as in ui/theme/Theme.kt: shown while the app starts. -->
-    <color name="background">#FF1A0A10</color>
-    <color name="start_majlis">#FF14100C</color>
-    <color name="start_paper">#FFF7F4EF</color>
+    <color name="background">#FF16070C</color>
+    <color name="start_majlis">#FF120E0A</color>
+    <color name="start_paper">#FFF2EDE4</color>
     <color name="start_black">#FF000000</color>
     <color name="start_dynamic">@color/background</color>
     <!-- "As the phone": Paper by day, Velvet at night (values-night). -->

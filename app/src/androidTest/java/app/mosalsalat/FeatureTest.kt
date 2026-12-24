@@ -98,8 +98,13 @@ class PhoneFeatureTest {
         F.app.container.settings.favouriteGenres = emptyList()
         ActivityScenario.launch(MainActivity::class.java).use {
             F.waitForCatalog(rule)
-            val title = F.str(R.string.setup_title)
-            rule.waitUntil(15_000) { rule.onAllNodes(hasText(title)).fetchSemanticsNodes().isNotEmpty() }
+            // Colours, then posters, then the rows.
+            val next = hasText(F.str(R.string.setup_next)) and hasClickAction()
+            for (title in listOf(R.string.setup_theme_title, R.string.setup_title)) {
+                rule.waitUntil(15_000) { rule.onAllNodes(hasText(F.str(title))).fetchSemanticsNodes().isNotEmpty() }
+                rule.onAllNodes(next).onFirst().performClick()
+            }
+            rule.waitUntil(15_000) { rule.onAllNodes(hasText(F.str(R.string.genre_comedy))).fetchSemanticsNodes().isNotEmpty() }
             rule.onAllNodes(hasText(F.str(R.string.genre_comedy)) and hasClickAction()).onFirst().apply {
                 runCatching { performScrollTo() }
                 performClick()
@@ -204,6 +209,8 @@ class PhoneFeatureTest {
             val lock = hasContentDescription(F.str(R.string.lock_screen))
             rule.waitUntil(30_000) { rule.onAllNodes(lock).fetchSemanticsNodes().isNotEmpty() }
             Log.i("PERF", "Feature phone: a saved scene opens the player")
+            // The curtain of the page change is gone by itself, whether or not the video can play.
+            rule.waitUntil(5_000) { app.mosalsalat.ui.components.Curtain.start == null }
         }
         user.data.value.savedMoments.forEach { user.removeMoment(it) }
         F.assertNoCrash()

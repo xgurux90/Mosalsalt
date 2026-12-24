@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.theme.Motion
+import app.mosalsalat.ui.theme.Corners
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 
@@ -82,7 +84,7 @@ import coil3.compose.AsyncImage
  */
 @Composable
 fun Modifier.tvFocus(
-    shape: RoundedCornerShape = RoundedCornerShape(12.dp),
+    shape: RoundedCornerShape = Corners.card,
     scale: Float = 1.08f,
     glow: Boolean = true,
     onFocus: (Boolean) -> Unit = {},
@@ -95,7 +97,7 @@ fun Modifier.tvFocus(
     var longPressed by remember { mutableStateOf(false) }
     // Animated values are read inside graphicsLayer / draw only, so focus moves don't
     // recompose the card; only the focused card reads the series colour.
-    val s = animateFloatAsState(if (focused) scale else 1f, label = "tv-focus")
+    val s = animateFloatAsState(if (focused) scale else 1f, Motion.tap(), label = "tv-focus")
     val elevation = animateFloatAsState(if (focused && glow) 1f else 0f, label = "tv-glow")
     val accentState = LocalTvAccent.current
     val accent = if (focused) accentColor ?: accentState.value else Color.Transparent
@@ -337,8 +339,8 @@ fun TvButton(
     SafePinning {
         Row(
             modifier
-                .tvFocus(RoundedCornerShape(50), scale = 1.06f, onFocus = { focused = it; onFocus(it) }, onClick = onClick)
-                .background(bg, RoundedCornerShape(50))
+                .tvFocus(Corners.pill, scale = 1.06f, onFocus = { focused = it; onFocus(it) }, onClick = onClick)
+                .background(bg, Corners.pill)
                 .padding(horizontal = 24.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

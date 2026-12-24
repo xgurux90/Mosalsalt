@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.stats
 
+import app.mosalsalat.ui.theme.Corners
 import androidx.compose.material.icons.filled.AutoAwesome
 import app.mosalsalat.ui.localNumber
 import app.mosalsalat.ui.localDecimal
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -130,7 +130,7 @@ fun StatsScreen(nav: Nav) {
             // The card of the year, to look at and share.
             Card(
                 onClick = nav::year,
-                shape = RoundedCornerShape(14.dp),
+                shape = Corners.panel,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
             ) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
@@ -164,7 +164,7 @@ fun StatsScreen(nav: Nav) {
 private fun BigNumber(value: String, label: String, modifier: Modifier = Modifier) {
     Card(
         modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = Corners.panel,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(Modifier.padding(14.dp)) {
@@ -179,7 +179,7 @@ private fun Bars(title: String, rows: List<Pair<String, Int>>) {
     if (rows.isEmpty()) return
     val max = rows.maxOf { it.second }.coerceAtLeast(1)
     Card(
-        shape = RoundedCornerShape(14.dp),
+        shape = Corners.panel,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

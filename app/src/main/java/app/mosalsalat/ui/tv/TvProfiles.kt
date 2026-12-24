@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.theme.Corners
 import androidx.compose.material.icons.filled.VisibilityOff
 
 import androidx.compose.material.icons.filled.Visibility
@@ -27,7 +28,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
@@ -92,7 +92,7 @@ fun TvQuickMenu(listed: Series, nav: TvNav, onDismiss: () -> Unit) {
         Column(
             Modifier
                 .widthIn(max = 520.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, Corners.sheet)
                 .padding(28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -229,7 +229,7 @@ fun PinDialog(title: String, onDismiss: () -> Unit, onDone: (String) -> Boolean)
     }
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp)).padding(28.dp),
+            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, Corners.sheet).padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -291,7 +291,7 @@ fun AddProfileDialog(onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.widthIn(max = 640.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, Corners.sheet)
                 .padding(28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -401,7 +401,7 @@ fun TvProfilesSettings() {
     confirmDelete?.let { p ->
         Dialog(onDismissRequest = { confirmDelete = null }) {
             Column(
-                Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp)).padding(28.dp),
+                Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, Corners.sheet).padding(28.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(stringResource(R.string.tv_delete_profile, profileName(p)), style = MaterialTheme.typography.titleMedium)

@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.components.WrittenTitle
+import app.mosalsalat.ui.theme.Motion
 import app.mosalsalat.data.followed
 import app.mosalsalat.data.almostDone
 
@@ -151,13 +153,13 @@ fun TvBackdrop(series: Series?, strong: Boolean, previewing: Boolean = false) {
     val scale = if (light) remember { mutableFloatStateOf(1f) } else zoom.animateFloat(
         1f, 1.08f, infiniteRepeatable(tween(30_000, easing = LinearEasing), RepeatMode.Reverse), label = "zoom",
     )
-    val dim = animateFloatAsState(if (strong) 1f else 0.45f, tween(500), label = "dim")
+    val dim = animateFloatAsState(if (strong) 1f else 0.45f, Motion.lights(light), label = "dim")
     val bg = MaterialTheme.colorScheme.background
     val tint = rememberImageColor(series?.let { it.poster ?: it.thumb }, bg, known = series?.color)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // While a muted preview plays (underneath), only the shading is drawn over it.
     Box(Modifier.fillMaxSize().then(if (previewing) Modifier else Modifier.background(bg))) {
-        if (!previewing) Crossfade(series, animationSpec = tween(if (light) 200 else 600), label = "backdrop") { s ->
+        if (!previewing) Crossfade(series, animationSpec = Motion.lights(light), label = "backdrop") { s ->
             if (s != null) {
                 if (s.backdrop != null) {
                     TvArt(
@@ -310,6 +312,10 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
         }
     }
 
+    androidx.compose.runtime.DisposableEffect(accent) {
+        chrome.light = accent
+        onDispose { chrome.light = null }
+    }
     CompositionLocalProvider(LocalTvAccent provides accent) {
         Box(Modifier.fillMaxSize()) {
             HomeBackdrop(focus, featured, accent)
@@ -445,7 +451,7 @@ private fun FocusedTitle(focus: HomeFocus, modifier: Modifier) {
     }
     AnimatedContent(
         targetState = shown,
-        transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) },
+        transitionSpec = { fadeIn(Motion.lights(light = true)) togetherWith fadeOut(Motion.lights(light = true)) },
         label = "focused-title",
         modifier = modifier,
     ) { s ->
@@ -514,15 +520,14 @@ private fun FeaturedBanner(
     ) {
         AnimatedContent(
             targetState = s,
-            transitionSpec = { fadeIn(tween(600)) togetherWith fadeOut(tween(400)) },
+            transitionSpec = { fadeIn(Motion.lights()) togetherWith fadeOut(Motion.lights()) },
             label = "slide",
             modifier = Modifier.align(Alignment.BottomStart),
         ) { item ->
             Column(Modifier.padding(start = TvPadH, end = TvPadH, bottom = 22.dp).widthIn(max = 640.dp)) {
                 Text(stringResource(R.string.tv_featured), style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text(item.title, style = titleLettering(if (item.title.length > 18) 40f else 52f), maxLines = 2,
-                    overflow = TextOverflow.Ellipsis)
+                WrittenTitle(item.title, titleLettering(if (item.title.length > 18) 40f else 52f))
                 Text(seriesMeta(item), style = MaterialTheme.typography.titleMedium.copy(shadow = TextOnArt),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 item.overview?.let {

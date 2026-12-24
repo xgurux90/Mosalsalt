@@ -1,5 +1,16 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.components.starsOf
+import app.mosalsalat.ui.components.StarPanel
+import app.mosalsalat.ui.components.WrittenTitle
+import app.mosalsalat.data.UserData
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.FlowRow
+import app.mosalsalat.ui.theme.Corners
 import androidx.compose.foundation.lazy.items
 
 import androidx.compose.material.icons.filled.Person
@@ -11,7 +22,6 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
@@ -45,7 +55,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
@@ -152,30 +161,15 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                             .bringIntoViewRequester(headerRequester)
                             .onFocusChanged { if (it.hasFocus) headerScope.launch { delay(120); headerRequester.bringIntoView() } },
                     ) {
-                        Text(series.title, style = titleLettering(if (series.title.length > 18) 44f else 56f), maxLines = 2)
+                        WrittenTitle(series.title, titleLettering(if (series.title.length > 18) 44f else 56f))
                         series.titleEn?.let {
                             Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(seriesMeta(series), style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
-                        app.mosalsalat.ui.detail.completenessLine(series)?.let {
-                            Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp))
-                        }
-                        if (series.aka.isNotEmpty()) {
-                            Text(app.mosalsalat.ui.detail.alsoKnownAs(series), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp))
-                        }
-                        if (series.genres.isNotEmpty()) {
-                            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                series.genres.take(4).forEach { g ->
-                                    Text(genreLabel(g), style = MaterialTheme.typography.labelLarge,
-                                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.8f),
-                                            RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 5.dp))
-                                }
-                            }
-                        }
+                        // One line of facts, then the story: the rest is behind More.
+                        val genres = series.genres.take(3).map { genreLabel(it) }
+                        Text((listOf(seriesMeta(series)) + genres).joinToString(" • "), style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 8.dp))
                         series.story?.let {
                             Text(it, style = tvReading().copy(shadow = TextOnArt), maxLines = 4, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 14.dp))
@@ -184,16 +178,12 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                             Text(airsLabel(it), style = MaterialTheme.typography.titleSmall.copy(shadow = TextOnArt),
                                 color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 10.dp))
                         }
-                        if (series.rerun && series.isOngoing) {
-                            Text(stringResource(R.string.rerun_note), style = MaterialTheme.typography.bodyLarge.copy(shadow = TextOnArt),
-                                modifier = Modifier.padding(top = 10.dp))
-                        }
-                        popularityText(series)?.let {
-                            Text(it, style = MaterialTheme.typography.bodyLarge.copy(shadow = TextOnArt), modifier = Modifier.padding(top = 4.dp))
-                        }
-                        Row(
-                            Modifier.padding(top = 26.dp).horizontalScroll(rememberScrollState()),
+                        // (Not a scrolling row: it would cut the glow around the focused button.)
+                        var more by remember { mutableStateOf(false) }
+                        FlowRow(
+                            Modifier.padding(top = 26.dp),
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             if (resume != null) {
                                 TvButton(
@@ -213,55 +203,19 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                                 onFocus = { if (it) memory.onFocused("buttons", "list", 1) },
                                 modifier = memory.modifierFor("buttons", "list", 1),
                             )
-                            // Programmes and cartoons: random episodes one after another.
-                            if ((series.isShow || series.kind == Series.KIND_CARTOON) && series.hasEpisodes && series.episodeCount > 2) {
-                                TvButton(
-                                    text = stringResource(R.string.shuffle_play),
-                                    icon = Icons.Filled.Shuffle,
-                                    onClick = {
-                                        app.mosalsalat.data.PlayQueue.shuffle(series, user)?.let { (sid, vid) -> nav.go(TvDest.Play(sid, vid)) }
-                                    },
-                                )
-                            }
-                            val rating = user.ratings[series.id] ?: 0
                             TvButton(
-                                text = stringResource(R.string.rate_love),
-                                icon = if (rating > 0) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
-                                primary = rating > 0,
-                                onClick = { container.userData.rate(series.id, 1) },
+                                text = stringResource(R.string.more_actions),
+                                icon = Icons.Filled.MoreHoriz,
+                                onClick = { more = true },
+                                onFocus = { if (it) memory.onFocused("buttons", "more", 2) },
+                                modifier = memory.modifierFor("buttons", "more", 2),
                             )
-                            TvButton(
-                                text = stringResource(R.string.rate_dislike),
-                                icon = if (rating < 0) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
-                                primary = rating < 0,
-                                onClick = { container.userData.rate(series.id, -1) },
-                            )
-                            if (series.isOngoing && series.airs?.days?.isNotEmpty() == true) {
-                                val reminded = series.id in user.reminders
-                                TvButton(
-                                    text = stringResource(if (reminded) R.string.reminder_on else R.string.remind_me),
-                                    icon = if (reminded) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
-                                    primary = reminded,
-                                    onClick = {
-                                        container.userData.toggleReminder(series)
-                                        state.index?.let {
-                                            CatalogRefreshWorker.scheduleReminder(context, it, container.userData.data.value)
-                                        }
-                                    },
-                                )
-                            }
-                            var reporting by remember { mutableStateOf(false) }
-                            TvButton(stringResource(R.string.problem_title), Icons.Outlined.Flag, onClick = { reporting = true })
-                            if (reporting) TvProblemReport(series, onDismiss = { reporting = false })
-                            resume?.let { r ->
-                                TvButton(
-                                    text = stringResource(R.string.open_youtube),
-                                    icon = Icons.AutoMirrored.Filled.OpenInNew,
-                                    onClick = {
-                                        YouTubeLinks.open(context, r.ref.episode.v, r.ref.season.playlistId, r.ref.indexInSeason, r.startSeconds)
-                                    },
-                                )
-                            }
+                        }
+                        if (more) {
+                            TvSeriesMore(series, user, nav, onDismiss = { more = false }, onRemind = {
+                                container.userData.toggleReminder(series)
+                                state.index?.let { CatalogRefreshWorker.scheduleReminder(context, it, container.userData.data.value) }
+                            })
                         }
                     }
                 }
@@ -282,12 +236,18 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
                 if (season != null) {
                     item(key = "season-tools-$seasonIdx") {
                         val allWatched = season.episodes.all { it.v in user.watched }
-                        Row(Modifier.padding(start = TvPadH, top = 20.dp)) {
+                        Row(Modifier.padding(start = TvPadH, end = TvPadH, top = 20.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                             TvButton(
                                 stringResource(if (allWatched) R.string.season_mark_unwatched else R.string.season_mark_watched),
                                 if (allWatched) Icons.Filled.RadioButtonUnchecked else Icons.Filled.DoneAll,
                                 onClick = { container.userData.setSeasonWatched(series.id, season.episodes.map { it.v }, !allWatched) },
                             )
+                            // One star for each episode, lit when watched (nothing to press: it isn't in the remote's way).
+                            if (!series.isShow) {
+                                val stars = remember(season, user.watched, user.progress) { starsOf(season, user) }
+                                StarPanel(stars, resume?.ref?.takeIf { it.season == season }?.indexInSeason, accent.value, maxStar = 30.dp)
+                            }
                         }
                     }
                     item(key = "episodes-$seasonIdx") {
@@ -412,6 +372,94 @@ fun TvSeriesScreen(nav: TvNav, seriesId: String) {
     }
 }
 
+/**
+ * Everything about a series that isn't needed to start watching it: what is missing on YouTube, its
+ * other names and how popular it is, then rating, reminder, shuffle, YouTube and "Report a problem".
+ */
+@Composable
+internal fun TvSeriesMore(series: Series, user: UserData, nav: TvNav, onDismiss: () -> Unit, onRemind: () -> Unit) {
+    val container = LocalContainer.current
+    val context = LocalContext.current
+    val first = remember { FocusRequester() }
+    var reporting by remember { mutableStateOf(false) }
+    if (reporting) {
+        TvProblemReport(series, onDismiss = onDismiss)
+        return
+    }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    val rating = user.ratings[series.id] ?: 0
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.widthIn(max = 720.dp).heightIn(max = 500.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, Corners.sheet)
+                .verticalScroll(rememberScrollState())
+                .padding(32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(series.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                modifier = Modifier.semantics { heading() })
+            listOfNotNull(
+                app.mosalsalat.ui.detail.completenessLine(series),
+                series.aka.takeIf { it.isNotEmpty() }?.let { app.mosalsalat.ui.detail.alsoKnownAs(series) },
+                if (series.rerun && series.isOngoing) stringResource(R.string.rerun_note) else null,
+                popularityText(series),
+            ).forEach {
+                Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            FlowRow(
+                Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                TvButton(
+                    text = stringResource(R.string.rate_love),
+                    icon = if (rating > 0) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                    primary = rating > 0,
+                    onClick = { container.userData.rate(series.id, 1) },
+                    modifier = Modifier.focusRequester(first),
+                )
+                TvButton(
+                    text = stringResource(R.string.rate_dislike),
+                    icon = if (rating < 0) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
+                    primary = rating < 0,
+                    onClick = { container.userData.rate(series.id, -1) },
+                )
+                if (series.isOngoing && series.airs?.days?.isNotEmpty() == true) {
+                    val reminded = series.id in user.reminders
+                    TvButton(
+                        text = stringResource(if (reminded) R.string.reminder_on else R.string.remind_me),
+                        icon = if (reminded) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
+                        primary = reminded,
+                        onClick = onRemind,
+                    )
+                }
+                // Programmes and cartoons: random episodes one after another.
+                if ((series.isShow || series.kind == Series.KIND_CARTOON) && series.hasEpisodes && series.episodeCount > 2) {
+                    TvButton(
+                        text = stringResource(R.string.shuffle_play),
+                        icon = Icons.Filled.Shuffle,
+                        onClick = {
+                            onDismiss()
+                            app.mosalsalat.data.PlayQueue.shuffle(series, user)?.let { (sid, vid) -> nav.go(TvDest.Play(sid, vid)) }
+                        },
+                    )
+                }
+                user.resumePoint(series)?.let { r ->
+                    TvButton(
+                        text = stringResource(R.string.open_youtube),
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        onClick = {
+                            YouTubeLinks.open(context, r.ref.episode.v, r.ref.season.playlistId, r.ref.indexInSeason, r.startSeconds)
+                        },
+                    )
+                }
+                TvButton(stringResource(R.string.problem_title), Icons.Outlined.Flag, onClick = { reporting = true })
+                TvButton(stringResource(R.string.close), null, onClick = onDismiss)
+            }
+        }
+    }
+}
+
 /** All works of an actor / director. */
 @Composable
 fun TvPersonScreen(nav: TvNav, name: String) {
@@ -454,7 +502,7 @@ fun TvPersonScreen(nav: TvNav, name: String) {
                         var expanded by remember(name) { mutableStateOf(false) }
                         Column(
                             Modifier.padding(top = 10.dp).widthIn(max = 1100.dp)
-                                .tvFocus(onClick = { expanded = !expanded }, shape = RoundedCornerShape(12.dp), scale = 1.02f, glow = false)
+                                .tvFocus(onClick = { expanded = !expanded }, shape = Corners.card, scale = 1.02f, glow = false)
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
                             Text(bio, style = tvReading(),

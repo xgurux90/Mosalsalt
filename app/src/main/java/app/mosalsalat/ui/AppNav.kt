@@ -2,6 +2,10 @@
 
 package app.mosalsalat.ui
 
+import app.mosalsalat.ui.components.CurtainHost
+import app.mosalsalat.ui.components.Curtain
+import app.mosalsalat.ui.theme.Motion
+import app.mosalsalat.ui.theme.Corners
 import androidx.compose.animation.AnimatedContentTransitionScope
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -28,7 +32,6 @@ import app.mosalsalat.LocalContainer
 import android.net.Uri
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -68,7 +71,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.State
@@ -190,24 +192,28 @@ class Nav(private val controller: NavHostController, private val currentTab: () 
      * double tap (or a tap during the page animation) doesn't open the same page twice,
      * which then needed Back twice.
      */
-    private fun go(route: String) {
-        if (controller.currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == false) return
+    private fun go(route: String): Boolean {
+        if (controller.currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == false) return false
         controller.navigate(route)
+        return true
     }
 
-    fun openSeries(id: String, sharedKey: String? = null) = go(Routes.series(id, sharedKey))
-    fun openPerson(name: String) = go(Routes.person(name))
-    fun play(seriesId: String, videoId: String, at: Int? = null) = go(Routes.player(seriesId, videoId, at))
-    fun browse(filter: Filter) = go(Routes.browse(filter))
-    fun settings() = go(Routes.SETTINGS)
-    fun stats() = go(Routes.STATS)
-    fun dedication() = go(Routes.DEDICATION)
-    fun licenses() = go(Routes.LICENSES)
-    fun remote() = go(Routes.REMOTE)
-    fun ramadan() = go(Routes.RAMADAN)
-    fun schedule() = go(Routes.SCHEDULE)
-    fun year() = go(Routes.YEAR)
-    fun openList(id: String) = go(Routes.list(id))
+    fun openSeries(id: String, sharedKey: String? = null) { go(Routes.series(id, sharedKey)) }
+    fun openPerson(name: String) { go(Routes.person(name)) }
+    /** (The page changes at once, under the curtain.) */
+    fun play(seriesId: String, videoId: String, at: Int? = null) {
+        if (go(Routes.player(seriesId, videoId, at))) Curtain.raise(seriesId, videoId)
+    }
+    fun browse(filter: Filter) { go(Routes.browse(filter)) }
+    fun settings() { go(Routes.SETTINGS) }
+    fun stats() { go(Routes.STATS) }
+    fun dedication() { go(Routes.DEDICATION) }
+    fun licenses() { go(Routes.LICENSES) }
+    fun remote() { go(Routes.REMOTE) }
+    fun ramadan() { go(Routes.RAMADAN) }
+    fun schedule() { go(Routes.SCHEDULE) }
+    fun year() { go(Routes.YEAR) }
+    fun openList(id: String) { go(Routes.list(id)) }
     fun back() { controller.popBackStack() }
 
     /** The player moves on to another series (a play queue): replaces the player page. */
@@ -287,14 +293,14 @@ private fun NavGraphBuilder.screen(
         route,
         arguments = arguments,
         // Short: a page takes taps only once its animation is over (see Nav.go).
-        enterTransition = { fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.98f) },
-        exitTransition = { fadeOut(tween(120)) },
-        popEnterTransition = { fadeIn(tween(160)) },
+        enterTransition = { fadeIn(Motion.pageIn()) + scaleIn(Motion.pageIn(), initialScale = 0.97f) },
+        exitTransition = { fadeOut(Motion.pageOut()) },
+        popEnterTransition = { fadeIn(Motion.pageIn()) },
         // (Also what the back gesture previews, following the finger: the page shrinks and slides
         // towards the edge while the one under it shows.)
         popExitTransition = {
-            fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.92f) +
-                slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(130)) { it / 12 }
+            fadeOut(Motion.pageOut()) + scaleOut(Motion.pageOut(), targetScale = 0.92f) +
+                slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, Motion.pageOut()) { it / 12 }
         },
     ) { entry ->
         val navScope = this
@@ -322,7 +328,7 @@ private fun TabFace(tab: Tab, selected: Boolean) {
     val colors = MaterialTheme.colorScheme
     Box(
         Modifier
-            .background(if (selected) colors.primary else Color.Transparent, RoundedCornerShape(14.dp))
+            .background(if (selected) colors.primary else Color.Transparent, Corners.panel)
             .padding(horizontal = 16.dp, vertical = 3.dp),
     ) {
         Icon(tab.icon, null, tint = if (selected) colors.onPrimary else colors.onSurfaceVariant,
@@ -349,7 +355,7 @@ private fun FloatingBar(currentTab: String, hidden: State<Float>, onTab: (String
     Column(Modifier.fillMaxWidth().graphicsLayer { translationY = hidden.value * size.height }) {
         app.mosalsalat.ui.components.OfflineBanner()
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = Corners.sheet,
             color = colors.surfaceContainerHigh,
             contentColor = colors.onSurface,
             shadowElevation = 4.dp,
@@ -361,7 +367,7 @@ private fun FloatingBar(currentTab: String, hidden: State<Float>, onTab: (String
                     Column(
                         Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(Corners.sheet)
                             .selectable(selected = selected, onClick = { onTab(tab.route) }, role = Role.Tab)
                             .padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -400,7 +406,7 @@ private fun SideMenu(currentTab: String, onTab: (String) -> Unit) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(Corners.sheet)
                         .selectable(selected = selected, onClick = { onTab(tab.route) }, role = Role.Tab)
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -441,7 +447,7 @@ fun AppRoot(
     val barShift = remember { Animatable(0f) }
     LaunchedEffect(route) { barHidden.value = false }
     LaunchedEffect(Unit) {
-        snapshotFlow { barHidden.value }.collectLatest { h -> barShift.animateTo(if (h) 1f else 0f, tween(220)) }
+        snapshotFlow { barHidden.value }.collectLatest { h -> barShift.animateTo(if (h) 1f else 0f, Motion.cloth()) }
     }
     val barScroll = remember {
         object : NestedScrollConnection {
@@ -618,6 +624,7 @@ fun AppRoot(
                             navArgument("id") { type = NavType.StringType },
                             navArgument("k") { type = NavType.StringType; nullable = true; defaultValue = null },
                         ),
+                        underTop = true,
                         underBar = true,
                     ) { entry ->
                         SeriesScreen(nav, entry.arguments?.getString("id").orEmpty(), entry.arguments?.getString("k"))
@@ -642,6 +649,7 @@ fun AppRoot(
     }
     }
     }
+    CurtainHost()
 }
 
 /** Suspends until the main thread has nothing else to do (no input, drawing or messages pending). */

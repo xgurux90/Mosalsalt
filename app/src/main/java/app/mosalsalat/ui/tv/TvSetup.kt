@@ -1,5 +1,8 @@
 package app.mosalsalat.ui.tv
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
+import app.mosalsalat.data.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,10 +52,22 @@ fun TvFirstSetup(onDone: () -> Unit) {
     }
     androidx.activity.compose.BackHandler { finish(false) }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.97f))) {
-        Column(Modifier.padding(horizontal = TvPadH, vertical = 48.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.padding(horizontal = TvPadH, vertical = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.setup_body), style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val theme by settings.theme.collectAsStateWithLifecycle()
+            Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.titleLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for ((value, label) in listOf(
+                    Settings.THEME_VELVET to R.string.theme_velvet,
+                    Settings.THEME_MAJLIS to R.string.theme_majlis,
+                    Settings.THEME_BLACK to R.string.theme_black,
+                )) {
+                    TvButton(stringResource(label), if (theme == value) Icons.Filled.Check else null, primary = theme == value,
+                        onClick = { settings.setTheme(value) })
+                }
+            }
             Text(stringResource(R.string.setup_countries), style = MaterialTheme.typography.titleLarge)
             LazyRow(contentPadding = PaddingValues(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(Labels.allCountries) { c ->
@@ -70,7 +85,7 @@ fun TvFirstSetup(onDone: () -> Unit) {
                         onClick = { if (on) genres.remove(g) else genres.add(g) })
                 }
             }
-            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 TvButton(stringResource(R.string.setup_done), Icons.Filled.Check, primary = true, onClick = { finish(true) })
                 TvButton(stringResource(R.string.setup_skip), null, onClick = { finish(false) })
             }

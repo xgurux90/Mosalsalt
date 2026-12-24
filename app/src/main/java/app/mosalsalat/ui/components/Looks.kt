@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.components
 
+import app.mosalsalat.ui.theme.Corners
 import app.mosalsalat.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.stringResource
@@ -16,7 +17,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -122,7 +122,7 @@ fun AppBadge(text: String, style: BadgeStyle, modifier: Modifier = Modifier) {
         BadgeStyle.COUNT -> c.primary to c.onPrimary
         BadgeStyle.NEUTRAL -> Color(0xB3000000) to Color.White
     }
-    Box(modifier.background(bg, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp)) {
+    Box(modifier.background(bg, Corners.tag).padding(horizontal = 6.dp, vertical = 1.dp)) {
         Text(text, color = fg, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
     }
