@@ -78,6 +78,8 @@ class ScreenshotTest {
             .commit()
         ctx.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putLong("checked", System.currentTimeMillis()).commit()
         shell("mkdir -p $out")
+        // A slow emulator's own apps can stop responding: Android's message about it would lie over every picture.
+        shell("settings put global hide_error_dialogs 1")
     }
 
     private fun shell(cmd: String) {
@@ -109,7 +111,10 @@ class ScreenshotTest {
             it.kind == Series.KIND_SERIES && it.poster != null && it.backdrop != null && it.overview != null && it.episodeCount >= 10
         }.sortedByDescending { it.views }.take(4)
         runBlocking { app.container.catalog.ensureEpisodes(picks.map { it.id }) }
-        Thread.sleep(2_000)
+        // The end card's stars and the history need the episodes.
+        val end = System.currentTimeMillis() + 60_000
+        while (picks.any { app.container.catalog.state.value.index!!.byId[it.id]?.hasEpisodes != true } && System.currentTimeMillis() < end) Thread.sleep(250)
+        Thread.sleep(500)
         val index = app.container.catalog.state.value.index!!
         val user = app.container.userData
         picks.mapNotNull { index.byId[it.id] }.forEachIndexed { i, s ->
