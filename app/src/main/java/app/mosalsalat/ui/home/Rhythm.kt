@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -92,7 +93,7 @@ internal fun WideCard(
     ) {
         AsyncImage(s.backdrop, null, contentScale = CropBars, modifier = Modifier.fillMaxSize())
         // Always dark at the foot, in every theme: the words are light on it.
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xE6000000))))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.65f).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = if (onPlay != null) 84.dp else 16.dp, top = 16.dp, bottom = 16.dp)) {
             Text(kicker, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color(0xFFF3C9A8),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)

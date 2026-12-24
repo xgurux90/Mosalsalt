@@ -2,6 +2,7 @@ package app.mosalsalat
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -172,10 +173,19 @@ class PhoneBackTest {
             // The swipes fling the list: note the place (and tap) only once it has stopped moving,
             // or the tap lands somewhere else than what was noted.
             val before = settledScreen(rule)
-            device.click(w / 4, h / 2)   // a poster in the middle of the screen
+            // A card near the middle of the screen (what is there depends on the day's catalogue:
+            // it can also be a heading or the moods, which open nothing).
+            val card = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))   // posters have a menu
+                .fetchSemanticsNodes()
+                .filter { n -> n.layoutInfo.shown() && n.boundsInRoot.center.let { it.x > 0 && it.x < w && it.y > h * 0.25f && it.y < h * 0.8f } }
+                .minByOrNull { kotlin.math.abs(it.boundsInRoot.center.y - h / 2f) }
+            assertTrue("no card on screen", card != null)
+            val at = card!!.boundsInRoot.center
+            device.click(at.x.toInt(), at.y.toInt())
             Thread.sleep(3_000)
             rule.waitForIdle()
             val opened = onScreen(rule).take(3)
+            assertTrue("tapping a card should open its page", opened != before.take(3))
             device.pressBack()
             Thread.sleep(2_000)
             val after = settledScreen(rule)

@@ -149,7 +149,7 @@ internal fun FeaturedBanner(
     Box(
         Modifier.fillMaxWidth().drawBehind {
             // The light falls past the banner onto the first row.
-            val spill = 260.dp.toPx()
+            val spill = 150.dp.toPx()
             drawRect(
                 Brush.verticalGradient(0f to now(), 1f to page.copy(alpha = 0f), startY = size.height - 1f, endY = size.height + spill),
                 Offset(0f, size.height - 1f), Size(size.width, spill), alpha = 0.6f,
@@ -223,9 +223,12 @@ private fun Slide(
         Box(
             Modifier.fillMaxSize().drawBehind {
                 val c = stage()
+                // (Only where there is something to darken: large see-through areas cost time on every scroll frame.)
+                val top = size.height * 0.42f
                 drawRect(Brush.verticalGradient(
-                    0f to Color.Transparent, 0.42f to Color.Transparent, 0.72f to lerp(page, c, 0.5f).copy(alpha = 0.84f), 1f to lerp(page, c, 0.6f),
-                ))
+                    0f to lerp(page, c, 0.5f).copy(alpha = 0f), 0.52f to lerp(page, c, 0.5f).copy(alpha = 0.84f), 1f to lerp(page, c, 0.6f),
+                    startY = top, endY = size.height,
+                ), Offset(0f, top), Size(size.width, size.height - top))
             },
         )
         Column(
