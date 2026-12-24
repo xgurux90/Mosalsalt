@@ -50,6 +50,8 @@ private fun waitForCatalog(rule: ComposeTestRule) {
     rule.waitUntil(60_000) { app.container.catalog.state.value.index?.catalog?.series?.isNotEmpty() == true }
 }
 
+private val inList = androidx.compose.ui.test.hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+
 /** Titles on screen, top to bottom. */
 private fun onScreen(rule: ComposeTestRule): List<String> {
     // Only what is visible inside Home's scrolling list: not the top bar, and not rows the
@@ -58,9 +60,10 @@ private fun onScreen(rule: ComposeTestRule): List<String> {
         .fetchSemanticsNodes().maxByOrNull { it.boundsInRoot.height }?.boundsInRoot
     val top = list?.top ?: 0f
     val bottom = list?.bottom ?: device.displayHeight.toFloat()
-    return rule.onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsProperties.Text) != null })
+    return rule.onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsProperties.Text) != null } and inList)
         .fetchSemanticsNodes()
-        .filter { it.layoutInfo.shown() && it.boundsInRoot.top >= top && it.boundsInRoot.bottom <= bottom }
+        // (What is scrolled out of sight reports an empty box in the corner.)
+        .filter { it.layoutInfo.shown() && it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f && it.boundsInRoot.top >= top && it.boundsInRoot.bottom <= bottom }
         // Row by row, then left to right: a heading and its "See all" share a row with tops a
         // pixel apart, so sorting by top alone puts them in either order.
         .sortedWith(compareBy({ (it.boundsInRoot.top / 24f).toInt() }, { it.boundsInRoot.left }))

@@ -4,6 +4,7 @@ package app.mosalsalat.ui.detail
 
 import androidx.compose.ui.zIndex
 import app.mosalsalat.ui.components.starsOf
+import app.mosalsalat.ui.components.rememberGround
 import app.mosalsalat.ui.components.StarPanel
 import app.mosalsalat.ui.components.WrittenTitle
 import app.mosalsalat.ui.theme.Corners
@@ -334,22 +335,28 @@ private fun SeriesContent(
         Modifier
             .fillMaxSize()
             // The series' colour at the very top, gone before the picture ends (no edge under it).
-            .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.55f), 0.22f to background, 1f to background)),
+            .drawBehind {
+                val end = size.height * 0.22f
+                drawRect(background)
+                drawRect(Brush.verticalGradient(0f to tint.copy(alpha = 0.55f), 1f to background, endY = end), size = Size(size.width, end))
+            },
     ) {
         val topItems: LazyListScope.() -> Unit = {
             item(key = "header") {
                 // The picture is the page's opening: it runs up under the clock, and a poster that was
                 // tapped grows into it. Series without a wide picture keep their poster beside the title.
                 val wideArt = series.backdrop != null
+                val ground = rememberGround(series)
                 Box(Modifier.fillMaxWidth().then(if (wideArt) Modifier.sharedPoster(sharedKey) else Modifier)) {
                     // TMDB's backdrop or the first episode's HD thumbnail; else the clearest frame,
                     // softened so its low resolution doesn't show (Android 12+).
                     AsyncImage(
                         model = series.backdrop ?: series.art ?: series.thumb,
                         contentDescription = null,
+                        placeholder = ground, error = ground,
                         contentScale = CropBars,
                         modifier = Modifier.fillMaxWidth().aspectRatio(16f / 11f)
-                            .then(series.color?.let { Modifier.background(Color(0xFF000000.toInt() or it)) } ?: Modifier.shimmer())
+                            .then(if (ground == null) Modifier.shimmer() else Modifier)
                             .then(if (wideArt) Modifier else Modifier.blur(3.dp)),
                     )
                     Box(

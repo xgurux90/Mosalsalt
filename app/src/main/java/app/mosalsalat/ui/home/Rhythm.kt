@@ -40,6 +40,7 @@ import app.mosalsalat.ui.components.PressIndication
 import app.mosalsalat.ui.components.SectionHeader
 import app.mosalsalat.ui.components.SeriesRow
 import app.mosalsalat.ui.components.TextTabs
+import app.mosalsalat.ui.components.rememberGround
 import app.mosalsalat.ui.components.sharedPoster
 import app.mosalsalat.ui.seriesMeta
 import app.mosalsalat.ui.theme.Corners
@@ -82,22 +83,23 @@ internal fun WideCard(
     onOpen: (Series, String) -> Unit,
     onPlay: (() -> Unit)? = null,
 ) {
+    val ground = rememberGround(s)
     Box(
         modifier
             .widthIn(max = 720.dp).fillMaxWidth()
             .sharedPoster(key)
             .aspectRatio(16f / 9.5f)
             .clip(Corners.sheet)
-            .background(s.color?.let { Color(0xFF000000.toInt() or it) } ?: MaterialTheme.colorScheme.surfaceContainerHigh)
+            .then(if (ground == null) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh) else Modifier)
             .clickable(interactionSource = null, indication = PressIndication) { onOpen(s, key) },
     ) {
-        AsyncImage(s.backdrop, null, contentScale = CropBars, modifier = Modifier.fillMaxSize())
+        AsyncImage(s.backdrop, null, placeholder = ground, error = ground, contentScale = CropBars, modifier = Modifier.fillMaxSize())
         // Always dark at the foot, in every theme: the words are light on it.
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.65f).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = if (onPlay != null) 84.dp else 16.dp, top = 16.dp, bottom = 16.dp)) {
             Text(kicker, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color(0xFFF3C9A8),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(s.title, style = titleLettering(30f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(s.title, style = titleLettering(30f, shadow = false), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(seriesMeta(s), style = MaterialTheme.typography.bodySmall, color = Color(0xD9FFFFFF),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

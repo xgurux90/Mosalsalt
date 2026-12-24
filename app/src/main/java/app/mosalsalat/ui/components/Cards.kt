@@ -114,6 +114,15 @@ fun Pill(text: String, color: Color, contentColor: Color, modifier: Modifier = M
 /**
  * Poster with badges. Series without an official poster get a drawn one (GeneratedPoster).
  */
+/**
+ * A picture's own colour (from the catalog) for as long as it loads, or if it fails. As the
+ * picture's placeholder, not as a background: that would be painted under it on every frame.
+ */
+@Composable
+fun rememberGround(series: Series): androidx.compose.ui.graphics.painter.Painter? = remember(series.color) {
+    series.color?.let { androidx.compose.ui.graphics.painter.ColorPainter(Color(0xFF000000.toInt() or it)) }
+}
+
 @Composable
 fun PosterImage(
     series: Series,
@@ -124,18 +133,24 @@ fun PosterImage(
 ) {
     val now = remember { System.currentTimeMillis() / 1000 }
     val newLabel = stringResource(R.string.badge_new)
+    val ground = rememberGround(series)
     Box(
         modifier
             .sharedPoster(sharedKey)
             .aspectRatio(2f / 3f)
             .clip(CardShape)
             // The picture's own colour while it loads (from the catalog), else a brief shimmer.
-            .then(series.color?.let { Modifier.background(Color(0xFF000000.toInt() or it)) } ?: Modifier.shimmer()),
+            .then(
+                if (series.color == null) Modifier.shimmer()
+                else if (series.poster == null) Modifier.background(Color(0xFF000000.toInt() or series.color!!))
+                else Modifier,
+            ),
     ) {
         if (series.poster != null) {
             AsyncImage(
                 model = series.poster,
                 contentDescription = series.title,
+                placeholder = ground, error = ground,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )

@@ -757,27 +757,34 @@ internal fun TvSeriesFinished(series: Series, focus: FocusRequester, onOpen: (Se
     val rating = user.ratings[series.id] ?: 0
     app.mosalsalat.ui.components.ClosingCurtain(series, Modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxSize().padding(vertical = 32.dp),
+            Modifier.fillMaxSize().padding(vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
             Text(app.mosalsalat.ui.player.finishedTitle(series), style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = TvPadH))
-            series.seasons.lastOrNull()?.takeIf { !series.isShow }?.let { season ->
-                app.mosalsalat.ui.components.StarPanel(
-                    remember(season, user.watched) { app.mosalsalat.ui.components.starsOf(season, user) }, null,
-                    app.mosalsalat.ui.components.rememberImageColor(series.poster ?: series.thumb, MaterialTheme.colorScheme.primary, vivid = true),
-                    maxStar = 30.dp,
-                )
-            }
-            Text(stringResource(R.string.finished_rate), style = MaterialTheme.typography.titleMedium, color = Color(0xCCFFFFFF))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                TvButton(stringResource(R.string.rate_love), Icons.Filled.ThumbUp, primary = rating > 0,
-                    onClick = { container.userData.rate(series.id, 1) }, modifier = Modifier.focusRequester(focus))
-                TvButton(stringResource(R.string.rate_dislike), Icons.Filled.ThumbDown, primary = rating < 0,
-                    onClick = { container.userData.rate(series.id, -1) })
-                TvButton(stringResource(R.string.back), null, onClick = onBack)
+            // The stars beside the question, not above it: the posters below need the height.
+            Row(horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                series.seasons.lastOrNull()?.takeIf { !series.isShow }?.let { season ->
+                    val stars = remember(season, user.watched) { app.mosalsalat.ui.components.starsOf(season, user) }
+                    val rows = app.mosalsalat.ui.components.StarGrid.of(stars.size)?.rows ?: 1
+                    app.mosalsalat.ui.components.StarPanel(
+                        stars, null,
+                        app.mosalsalat.ui.components.rememberImageColor(series.poster ?: series.thumb, MaterialTheme.colorScheme.primary, vivid = true),
+                        maxStar = minOf(28.dp, 84.dp / rows),
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.finished_rate), style = MaterialTheme.typography.titleMedium, color = Color(0xCCFFFFFF))
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        TvButton(stringResource(R.string.rate_love), Icons.Filled.ThumbUp, primary = rating > 0,
+                            onClick = { container.userData.rate(series.id, 1) }, modifier = Modifier.focusRequester(focus))
+                        TvButton(stringResource(R.string.rate_dislike), Icons.Filled.ThumbDown, primary = rating < 0,
+                            onClick = { container.userData.rate(series.id, -1) })
+                        TvButton(stringResource(R.string.back), null, onClick = onBack)
+                    }
+                }
             }
             if (next.isNotEmpty()) {
                 Text(stringResource(R.string.finished_next), style = MaterialTheme.typography.titleMedium, color = Color.White,

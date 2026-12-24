@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import app.mosalsalat.R
 import app.mosalsalat.core.Series
 import app.mosalsalat.ui.components.CropBars
+import app.mosalsalat.ui.components.rememberGround
 import app.mosalsalat.ui.components.arabesque
 import app.mosalsalat.ui.components.flagOf
 import app.mosalsalat.ui.components.shimmer
@@ -194,8 +195,8 @@ private fun Slide(
 ) {
     val page = MaterialTheme.colorScheme.background
     val onPage = MaterialTheme.colorScheme.onBackground
-    val lightPage = page.luminance() > 0.5f
     val staging = stagingOf(s)
+    val ground = rememberGround(s)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // The picture moves slower than the page as it scrolls away (drawn only).
     val sinks = Modifier.graphicsLayer {
@@ -206,13 +207,13 @@ private fun Slide(
         Modifier
             .fillMaxSize()
             .then(
-                if (staging == Staging.WIDE) s.color?.let { Modifier.background(Color(0xFF000000.toInt() or it)) } ?: Modifier.shimmer()
+                if (staging == Staging.WIDE) (if (ground == null) Modifier.shimmer() else Modifier)
                 else Modifier.drawBehind { drawRect(stage()) }.arabesque(MaterialTheme.colorScheme.primary),
             )
             .clickable(onClick = onOpen),
     ) {
         when (staging) {
-            Staging.WIDE -> AsyncImage(s.backdrop, s.title, contentScale = CropBars, modifier = Modifier.fillMaxSize().then(sinks))
+            Staging.WIDE -> AsyncImage(s.backdrop, s.title, placeholder = ground, error = ground, contentScale = CropBars, modifier = Modifier.fillMaxSize().then(sinks))
             // A tall poster stands whole on its own colour instead of being cut to a wide strip.
             Staging.POSTER -> AsyncImage(
                 s.poster, s.title, contentScale = ContentScale.Crop,
@@ -252,7 +253,7 @@ private fun Slide(
                     color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val size = (if (staging == Staging.LETTERING) 44f else 34f) + (if (wide) 8f else 0f)
-            Text(s.title, style = titleLettering(if (s.title.length > 18) size * 0.8f else size, shadow = !lightPage), color = onPage,
+            Text(s.title, style = titleLettering(if (s.title.length > 18) size * 0.8f else size, shadow = false), color = onPage,
                 maxLines = if (staging == Staging.LETTERING) 2 else 1, overflow = TextOverflow.Ellipsis)
             Text(
                 listOfNotNull(
