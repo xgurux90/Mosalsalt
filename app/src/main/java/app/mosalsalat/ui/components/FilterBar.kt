@@ -285,7 +285,12 @@ fun FilterSheet(
 
 /** Plain text tabs: the chosen one stronger, with a short line under it in the accent colour. */
 @Composable
-fun TextTabs(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+fun TextTabs(
+    labels: List<String>, selected: Int, modifier: Modifier = Modifier,
+    /** The colour of the others; stronger where the tabs lie on a picture. */
+    quiet: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onSelect: (Int) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Row(modifier.selectableGroup()) {
         labels.forEachIndexed { i, label ->
@@ -298,7 +303,7 @@ fun TextTabs(labels: List<String>, selected: Int, modifier: Modifier = Modifier,
             ) {
                 Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1,
                     fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                    color = if (on) colors.onSurface else colors.onSurfaceVariant)
+                    color = if (on) colors.onSurface else quiet)
                 Box(
                     Modifier.padding(top = 6.dp, bottom = 6.dp).size(width = 24.dp, height = 3.dp)
                         .background(if (on) colors.primary else androidx.compose.ui.graphics.Color.Transparent,

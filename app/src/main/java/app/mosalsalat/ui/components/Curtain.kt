@@ -3,9 +3,12 @@ package app.mosalsalat.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +38,7 @@ import app.mosalsalat.LocalContainer
 import app.mosalsalat.R
 import app.mosalsalat.core.Series
 import app.mosalsalat.data.Settings
+import app.mosalsalat.ui.theme.Corners
 import app.mosalsalat.ui.theme.Effects
 import app.mosalsalat.ui.theme.colorSchemeFor
 import app.mosalsalat.ui.theme.rememberEffects
@@ -100,27 +104,31 @@ fun CurtainHost() {
 
 /** Velvet in the series' colour, or the app's own wine red. */
 internal fun curtainColour(series: Series?): Color =
-    lerp(series?.color?.let { Color(0xFF000000.toInt() or it) } ?: Color(0xFF8C1D3A), Color(0xFF3A0A18), 0.45f)
+    lerp(series?.color?.let { Color(0xFF000000.toInt() or it) } ?: Color(0xFF8C1D3A), Color(0xFF6B1230), 0.65f)
 
-/** The two halves [closed] (0 open to 1 shut), with [label] in gold while they are together. */
+/** The two halves [closed] (0 open to 1 shut), with [label] on a gold-edged plate while they are together; [seam]: the gold line stays where they meet. */
 @Composable
-internal fun CurtainFrame(colour: Color, label: String?, modifier: Modifier = Modifier, closed: () -> Float) {
+internal fun CurtainFrame(colour: Color, label: String?, modifier: Modifier = Modifier, seam: Boolean = true, closed: () -> Float) {
     Box(modifier.clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
         Spacer(Modifier.fillMaxSize().drawBehind {
             val c = closed()
             if (c <= 0f) return@drawBehind
-            half(colour, c)
-            scale(-1f, 1f) { half(colour, c) }
+            val gold = if (seam) 0.8f else 0.8f * (1f - c)
+            half(colour, c, gold)
+            scale(-1f, 1f) { half(colour, c, gold) }
         })
         if (label != null) {
             Text(label, style = titleLettering(40f), color = Color(0xFFF3C969),
-                modifier = Modifier.graphicsLayer { alpha = ((closed() - 0.86f) / 0.14f).coerceIn(0f, 1f) })
+                modifier = Modifier.graphicsLayer { alpha = ((closed() - 0.86f) / 0.14f).coerceIn(0f, 1f) }
+                    .background(lerp(colour, Color.Black, 0.6f), Corners.pill)
+                    .border(1.5.dp, Color(0xFFF3C969), Corners.pill)
+                    .padding(horizontal = 28.dp, vertical = 6.dp))
         }
     }
 }
 
 /** The left half: folds that gather as it opens, its edge trailing behind at the bottom. */
-private fun DrawScope.half(colour: Color, closed: Float) {
+private fun DrawScope.half(colour: Color, closed: Float, gold: Float) {
     val w = size.width / 2 * closed
     val trail = w * 0.16f * sin(closed * PI).toFloat()
     val cloth = Path().apply {
@@ -142,7 +150,7 @@ private fun DrawScope.half(colour: Color, closed: Float) {
         moveTo(w, 0f)
         quadraticTo(w, size.height * 0.6f, w - trail, size.height)
     }
-    drawPath(edge, Color(0xCCF3C969), style = Stroke(2.dp.toPx()))
+    if (gold > 0f) drawPath(edge, Color(0xFFF3C969).copy(alpha = gold), style = Stroke(2.dp.toPx()))
 }
 
 private const val FOLDS = 6
@@ -157,7 +165,7 @@ fun ClosingCurtain(series: Series, modifier: Modifier = Modifier, content: @Comp
     val closed = remember { Animatable(if (full) 0f else 1f) }
     LaunchedEffect(Unit) { if (full) closed.animateTo(1f, tween(620, easing = FastOutSlowInEasing)) }
     Box(modifier) {
-        CurtainFrame(curtainColour(series), null, Modifier.fillMaxSize()) { closed.value }
+        CurtainFrame(curtainColour(series), null, Modifier.fillMaxSize(), seam = false) { closed.value }
         // The words stand on this, whatever the colour of the cloth.
         Spacer(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 0.62f * closed.value)) })
         val colours = colorSchemeFor(Settings.THEME_VELVET)

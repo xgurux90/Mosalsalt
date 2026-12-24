@@ -87,10 +87,15 @@ class StageLight {
     fun colour(none: Color): Color = source?.invoke() ?: none
 }
 
-/** A series' colour as light on a page of colour [page]: deep on a dark page, pale on a light one. */
+/**
+ * A series' colour as light on a page of colour [page]: deep on a dark page, pale on a light one.
+ * The greyer it is, the closer to the page: grey light only looks like fog.
+ */
 internal fun stageColour(known: Int?, page: Color): Color {
     val c = known?.let { Color(0xFF000000.toInt() or it) } ?: return page
-    return if (page.luminance() > 0.5f) lerp(c, page, 0.72f) else lerp(c, page, 0.38f)
+    val chroma = maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue)
+    val grey = 1f - (chroma / 0.3f).coerceAtMost(1f)
+    return if (page.luminance() > 0.5f) lerp(c, page, 0.72f + 0.2f * grey) else lerp(c, page, 0.38f + 0.47f * grey)
 }
 
 /** Between the colours of the slides at [position] (1.25 = a quarter of the way from the second to the third). */
@@ -224,9 +229,9 @@ private fun Slide(
             Modifier.fillMaxSize().drawBehind {
                 val c = stage()
                 // (Only where there is something to darken: large see-through areas cost time on every scroll frame.)
-                val top = size.height * 0.42f
+                val top = size.height * (if (wide) 0.12f else 0.3f)
                 drawRect(Brush.verticalGradient(
-                    0f to lerp(page, c, 0.5f).copy(alpha = 0f), 0.52f to lerp(page, c, 0.5f).copy(alpha = 0.84f), 1f to lerp(page, c, 0.6f),
+                    0f to lerp(page, c, 0.5f).copy(alpha = 0f), 0.55f to lerp(page, c, 0.5f).copy(alpha = 0.84f), 1f to lerp(page, c, 0.6f),
                     startY = top, endY = size.height,
                 ), Offset(0f, top), Size(size.width, size.height - top))
             },

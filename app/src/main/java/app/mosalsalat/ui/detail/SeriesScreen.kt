@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.detail
 
+import androidx.compose.ui.zIndex
 import app.mosalsalat.ui.components.starsOf
 import app.mosalsalat.ui.components.StarPanel
 import app.mosalsalat.ui.components.WrittenTitle
@@ -713,8 +714,9 @@ private fun SeriesContent(
                 stickyHeader(key = "tabs", contentType = "tabs") {
                     // The list keeps it at the very top; drawn lower, it stops under the bar with the
                     // title (moved while drawing only: nothing is laid out again while scrolling).
+                    // Above the rows also in the moment before the list pins it: they pass behind it then.
                     Column(
-                        Modifier.fillMaxWidth()
+                        Modifier.zIndex(1f).fillMaxWidth()
                             .graphicsLayer {
                                 val top = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "tabs" }?.offset ?: Int.MAX_VALUE
                                 translationY = (barHeight - top).coerceAtLeast(0).coerceAtMost(barHeight).toFloat()

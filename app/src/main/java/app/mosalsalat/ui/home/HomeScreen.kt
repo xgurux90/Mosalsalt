@@ -209,13 +209,16 @@ private fun HomeTopBar(
             .drawBehind {
                 // A soft shade keeps the status bar and the switch readable over bright artwork.
                 // (Light on Paper, where the clock and the name are dark.)
-                drawRect(
-                    if (light) Brush.verticalGradient(0f to page.copy(alpha = 0.92f), 0.6f to page.copy(alpha = 0.75f), 1f to Color.Transparent)
-                    // (Dark, with a little of the light of the stage.)
-                    else Brush.verticalGradient(0f to lerp(Color.Black, stage.colour(Color.Black), 0.35f).copy(alpha = 0.72f),
-                        0.65f to Color(0x66000000), 1f to Color.Transparent),
+                // It ends a little under the bar, so that the words in it lie wholly on the shade.
+                val shade = size.height * 1.3f
+                // (Dark, with a little of the light of the stage.)
+                val c = if (light) page else lerp(Color.Black, stage.colour(Color.Black), 0.35f)
+                if (fill.value < 1f) drawRect(
+                    Brush.verticalGradient(0f to c.copy(alpha = if (light) 0.92f else 0.74f), 0.72f to c.copy(alpha = if (light) 0.8f else 0.56f),
+                        1f to c.copy(alpha = 0f), endY = shade),
+                    size = androidx.compose.ui.geometry.Size(size.width, shade),
                 )
-                drawRect(page.copy(alpha = fill.value * 0.97f))
+                drawRect(page.copy(alpha = fill.value))
             }
             .padding(top = statusTop),
     ) {
@@ -235,7 +238,8 @@ private fun HomeTopBar(
             HomeMenu(onSurprise, onSchedule, onYear, onStats, onSettings)
         }
         // Series / Programmes / Cartoons, plain words on the shade: nothing boxed over the picture.
-        TextTabs(Labels.kinds.map { stringResource(Labels.kindRes(it)) }, tab, Modifier.padding(horizontal = 4.dp), onSelect = onTab)
+        TextTabs(Labels.kinds.map { stringResource(Labels.kindRes(it)) }, tab, Modifier.padding(horizontal = 4.dp),
+            quiet = colors.onSurface.copy(alpha = 0.86f), onSelect = onTab)
     }
 }
 

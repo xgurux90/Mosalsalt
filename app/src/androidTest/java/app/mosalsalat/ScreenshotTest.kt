@@ -345,7 +345,7 @@ class ScreenshotTest {
                 shot("review_extra_${lang}_18more")
             }
             for ((i, t) in listOf(0.5f, 1f).withIndex()) endCard("review_extra_${lang}_${12 + i}curtain", lang, confetti = false) {
-                CurtainFrame(curtainColour(series), "٥", androidx.compose.ui.Modifier.fillMaxSize()) { t }
+                CurtainFrame(curtainColour(series), str(R.string.episode_n, lang).format(5), androidx.compose.ui.Modifier.fillMaxSize()) { t }
             }
         }
         try {

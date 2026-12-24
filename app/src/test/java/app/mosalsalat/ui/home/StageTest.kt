@@ -31,6 +31,13 @@ class StageTest {
         assertEquals(Color.Black, stageColour(null, Color.Black))
     }
 
+    @Test fun greyIsNearlyThePage() {
+        val page = Color(0xFF14060A)
+        fun away(c: Color) = c.red - page.red + c.green - page.green + c.blue - page.blue
+        assertTrue(away(stageColour(0x808080, page)) < 0.35f)
+        assertTrue(away(stageColour(0xC04030, page)) > 0.5f)
+    }
+
     @Test fun eachSlideSuitsItsPicture() {
         assertEquals(Staging.WIDE, stagingOf(s("a")))
         assertEquals(Staging.POSTER, stagingOf(s("a", backdrop = null)))
