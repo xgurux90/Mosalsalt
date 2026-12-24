@@ -113,7 +113,8 @@ fun BrowseScreen(nav: Nav, initial: Filter) {
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     items(results, key = { it.id }, contentType = { "card" }) { s ->
-                        PosterCard(s, onClick = { nav.openSeries(s.id) }, width = null, modifier = Modifier.animateItem())
+                        val key = "browse-${s.id}"
+                        PosterCard(s, onClick = { nav.openSeries(s.id, key) }, width = null, modifier = Modifier.animateItem(), sharedKey = key)
                     }
                 }
             }

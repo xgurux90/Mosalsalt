@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.theme.Motion
 import app.mosalsalat.ui.theme.Corners
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
@@ -96,7 +97,7 @@ fun Modifier.tvFocus(
     var longPressed by remember { mutableStateOf(false) }
     // Animated values are read inside graphicsLayer / draw only, so focus moves don't
     // recompose the card; only the focused card reads the series colour.
-    val s = animateFloatAsState(if (focused) scale else 1f, label = "tv-focus")
+    val s = animateFloatAsState(if (focused) scale else 1f, Motion.tap(), label = "tv-focus")
     val elevation = animateFloatAsState(if (focused && glow) 1f else 0f, label = "tv-glow")
     val accentState = LocalTvAccent.current
     val accent = if (focused) accentColor ?: accentState.value else Color.Transparent

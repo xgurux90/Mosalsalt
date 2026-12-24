@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.theme.Motion
 import app.mosalsalat.data.followed
 import app.mosalsalat.data.almostDone
 
@@ -151,13 +152,13 @@ fun TvBackdrop(series: Series?, strong: Boolean, previewing: Boolean = false) {
     val scale = if (light) remember { mutableFloatStateOf(1f) } else zoom.animateFloat(
         1f, 1.08f, infiniteRepeatable(tween(30_000, easing = LinearEasing), RepeatMode.Reverse), label = "zoom",
     )
-    val dim = animateFloatAsState(if (strong) 1f else 0.45f, tween(500), label = "dim")
+    val dim = animateFloatAsState(if (strong) 1f else 0.45f, Motion.lights(light), label = "dim")
     val bg = MaterialTheme.colorScheme.background
     val tint = rememberImageColor(series?.let { it.poster ?: it.thumb }, bg, known = series?.color)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // While a muted preview plays (underneath), only the shading is drawn over it.
     Box(Modifier.fillMaxSize().then(if (previewing) Modifier else Modifier.background(bg))) {
-        if (!previewing) Crossfade(series, animationSpec = tween(if (light) 200 else 600), label = "backdrop") { s ->
+        if (!previewing) Crossfade(series, animationSpec = Motion.lights(light), label = "backdrop") { s ->
             if (s != null) {
                 if (s.backdrop != null) {
                     TvArt(
@@ -445,7 +446,7 @@ private fun FocusedTitle(focus: HomeFocus, modifier: Modifier) {
     }
     AnimatedContent(
         targetState = shown,
-        transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) },
+        transitionSpec = { fadeIn(Motion.lights(light = true)) togetherWith fadeOut(Motion.lights(light = true)) },
         label = "focused-title",
         modifier = modifier,
     ) { s ->
@@ -514,7 +515,7 @@ private fun FeaturedBanner(
     ) {
         AnimatedContent(
             targetState = s,
-            transitionSpec = { fadeIn(tween(600)) togetherWith fadeOut(tween(400)) },
+            transitionSpec = { fadeIn(Motion.lights()) togetherWith fadeOut(Motion.lights()) },
             label = "slide",
             modifier = Modifier.align(Alignment.BottomStart),
         ) { item ->

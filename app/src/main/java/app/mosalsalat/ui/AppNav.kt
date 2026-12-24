@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui
 
+import app.mosalsalat.ui.theme.Motion
 import app.mosalsalat.ui.theme.Corners
 import androidx.compose.animation.AnimatedContentTransitionScope
 import kotlin.coroutines.resume
@@ -29,7 +30,6 @@ import app.mosalsalat.LocalContainer
 import android.net.Uri
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -287,14 +287,14 @@ private fun NavGraphBuilder.screen(
         route,
         arguments = arguments,
         // Short: a page takes taps only once its animation is over (see Nav.go).
-        enterTransition = { fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.98f) },
-        exitTransition = { fadeOut(tween(120)) },
-        popEnterTransition = { fadeIn(tween(160)) },
+        enterTransition = { fadeIn(Motion.pageIn()) + scaleIn(Motion.pageIn(), initialScale = 0.97f) },
+        exitTransition = { fadeOut(Motion.pageOut()) },
+        popEnterTransition = { fadeIn(Motion.pageIn()) },
         // (Also what the back gesture previews, following the finger: the page shrinks and slides
         // towards the edge while the one under it shows.)
         popExitTransition = {
-            fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.92f) +
-                slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(130)) { it / 12 }
+            fadeOut(Motion.pageOut()) + scaleOut(Motion.pageOut(), targetScale = 0.92f) +
+                slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, Motion.pageOut()) { it / 12 }
         },
     ) { entry ->
         val navScope = this
@@ -441,7 +441,7 @@ fun AppRoot(
     val barShift = remember { Animatable(0f) }
     LaunchedEffect(route) { barHidden.value = false }
     LaunchedEffect(Unit) {
-        snapshotFlow { barHidden.value }.collectLatest { h -> barShift.animateTo(if (h) 1f else 0f, tween(220)) }
+        snapshotFlow { barHidden.value }.collectLatest { h -> barShift.animateTo(if (h) 1f else 0f, Motion.cloth()) }
     }
     val barScroll = remember {
         object : NestedScrollConnection {

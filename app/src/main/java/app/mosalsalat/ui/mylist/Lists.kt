@@ -211,7 +211,8 @@ fun ListScreen(nav: Nav, id: String) {
                         modifier = Modifier.fillMaxSize().padding(padding),
                     ) {
                         items(shown, key = { it.id }, contentType = { "card" }) { s ->
-                            PosterCard(s, onClick = { nav.openSeries(s.id) }, width = null)
+                            val key = "list-${s.id}"
+                            PosterCard(s, onClick = { nav.openSeries(s.id, key) }, width = null, sharedKey = key)
                         }
                     }
                 }

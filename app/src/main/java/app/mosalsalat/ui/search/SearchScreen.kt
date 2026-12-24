@@ -220,7 +220,8 @@ fun SearchScreen(nav: Nav) {
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 items(trending, key = { it.id }, contentType = { "card" }) { s ->
-                                    PosterCard(s, onClick = { nav.openSeries(s.id) }, width = 104.dp)
+                                    val shared = "trending-${s.id}"
+                                    PosterCard(s, onClick = { nav.openSeries(s.id, shared) }, width = 104.dp, sharedKey = shared)
                                 }
                             }
                         }
@@ -276,7 +277,7 @@ fun SearchScreen(nav: Nav) {
                     }
                     fun openHit(s: Series) {
                         container.userData.addRecentSearch(query)
-                        nav.openSeries(s.id)
+                        nav.openSeries(s.id, "hit-${s.id}")
                     }
                     val across = if (wide) 2 else 1
                     if (result.series.isNotEmpty()) {
@@ -289,6 +290,7 @@ fun SearchScreen(nav: Nav) {
                                     hit.series,
                                     onClick = { openHit(hit.series) },
                                     subtitle = hit.matchedPerson?.let { stringResource(R.string.search_matched_person, it) },
+                                    sharedKey = "hit-${hit.series.id}",
                                 )
                             }
                         }
@@ -297,7 +299,7 @@ fun SearchScreen(nav: Nav) {
                     if (result.story.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.search_by_story)) }
                         items(result.story.chunked(across), key = { "story-" + it.first().id }, contentType = { "hit" }) { row ->
-                            ListRow(row, across) { s -> SeriesListItem(s, onClick = { openHit(s) }) }
+                            ListRow(row, across) { s -> SeriesListItem(s, onClick = { openHit(s) }, sharedKey = "hit-${s.id}") }
                         }
                     }
                 }

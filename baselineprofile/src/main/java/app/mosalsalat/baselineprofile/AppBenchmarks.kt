@@ -127,6 +127,33 @@ class AppBenchmarks {
         device.waitForIdle()
         Thread.sleep(800)
     }
+
+    /** Phone only: from Browse, where a full page of posters is on screen when one flies into the series. */
+    @Test fun openFromBrowse() {
+        org.junit.Assume.assumeFalse("phone only", tv)
+        rule.measureRepeated(
+            packageName = PACKAGE,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = CompilationMode.Partial(),
+            startupMode = StartupMode.WARM,
+            iterations = 5,
+            setupBlock = {
+                pressHome()
+                startActivityAndWait()
+                firstRunDone()
+                device.wait(Until.hasObject(By.scrollable(true)), 20_000)
+                (device.findObject(By.text("Browse")) ?: device.findObject(By.text("تصفّح")))?.click()
+                Thread.sleep(2_500)
+            },
+        ) {
+            openFirstPoster()
+            device.waitForIdle()
+            Thread.sleep(1_500)
+            device.pressBack()
+            device.waitForIdle()
+            Thread.sleep(800)
+        }
+    }
 }
 
 /** The first start shows a dedication page and a setup choice: skip both. */

@@ -107,6 +107,24 @@ class PhoneFlowTest {
         Flow.assertNoCrash()
     }
 
+    /** From Browse the poster flies into the series' page and back: the same series, and Browse again after Back. */
+    @Test fun browseToSeriesAndBack() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            Flow.waitForCatalog(rule)
+            rule.onAllNodes(hasText(Flow.str(R.string.nav_browse)) and hasClickAction()).onFirst().performClick()
+            rule.waitForIdle()
+            val filters = Flow.str(R.string.filters)
+            rule.waitUntil(10_000) { rule.onAllNodes(hasText(filters, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            rule.onAllNodes(hasClickAction())[Flow.firstPoster(rule)].performClick()
+            rule.waitUntil(10_000) { Flow.backButtonShown(rule) }
+            rule.waitForIdle()
+            Flow.device.pressBack()
+            rule.waitUntil(10_000) { !Flow.backButtonShown(rule) }
+            assertTrue("Browse should be back", rule.onAllNodes(hasText(filters, substring = true)).fetchSemanticsNodes().isNotEmpty())
+        }
+        Flow.assertNoCrash()
+    }
+
     /** A quick double tap on a poster opens the series once: one Back returns to Home. */
     @Test fun doubleTapOpensOnce() {
         ActivityScenario.launch(MainActivity::class.java).use {

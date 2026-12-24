@@ -162,10 +162,12 @@ fun MyListScreen(nav: Nav) {
                     ) {
                         items(list, key = { it.id }, contentType = { "card" }) { s ->
                             val n = user.newEpisodes(s)
+                            val key = "mylist-${s.id}"
                             PosterCard(
                                 s,
-                                onClick = { nav.openSeries(s.id) },
+                                onClick = { nav.openSeries(s.id, key) },
                                 width = null,
+                                sharedKey = key,
                                 modifier = Modifier.animateItem(),
                                 badge = if (n > 0) plural(R.plurals.new_episodes_badge, n, n) else null,
                             )

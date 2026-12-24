@@ -176,6 +176,8 @@ fun PosterCard(
                 .fillMaxWidth()
                 .clip(CardShape)
                 .combinedClickable(
+                    interactionSource = null,
+                    indication = PressIndication,
                     onClick = onClick,
                     onLongClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -279,6 +281,8 @@ fun ContinueCard(
             .width(width)
             .clip(CardShape)
             .combinedClickable(
+                interactionSource = null,
+                indication = PressIndication,
                 onClick = onClick,
                 onLongClickLabel = stringResource(R.string.more_actions),
                 onLongClick = {
@@ -453,7 +457,7 @@ fun rowPosterWidth(): Dp {
 }
 
 @Composable
-fun SeriesListItem(series: Series, onClick: () -> Unit, subtitle: String? = null) {
+fun SeriesListItem(series: Series, onClick: () -> Unit, subtitle: String? = null, sharedKey: String? = null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -461,7 +465,7 @@ fun SeriesListItem(series: Series, onClick: () -> Unit, subtitle: String? = null
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PosterImage(series, Modifier.width(64.dp), showBadges = false)
+        PosterImage(series, Modifier.width(64.dp), showBadges = false, sharedKey = sharedKey)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(series.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
