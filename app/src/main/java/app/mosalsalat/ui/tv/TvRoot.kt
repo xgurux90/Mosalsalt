@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import androidx.compose.ui.draw.drawBehind
 import app.mosalsalat.ui.theme.Corners
 import androidx.compose.material.icons.filled.Favorite
 import app.mosalsalat.ui.player.WebViewInfo
@@ -565,7 +566,15 @@ internal fun Rail(current: TvDest, profile: Profile, showProfile: Boolean, chrom
             .fillMaxHeight()
             .width(width)
             .shadow(if (expanded) 24.dp else 0.dp)
-            .background(railColor),
+            .drawBehind {
+                // (Solid all the same: nothing shows through.)
+                val lit = chrome.light?.value?.copy(alpha = 0.2f)?.compositeOver(railColor)
+                if (lit == null) drawRect(railColor)
+                else {
+                    val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+                    drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(if (rtl) listOf(lit, railColor) else listOf(railColor, lit)))
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
     Column(

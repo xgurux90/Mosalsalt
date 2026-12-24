@@ -384,7 +384,8 @@ fun SectionHeader(title: String, onSeeAll: (() -> Unit)? = null) {
  */
 @Composable
 fun SeriesRow(
-    title: String,
+    /** (Null: the heading is elsewhere.) */
+    title: String?,
     series: List<Series>,
     rowKey: String,
     onOpen: (Series, String) -> Unit,
@@ -394,7 +395,7 @@ fun SeriesRow(
     if (series.isEmpty()) return
     // Tablets: bigger posters instead of a long stretch of small ones.
     val width = rowPosterWidth()
-    SectionHeader(title, onSeeAll)
+    if (title != null) SectionHeader(title, onSeeAll)
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),

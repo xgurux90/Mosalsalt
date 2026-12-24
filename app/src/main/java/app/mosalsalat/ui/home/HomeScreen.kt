@@ -2,12 +2,10 @@
 
 package app.mosalsalat.ui.home
 
-import app.mosalsalat.ui.theme.Corners
+import androidx.compose.ui.graphics.lerp
 import app.mosalsalat.data.followed
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.clipToBounds
 import app.mosalsalat.data.almostDone
 
 import app.mosalsalat.ui.plural
@@ -19,7 +17,6 @@ import app.mosalsalat.ui.components.rememberCachedAsync
 import app.mosalsalat.ui.components.FirstLoad
 import app.mosalsalat.ui.theme.titleLettering
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,24 +31,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Casino
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +48,6 @@ import app.mosalsalat.ui.components.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Surface
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.WindowInsets
@@ -67,23 +55,18 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import app.mosalsalat.ui.LocalBarSpace
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -91,13 +74,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -120,13 +101,11 @@ import app.mosalsalat.ui.components.EmptyArt
 import app.mosalsalat.ui.components.EmptyState
 import app.mosalsalat.ui.components.SectionHeader
 import app.mosalsalat.ui.components.SeriesRow
+import app.mosalsalat.ui.components.TextTabs
 import app.mosalsalat.ui.components.Top10Row
 import app.mosalsalat.ui.components.flagOf
-import app.mosalsalat.ui.components.shimmer
 import app.mosalsalat.ui.countryLabel
 import app.mosalsalat.ui.genreLabel
-import coil3.compose.AsyncImage
-import kotlinx.coroutines.delay
 
 private const val ROW_SIZE = 20
 
@@ -146,6 +125,7 @@ fun HomeScreen(nav: Nav) {
     val inYearSeason = remember { app.mosalsalat.data.YearReview.inSeason(System.currentTimeMillis()) }
 
     val listState = rememberLazyListState()
+    val stage = remember { StageLight() }
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // Height of the bar over the top of Home (it changes with the text size).
     val density = LocalDensity.current
@@ -174,13 +154,14 @@ fun HomeScreen(nav: Nav) {
         } else if (index.ofKind(kind).isEmpty()) {
             Box(Modifier.fillMaxSize().padding(top = headerHeight)) { EmptyState(stringResource(R.string.kind_empty)) }
         } else {
-            HomeContent(nav, index, user, kind, listState, headerHeight)
+            HomeContent(nav, index, user, kind, listState, stage, headerHeight)
         }
         HomeTopBar(
             statusTop = statusTop,
             tab = tab,
             onTab = { tab = it },
             listState = listState,
+            stage = stage,
             onSurprise = if (index == null) null else ({
                 Discover.surprise(index.ofKind(kind).ifEmpty { index.catalog.series })?.let {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -207,6 +188,7 @@ private fun HomeTopBar(
     tab: Int,
     onTab: (Int) -> Unit,
     listState: LazyListState,
+    stage: StageLight,
     onSurprise: (() -> Unit)?,
     onSchedule: () -> Unit,
     onYear: (() -> Unit)?,
@@ -229,7 +211,9 @@ private fun HomeTopBar(
                 // (Light on Paper, where the clock and the name are dark.)
                 drawRect(
                     if (light) Brush.verticalGradient(0f to page.copy(alpha = 0.92f), 0.6f to page.copy(alpha = 0.75f), 1f to Color.Transparent)
-                    else Brush.verticalGradient(listOf(Color(0x88000000), Color.Transparent)),
+                    // (Dark, with a little of the light of the stage.)
+                    else Brush.verticalGradient(0f to lerp(Color.Black, stage.colour(Color.Black), 0.35f).copy(alpha = 0.72f),
+                        0.65f to Color(0x66000000), 1f to Color.Transparent),
                 )
                 drawRect(page.copy(alpha = fill.value * 0.97f))
             }
@@ -242,7 +226,7 @@ private fun HomeTopBar(
             Text(
                 stringResource(R.string.app_name),
                 // No blurred shadow: the bar sits on a dark fade already, and it is redrawn on every scroll frame.
-                style = titleLettering(24f, shadow = false),
+                style = titleLettering(20f, shadow = false),
                 color = colors.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -250,38 +234,8 @@ private fun HomeTopBar(
             )
             HomeMenu(onSurprise, onSchedule, onYear, onStats, onSettings)
         }
-        KindSwitch(tab, onTab, Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp))
-    }
-}
-
-/** Series / Programmes / Cartoons as one small pill with the chosen part lit. */
-@Composable
-private fun KindSwitch(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        shape = Corners.pill,
-        color = colors.surfaceContainerHigh.copy(alpha = 0.88f),
-        contentColor = colors.onSurface,
-        modifier = modifier,
-    ) {
-        Row(Modifier.selectableGroup().padding(3.dp)) {
-            Labels.kinds.forEachIndexed { i, k ->
-                val selected = tab == i
-                Text(
-                    stringResource(Labels.kindRes(k)),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (selected) colors.onPrimary else colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(Corners.pill)
-                        .background(if (selected) colors.primary else Color.Transparent)
-                        .selectable(selected = selected, onClick = { onTab(i) }, role = Role.Tab)
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                )
-            }
-        }
+        // Series / Programmes / Cartoons, plain words on the shade: nothing boxed over the picture.
+        TextTabs(Labels.kinds.map { stringResource(Labels.kindRes(it)) }, tab, Modifier.padding(horizontal = 4.dp), onSelect = onTab)
     }
 }
 
@@ -290,7 +244,7 @@ private fun KindSwitch(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modi
 private fun HomeMenu(onSurprise: (() -> Unit)?, onSchedule: () -> Unit, onYear: (() -> Unit)?, onStats: () -> Unit, onSettings: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)) {
+        Box {
             IconButton(onClick = { open = true }) {
                 Icon(Icons.Filled.MoreVert, stringResource(R.string.home_menu))
             }
@@ -399,7 +353,7 @@ object HomeWarmup {
 }
 
 @Composable
-private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: String, listState: LazyListState, headerHeight: Dp) {
+private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: String, listState: LazyListState, stage: StageLight, headerHeight: Dp) {
     // "Not for me" series are kept out of suggestions; loved ones seed more of the same.
     val disliked = rememberCached("h.disliked", user.ratings) { user.disliked }
     val homeCountries = Labels.favouriteCountries
@@ -454,6 +408,29 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
     }
     val open: (Series, String) -> Unit = { s, key -> nav.openSeries(s.id, key) }
 
+    // Why each series in the banner is there.
+    val reasons = remember(lists) {
+        buildMap<String, Int> {
+            topRated.forEach { put(it.id, R.string.row_top_rated) }
+            ongoing.forEach { put(it.id, R.string.row_ongoing) }
+            top10.forEach { put(it.id, R.string.row_top10) }
+            newThisWeek.forEach { put(it.id, R.string.row_new_week) }
+        }
+    }
+    val tonightLabel = stringResource(R.string.block_tonight)
+    val pickLabel = stringResource(R.string.row_top_rated)
+    val blocks = remember(lists, tonightLabel, pickLabel) {
+        val tonight = tonightsPick(ongoing, now)
+        listOfNotNull(tonight?.let { (s, at) -> Block("tonight", "$tonightLabel • ${app.mosalsalat.ui.ramadan.timeOfDay(at)}", s) }) +
+            spotlights(topRated, featured + listOfNotNull(tonight?.first), user.lastWatched.keys, app.mosalsalat.ui.ramadan.localToday())
+                .mapIndexed { i, s -> Block("pick$i", pickLabel, s) }
+    }
+    val posterRows = mapOf(
+        HomeSections.FOR_YOU to listOfNotNull(loved, because).size, HomeSections.NEW to 1, HomeSections.RAMADAN to 1,
+        HomeSections.COUNTRIES to byCountry.size, HomeSections.WORLD to lists.world.size, HomeSections.TOP to 1,
+        HomeSections.ONGOING to (if (ongoing.isEmpty()) 0 else 1), HomeSections.GENRES to genreRows.size,
+        HomeSections.SHORT to (if (short.isEmpty()) 0 else 1), HomeSections.DECADES to decades.size,
+    )
     // The parts of Home in the order chosen in Settings (Arrange Home), without the hidden ones.
     val sections: Map<String, LazyListScope.() -> Unit> = mapOf(
         HomeSections.CONTINUE to section {
@@ -616,11 +593,7 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
             }
         },
         HomeSections.MOODS to section {
-            moods.forEach { (mood, list) ->
-                item(key = "mood-$mood", contentType = "row") {
-                    SeriesRow(stringResource(moodTitle(mood)), list, "mood-$mood", open)
-                }
-            }
+            if (moods.isNotEmpty()) item(key = "moods") { MoodPanel(moods, open) }
         },
         HomeSections.SHORT to section {
             item(key = "short", contentType = "row") {
@@ -646,6 +619,7 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
             item(key = "featured") {
                 FeaturedBanner(
                     featured,
+                    stage,
                     onOpen = open,
                     onPlay = { s ->
                         homeScope.launch {
@@ -655,137 +629,28 @@ private fun HomeContent(nav: Nav, index: CatalogIndex, user: UserData, kind: Str
                         }
                     },
                     inMyList = { it.id in user.myList },
+                    onMyList = { container.userData.toggleMyList(it) },
+                    reason = { s -> reasons[s.id] },
                     listState = listState,
                 )
             }
         }
         // "Take it with you": the episode just stopped part-way on the TV.
         item(key = "handoff") { app.mosalsalat.ui.components.HandoffCard(index, onPlay = { s, v -> nav.play(s, v) }) }
-        HomeSections.order.filter { it in HomeSections.PHONE && it !in HomeSections.hidden }
-            .forEach { sections[it]?.invoke(this) }
+        // Home's rhythm: after a few rows of posters, one series large. The parts keep their order.
+        var rows = 0
+        val waiting = ArrayDeque(blocks)
+        HomeSections.order.filter { it in HomeSections.PHONE && it !in HomeSections.hidden }.forEach { part ->
+            sections[part]?.invoke(this)
+            rows += posterRows[part] ?: 0
+            if (rows >= ROWS_BETWEEN_BLOCKS && waiting.isNotEmpty()) {
+                val block = waiting.removeFirst()
+                item(key = "block-${block.key}", contentType = "block") { WideCard(block, open) }
+                rows = 0
+            }
+        }
         item(key = "end") { Spacer(Modifier.height(8.dp)) }
     }
-}
-
-/**
- * The full-bleed banner at the top of Home: the artwork runs edge to edge (under the status bar
- * and the bar over it) and fades into the page, with the title, details and buttons on the fade.
- */
-@Composable
-private fun FeaturedBanner(
-    items: List<Series>,
-    onOpen: (Series, String) -> Unit,
-    onPlay: (Series) -> Unit,
-    inMyList: (Series) -> Boolean,
-    listState: LazyListState,
-) {
-    val still = app.mosalsalat.ui.components.rememberReducedMotion()
-    val container = LocalContainer.current
-    val pager = rememberPagerState { items.size }
-    LaunchedEffect(pager, items.size) {
-        while (items.size > 1) {
-            delay(6_000)
-            if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % items.size)
-        }
-    }
-    val page = MaterialTheme.colorScheme.background
-    val onPage = MaterialTheme.colorScheme.onBackground
-    val light = page.luminance() > 0.5f
-    val screen = androidx.compose.ui.platform.LocalConfiguration.current
-    val wide = screen.screenWidthDp >= app.mosalsalat.ui.SIDE_MENU_FROM_DP
-    Box(Modifier.fillMaxWidth().clipToBounds().heroHeight(if (wide) (screen.screenHeightDp * 0.7f).coerceIn(260f, 680f).dp else 520.dp)) {
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { i ->
-            val s = items[i]
-            val key = "banner/${s.id}"
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .then(s.color?.let { Modifier.background(Color(0xFF000000.toInt() or it)) } ?: Modifier.shimmer())
-                    .clickable { onOpen(s, key) },
-            ) {
-                AsyncImage(
-                    model = s.backdrop ?: s.art ?: s.thumb,
-                    contentDescription = s.title,
-                    contentScale = app.mosalsalat.ui.components.CropBars,
-                    // The picture moves slower than the page as it scrolls away (drawn only).
-                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                        translationY = if (still || listState.firstVisibleItemIndex > 0) 0f
-                        else listState.firstVisibleItemScrollOffset * 0.35f
-                    },
-                )
-                // Into the page colour at the bottom, where the text sits.
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent, 0.42f to Color.Transparent,
-                            0.72f to page.copy(alpha = 0.82f), 1f to page,
-                        ),
-                    ),
-                )
-                Column(
-                    Modifier.align(Alignment.BottomStart).widthIn(max = 640.dp).fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 26.dp),
-                ) {
-                    Text(s.title, style = titleLettering(if (wide) 42f else 30f, shadow = !light), color = onPage,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        listOfNotNull(
-                            s.year?.let { app.mosalsalat.ui.localNumber(it) },
-                            s.countries.firstOrNull()?.let { flagOf(it) },
-                            s.genres.firstOrNull()?.let { genreLabel(it) },
-                            plural(R.plurals.episodes_count, s.episodeCount, s.episodeCount),
-                        ).joinToString(" • "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = onPage.copy(alpha = 0.8f),
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
-                    // Room for a taste of the story on a tall wide screen (not on a phone lying down).
-                    s.story?.takeIf { wide && screen.screenHeightDp >= 600 }?.let {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, color = onPage.copy(alpha = 0.9f),
-                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onPlay(s) }) {
-                            Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.watch_now), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        val listed = inMyList(s)
-                        FilledTonalButton(onClick = { container.userData.toggleMyList(s) }) {
-                            Icon(if (listed) Icons.Filled.Check else Icons.Filled.Add, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.nav_mylist), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-        }
-        // Which slide: small dots at the bottom edge.
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) {
-            repeat(items.size) { i ->
-                val selected = i == pager.currentPage
-                Box(
-                    Modifier
-                        .padding(horizontal = 3.dp)
-                        .size(width = if (selected) 18.dp else 6.dp, height = 6.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.outlineVariant,
-                        ),
-                )
-            }
-        }
-    }
-}
-
-/** The banner's height: a little taller than wide on phones, at most [max]. */
-private fun Modifier.heroHeight(max: Dp): Modifier = layout { measurable, constraints ->
-    val w = constraints.maxWidth
-    val h = minOf((w * 1.08f).toInt(), max.roundToPx())
-    val p = measurable.measure(constraints.copy(minWidth = w, maxWidth = w, minHeight = h, maxHeight = h))
-    layout(w, h) { p.place(0, 0) }
 }
 
 /** Title of a mood row (Discover.moods). */

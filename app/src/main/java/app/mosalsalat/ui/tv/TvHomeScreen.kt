@@ -312,6 +312,10 @@ fun TvHomeScreen(nav: TvNav, kind: String?) {
         }
     }
 
+    androidx.compose.runtime.DisposableEffect(accent) {
+        chrome.light = accent
+        onDispose { chrome.light = null }
+    }
     CompositionLocalProvider(LocalTvAccent provides accent) {
         Box(Modifier.fillMaxSize()) {
             HomeBackdrop(focus, featured, accent)
