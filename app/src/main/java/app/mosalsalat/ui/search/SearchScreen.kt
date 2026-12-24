@@ -2,6 +2,7 @@
 
 package app.mosalsalat.ui.search
 
+import app.mosalsalat.data.resumePoint
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import app.mosalsalat.ui.theme.Corners
