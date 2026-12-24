@@ -515,4 +515,5 @@ Alternative: use Smart View from the quick settings to mirror your phone screen.
     <string name="first_seasons_missing">Starts at season %1$d: earlier ones aren\'t on YouTube</string>
     <string name="stars_watched">Watched %1$s of %2$s</string>
     <string name="block_tonight">Tonight</string>
+    <string name="settings_curtain">Theatre curtain when an episode starts</string>
 </resources>

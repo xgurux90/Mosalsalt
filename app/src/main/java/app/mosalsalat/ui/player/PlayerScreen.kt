@@ -1,5 +1,14 @@
 package app.mosalsalat.ui.player
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.ModalBottomSheet
+import app.mosalsalat.ui.components.FilterChip
+import app.mosalsalat.ui.components.Curtain
 import app.mosalsalat.ui.theme.Corners
 import app.mosalsalat.data.isLookBack
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -64,14 +73,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -294,7 +300,9 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
 
             override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
                 when (state) {
+                    PlayerConstants.PlayerState.BUFFERING -> Curtain.hurry()
                     PlayerConstants.PlayerState.PLAYING -> {
+                        Curtain.clear()
                         playing = true
                         pauseReason = null
                         error = null
@@ -343,6 +351,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
             host.fullscreen = null
             host.captionsOn = null
             host.player?.pause()
+            Curtain.clear()
         }
     }
 
@@ -489,9 +498,11 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Column(Modifier.fillMaxSize()) {
+            val pageColour = MaterialTheme.colorScheme.background
+            val around = app.mosalsalat.ui.components.rememberImageColor(series.poster ?: series.thumb, pageColour, known = series.color)
             if (!landscape && !inPip) {
                 Row(
-                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(end = 12.dp),
+                    Modifier.fillMaxWidth().background(around.copy(alpha = 0.55f).compositeOver(pageColour)).padding(end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = nav::back) {
@@ -538,9 +549,13 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                     )
                 }
                 if (finished && landscape && !inPip && !locked) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f)),
-                        contentAlignment = Alignment.Center) {
-                        SeriesFinished(series, onOpen = { nav.replaceWithSeries(it.id) }, onClose = { finished = false })
+                    app.mosalsalat.ui.components.ClosingCurtain(series, Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            // (The panel, the question and the row are taller than a phone lying down.)
+                            Box(Modifier.verticalScroll(rememberScrollState())) {
+                                SeriesFinished(series, onOpen = { nav.replaceWithSeries(it.id) }, onClose = { finished = false })
+                            }
+                        }
                     }
                 }
                 if (timeUp) {
@@ -577,8 +592,14 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                 }
             }
             if (!landscape && !inPip) {
-                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                Column(
+                    // The series' colour falls from under the video onto the page (never on the video).
+                    Modifier.fillMaxSize().background(Brush.verticalGradient(0f to around.copy(alpha = 0.55f).compositeOver(pageColour), 0.34f to pageColour)),
+                ) {
                     PlayerTools(
+                        onPrevious = prev?.let { { currentVid = it.episode.v } },
+                        onNext = next?.let { { currentVid = it.episode.v } },
+                        onTv = { if (container.settings.showTvHint) tvHint = true else openOnTv() },
                         speed = speed,
                         onSpeed = {
                             speed = it
@@ -615,29 +636,6 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                             app.mosalsalat.util.Reports.openIssue(context, t, b)
                         },
                     )
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedButton(onClick = { prev?.let { currentVid = it.episode.v } }, enabled = prev != null,
-                            modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Filled.SkipPrevious, null)
-                            Text(stringResource(R.string.previous_episode), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        }
-                        OutlinedButton(onClick = { next?.let { currentVid = it.episode.v } }, enabled = next != null,
-                            modifier = Modifier.weight(1f)) {
-                            Text(stringResource(R.string.next_episode), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            Icon(Icons.Filled.SkipNext, null)
-                        }
-                        FilledTonalButton(
-                            onClick = { if (container.settings.showTvHint) tvHint = true else openOnTv() },
-                            modifier = Modifier.weight(1.2f),
-                        ) {
-                            Icon(Icons.Filled.Tv, null)
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.watch_on_tv), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
                     if (!finished && next == null && ref.episode.v in user.watched) {
                         Text(stringResource(R.string.series_finished), modifier = Modifier.padding(16.dp),
                             color = MaterialTheme.colorScheme.primary)
@@ -652,39 +650,7 @@ private fun PlayerContent(nav: Nav, series: Series, initialVideoId: String, host
                         }
                         itemsIndexed(ref.season.episodes, key = { _, e -> e.v }, contentType = { _, _ -> "episode" }) { _, ep ->
                             val isCurrent = ep.v == ref.episode.v
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable { currentVid = ep.v }
-                                    .background(if (isCurrent) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    if (isCurrent) Icons.Filled.PlayArrow
-                                    else if (ep.v in user.watched) Icons.Filled.CheckCircle else Icons.Filled.PlayArrow,
-                                    null,
-                                    tint = when {
-                                        isCurrent -> MaterialTheme.colorScheme.primary
-                                        ep.v in user.watched -> MaterialTheme.colorScheme.secondary
-                                        else -> MaterialTheme.colorScheme.outline
-                                    },
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.episode_n, ep.n),
-                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal)
-                                    val f = user.progress[ep.v]?.fraction ?: 0f
-                                    if (f > 0f && ep.v !in user.watched) {
-                                        LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(3.dp))
-                                    }
-                                }
-                                if (ep.d > 0) {
-                                    Text(stringResource(R.string.minutes, (ep.d + 30) / 60),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
+                            PlayerEpisodeRow(ep, isCurrent, ep.v in user.watched, user.progress[ep.v]?.fraction ?: 0f, series.isShow) { currentVid = ep.v }
                         }
                     }
                 }
@@ -761,9 +727,56 @@ private val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
 private fun clock(seconds: Int) = "%d:%02d".format(seconds / 60, seconds % 60)
 
-/** Seek ±10 s, speed, sleep timer and intro marker. */
+/** An episode under the video: its picture, number, what it is about and how long. */
+@Composable
+private fun PlayerEpisodeRow(ep: app.mosalsalat.core.Episode, current: Boolean, watched: Boolean, fraction: Float, dated: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(Corners.card)
+            .background(if (current) colors.surfaceContainerHigh else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(112.dp).aspectRatio(16f / 9f).clip(Corners.card).background(colors.surfaceContainerHighest)) {
+            coil3.compose.AsyncImage(YouTubeLinks.thumbnail(ep.v), null, contentScale = app.mosalsalat.ui.components.CropBars,
+                alpha = if (watched && !current) 0.45f else 1f, modifier = Modifier.fillMaxSize())
+            if (current || watched) {
+                Icon(if (current) Icons.Filled.PlayArrow else Icons.Filled.CheckCircle, null, tint = Color.White,
+                    modifier = Modifier.align(Alignment.Center).background(Color(0x80000000), Corners.pill).padding(4.dp).size(20.dp))
+            }
+            if (fraction > 0f && !watched) {
+                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(if (dated && ep.title != null) ep.title!! else stringResource(R.string.episode_n, ep.n),
+                style = MaterialTheme.typography.titleSmall, color = if (current) colors.primary else colors.onSurface,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            (if (dated) ep.summary else ep.about())?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (ep.d > 0) {
+                Text(stringResource(R.string.minutes, (ep.d + 30) / 60), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/**
+ * Under the video: back and forward in the middle with the episodes before and after at the
+ * sides, then the TV, the lock and "More", which holds everything that is not needed every time.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)   // ModalBottomSheet
 @Composable
 private fun PlayerTools(
+    onPrevious: (() -> Unit)?,
+    onNext: (() -> Unit)?,
+    onTv: () -> Unit,
     speed: Float,
     onSpeed: (Float) -> Unit,
     onSeek: (Int) -> Unit,
@@ -779,76 +792,87 @@ private fun PlayerTools(
     onCaptions: () -> Unit,
     onReport: () -> Unit,
 ) {
-    var speedMenu by remember { mutableStateOf(false) }
-    var sleepMenu by remember { mutableStateOf(false) }
-    var introMenu by remember { mutableStateOf(false) }
-    // Scrolls sideways when the buttons don't fit (small phones, big text); centred when they do.
+    var more by remember { mutableStateOf(false) }
+    val sleeping = sleepAtMs != null || sleepAfterEpisode
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onCaptions) {
-            Icon(
-                if (captionsOn) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionDisabled,
-                stringResource(if (captionsOn) R.string.captions_hide else R.string.captions_show),
-                tint = if (captionsOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
+        // (In the reading direction, as the episodes are listed; the arrows that seek are not mirrored.)
+        FilledTonalIconButton(onClick = { onPrevious?.invoke() }, enabled = onPrevious != null, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Filled.SkipPrevious, stringResource(R.string.previous_episode))
         }
-        IconButton(onClick = { onSeek(-10) }) { Icon(Icons.Filled.Replay10, stringResource(R.string.back_10)) }
-        IconButton(onClick = { onSeek(10) }) { Icon(Icons.Filled.Forward10, stringResource(R.string.forward_10)) }
-        IconButton(onClick = onMoment) { Icon(Icons.Filled.BookmarkAdd, stringResource(R.string.moment_save)) }
-        IconButton(onClick = onLock) { Icon(Icons.Filled.Lock, stringResource(R.string.lock_screen)) }
-        Box {
-            TextButton(onClick = { speedMenu = true }) {
-                Icon(Icons.Filled.Speed, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(if (speed == 1f) "1x" else "${speed}x")
-            }
-            DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
-                Text(stringResource(R.string.speed_this_series), style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
-                SPEEDS.forEach { sp ->
-                    DropdownMenuItem(text = { Text(if (sp == 1f) stringResource(R.string.speed_normal) else "${sp}x") },
-                        onClick = { onSpeed(sp); speedMenu = false })
-                }
-            }
+        IconButton(onClick = { onSeek(-10) }) { Icon(Icons.Filled.Replay10, stringResource(R.string.back_10), Modifier.size(30.dp)) }
+        IconButton(onClick = { onSeek(10) }) { Icon(Icons.Filled.Forward10, stringResource(R.string.forward_10), Modifier.size(30.dp)) }
+        FilledTonalIconButton(onClick = { onNext?.invoke() }, enabled = onNext != null, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Filled.SkipNext, stringResource(R.string.next_episode))
         }
-        Box {
-            val active = sleepAtMs != null || sleepAfterEpisode
-            IconButton(onClick = { sleepMenu = true }) {
-                Icon(Icons.Filled.Bedtime, stringResource(R.string.sleep_timer),
-                    tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-            }
-            DropdownMenu(expanded = sleepMenu, onDismissRequest = { sleepMenu = false }) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.sleep_end_of_episode)) }, onClick = { onSleep(0); sleepMenu = false })
-                listOf(15, 30, 45, 60).forEach { m ->
-                    DropdownMenuItem(text = { Text(plural(R.plurals.sleep_minutes, m, m)) }, onClick = { onSleep(m); sleepMenu = false })
-                }
-                if (active) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.sleep_off)) }, onClick = { onSleep(null); sleepMenu = false })
-                }
-            }
-        }
-        Box {
-            IconButton(onClick = { introMenu = true }) {
-                Icon(Icons.Filled.Flag, stringResource(R.string.skip_intro),
-                    tint = if (introEnd > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-            }
-            DropdownMenu(expanded = introMenu, onDismissRequest = { introMenu = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.intro_set_here, clock(currentSecond()))) },
-                    onClick = { onSetIntro(currentSecond()); introMenu = false },
-                    enabled = currentSecond() in 10..600,
-                )
-                if (introEnd > 0) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.intro_clear, clock(introEnd))) },
-                        onClick = { onSetIntro(0); introMenu = false })
-                }
-            }
-        }
-        IconButton(onClick = onReport) { Icon(Icons.Outlined.ReportProblem, stringResource(R.string.report_episode)) }
     }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilledTonalButton(onClick = onTv, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Filled.Tv, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.watch_on_tv), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = onLock) { Icon(Icons.Filled.Lock, stringResource(R.string.lock_screen)) }
+        // Lit while something in it is changed (a timer, another speed).
+        IconButton(onClick = { more = true }) {
+            Icon(Icons.Filled.Tune, stringResource(R.string.more_actions),
+                tint = if (sleeping || speed != 1f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+        }
+    }
+    if (more) ModalBottomSheet(onDismissRequest = { more = false }) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            MoreRow(if (captionsOn) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionDisabled,
+                stringResource(if (captionsOn) R.string.captions_hide else R.string.captions_show)) { onCaptions(); more = false }
+            MoreRow(Icons.Filled.BookmarkAdd, stringResource(R.string.moment_save)) { onMoment(); more = false }
+            MoreChoice(Icons.Filled.Speed, stringResource(R.string.speed_this_series)) {
+                SPEEDS.forEach { sp ->
+                    FilterChip(selected = sp == speed, onClick = { onSpeed(sp) },
+                        label = { Text(if (sp == 1f) stringResource(R.string.speed_normal) else "${sp}x") })
+                }
+            }
+            MoreChoice(Icons.Filled.Bedtime, stringResource(R.string.sleep_timer)) {
+                FilterChip(selected = sleepAfterEpisode, onClick = { onSleep(0) }, label = { Text(stringResource(R.string.sleep_end_of_episode)) })
+                listOf(15, 30, 45, 60).forEach { m ->
+                    FilterChip(selected = false, onClick = { onSleep(m); more = false }, label = { Text(plural(R.plurals.sleep_minutes, m, m)) })
+                }
+                if (sleeping) FilterChip(selected = false, onClick = { onSleep(null) }, label = { Text(stringResource(R.string.sleep_off)) })
+            }
+            // Where the opening titles end in this series: "Skip intro" from the next episode on.
+            if (currentSecond() in 10..600) {
+                val at = currentSecond()
+                MoreRow(Icons.Filled.Flag, stringResource(R.string.intro_set_here, clock(at))) { onSetIntro(at); more = false }
+            }
+            if (introEnd > 0) MoreRow(Icons.Filled.Flag, stringResource(R.string.intro_clear, clock(introEnd))) { onSetIntro(0); more = false }
+            MoreRow(Icons.Outlined.ReportProblem, stringResource(R.string.report_episode)) { more = false; onReport() }
+        }
+    }
+}
+
+@Composable
+private fun MoreRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(18.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun MoreChoice(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, chips: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(18.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
 }
 
 @Composable

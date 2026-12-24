@@ -193,6 +193,8 @@ fun SettingsScreen(nav: Nav) {
             SwitchRow(stringResource(R.string.settings_autoplay), autoplay) {
                 autoplay = it; settings.autoplayNext = it
             }
+            var curtain by remember { mutableStateOf(settings.curtain) }
+            SwitchRow(stringResource(R.string.settings_curtain), curtain) { curtain = it; settings.curtain = it }
             Text(stringResource(R.string.settings_subtitles), style = MaterialTheme.typography.bodyLarge)
             var subtitles by remember { mutableStateOf(settings.subtitles) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -204,6 +204,8 @@ class PhoneFeatureTest {
             val lock = hasContentDescription(F.str(R.string.lock_screen))
             rule.waitUntil(30_000) { rule.onAllNodes(lock).fetchSemanticsNodes().isNotEmpty() }
             Log.i("PERF", "Feature phone: a saved scene opens the player")
+            // The curtain of the page change is gone by itself, whether or not the video can play.
+            rule.waitUntil(5_000) { app.mosalsalat.ui.components.Curtain.start == null }
         }
         user.data.value.savedMoments.forEach { user.removeMoment(it) }
         F.assertNoCrash()

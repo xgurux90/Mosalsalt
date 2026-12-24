@@ -487,6 +487,9 @@ fun TvSettingsScreen(nav: TvNav) {
             Row(Modifier.padding(horizontal = TvPadH), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 TvButton(stringResource(R.string.settings_autoplay), if (autoplay) Icons.Filled.Check else Icons.Filled.Close,
                     primary = autoplay, onClick = { autoplay = !autoplay; settings.autoplayNext = autoplay })
+                var curtain by remember { mutableStateOf(settings.curtain) }
+                TvButton(stringResource(R.string.settings_curtain), if (curtain) Icons.Filled.Check else Icons.Filled.Close,
+                    primary = curtain, onClick = { curtain = !curtain; settings.curtain = curtain })
             }
             Row(Modifier.padding(horizontal = TvPadH)) {
                 TvButton(stringResource(R.string.tv_use_youtube_app), if (youtubeApp) Icons.Filled.Check else Icons.Filled.Close,

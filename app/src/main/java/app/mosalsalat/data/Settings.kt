@@ -79,6 +79,11 @@ class Settings(context: Context) {
         get() = prefs.getFloat("speed", 1f)
         set(v) = prefs.edit { putFloat("speed", v) }
 
+    /** The velvet curtain between a series and its player. */
+    var curtain: Boolean
+        get() = prefs.getBoolean("curtain", true)
+        set(v) = prefs.edit { putBoolean("curtain", v) }
+
     /** TV: open episodes in the YouTube app instead of the built-in player (smoother on slow TVs). */
     var tvUseYouTubeApp: Boolean
         get() = prefs.getBoolean("tv_youtube_app", false)

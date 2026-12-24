@@ -1,5 +1,7 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.components.CurtainHost
+import app.mosalsalat.ui.components.Curtain
 import androidx.compose.ui.draw.drawBehind
 import app.mosalsalat.ui.theme.Corners
 import androidx.compose.material.icons.filled.Favorite
@@ -159,7 +161,11 @@ class TvNav(start: List<TvDest>) {
     private val memories = mutableMapOf<TvDest, TvScreenMemory>()
     fun memoryFor(dest: TvDest): TvScreenMemory = memories.getOrPut(dest) { TvScreenMemory() }
     fun forgetAll() = memories.clear()
-    fun go(dest: TvDest) { stack.add(dest); log("go") }
+    fun go(dest: TvDest) {
+        stack.add(dest)
+        if (dest is TvDest.Play) Curtain.raise(dest.seriesId, dest.videoId)
+        log("go")
+    }
     fun top(dest: TvDest) { stack.clear(); stack.add(dest); log("top") }
     /**
      * Plays an episode with its series page underneath, so Back from the player lands on
@@ -512,6 +518,7 @@ fun TvRoot(
                     mutableStateOf(!container.settings.setupDone && container.userData.data.value.lastWatched.isEmpty())
                 }
                 if (setup && !splash && current == TvDest.Section(null)) TvFirstSetup(onDone = { setup = false })
+                CurtainHost()
                 if (splash) TvSplash(onDone = { splash = false })
             }
         }

@@ -1,5 +1,7 @@
 package app.mosalsalat
 
+import app.mosalsalat.ui.components.CurtainFrame
+import app.mosalsalat.ui.components.curtainColour
 import app.mosalsalat.core.RamadanSeason
 import app.mosalsalat.ui.ramadan.RamadanBanner
 import app.mosalsalat.ui.components.StarPanel
@@ -329,6 +331,9 @@ class ScreenshotTest {
             endCard("review_extra_${lang}_9year", lang, confetti = false) { YearPage(year) }
             skies(lang)
             signature(lang)
+            for ((i, t) in listOf(0.5f, 1f).withIndex()) endCard("review_extra_${lang}_${12 + i}curtain", lang, confetti = false) {
+                CurtainFrame(curtainColour(series), "٥", androidx.compose.ui.Modifier.fillMaxSize()) { t }
+            }
         }
         try {
             for (theme in listOf(Settings.THEME_VELVET, Settings.THEME_MAJLIS, Settings.THEME_PAPER)) {

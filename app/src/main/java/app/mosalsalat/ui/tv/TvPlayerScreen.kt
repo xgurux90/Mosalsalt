@@ -1,5 +1,6 @@
 package app.mosalsalat.ui.tv
 
+import app.mosalsalat.ui.components.Curtain
 import app.mosalsalat.ui.theme.Corners
 import app.mosalsalat.data.isLookBack
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -255,7 +256,9 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String, startAt
 
             override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
                 when (state) {
+                    PlayerConstants.PlayerState.BUFFERING -> Curtain.hurry()
                     PlayerConstants.PlayerState.PLAYING -> {
+                        Curtain.clear()
                         error = null; countdown = null; setPlaying(true)
                         youTubePlayer.setPlaybackRate(rateFor(currentSpeed))
                         if (kidsMeter != null && container.kidsTime.isUsedUp()) { youTubePlayer.pause(); timeUp = true }
@@ -297,6 +300,7 @@ private fun TvPlayer(nav: TvNav, series: Series, initialVideoId: String, startAt
             saveProgress(tracker.currentSecond)
             host.listener = null
             host.player?.pause()
+            Curtain.clear()
             // Google TV home: "Continue watching" this series (or its next episode).
             val vid = (tracker.videoId ?: currentRef.episode.v).let { if (it in currentRef.episode.alternates) currentRef.episode.v else it }
             series.find(vid)?.let { ref ->
@@ -751,7 +755,7 @@ internal fun TvSeriesFinished(series: Series, focus: FocusRequester, onOpen: (Se
     val user by container.userData.data.collectAsStateWithLifecycle()
     val next = app.mosalsalat.ui.player.rememberWatchNext(series, user)
     val rating = user.ratings[series.id] ?: 0
-    Box(Modifier.fillMaxSize().background(Color(0xE6000000))) {
+    app.mosalsalat.ui.components.ClosingCurtain(series, Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().padding(vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

@@ -517,4 +517,5 @@
     <string name="first_seasons_missing">يبدأ من الجزء %1$d: ما قبله غير متوفر على يوتيوب</string>
     <string name="stars_watched">شاهدت %1$s من %2$s</string>
     <string name="block_tonight">الليلة</string>
+    <string name="settings_curtain">ستارة المسرح عند بدء الحلقة</string>
 </resources>

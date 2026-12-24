@@ -2,6 +2,8 @@
 
 package app.mosalsalat.ui
 
+import app.mosalsalat.ui.components.CurtainHost
+import app.mosalsalat.ui.components.Curtain
 import app.mosalsalat.ui.theme.Motion
 import app.mosalsalat.ui.theme.Corners
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -190,24 +192,28 @@ class Nav(private val controller: NavHostController, private val currentTab: () 
      * double tap (or a tap during the page animation) doesn't open the same page twice,
      * which then needed Back twice.
      */
-    private fun go(route: String) {
-        if (controller.currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == false) return
+    private fun go(route: String): Boolean {
+        if (controller.currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == false) return false
         controller.navigate(route)
+        return true
     }
 
-    fun openSeries(id: String, sharedKey: String? = null) = go(Routes.series(id, sharedKey))
-    fun openPerson(name: String) = go(Routes.person(name))
-    fun play(seriesId: String, videoId: String, at: Int? = null) = go(Routes.player(seriesId, videoId, at))
-    fun browse(filter: Filter) = go(Routes.browse(filter))
-    fun settings() = go(Routes.SETTINGS)
-    fun stats() = go(Routes.STATS)
-    fun dedication() = go(Routes.DEDICATION)
-    fun licenses() = go(Routes.LICENSES)
-    fun remote() = go(Routes.REMOTE)
-    fun ramadan() = go(Routes.RAMADAN)
-    fun schedule() = go(Routes.SCHEDULE)
-    fun year() = go(Routes.YEAR)
-    fun openList(id: String) = go(Routes.list(id))
+    fun openSeries(id: String, sharedKey: String? = null) { go(Routes.series(id, sharedKey)) }
+    fun openPerson(name: String) { go(Routes.person(name)) }
+    /** (The page changes at once, under the curtain.) */
+    fun play(seriesId: String, videoId: String, at: Int? = null) {
+        if (go(Routes.player(seriesId, videoId, at))) Curtain.raise(seriesId, videoId)
+    }
+    fun browse(filter: Filter) { go(Routes.browse(filter)) }
+    fun settings() { go(Routes.SETTINGS) }
+    fun stats() { go(Routes.STATS) }
+    fun dedication() { go(Routes.DEDICATION) }
+    fun licenses() { go(Routes.LICENSES) }
+    fun remote() { go(Routes.REMOTE) }
+    fun ramadan() { go(Routes.RAMADAN) }
+    fun schedule() { go(Routes.SCHEDULE) }
+    fun year() { go(Routes.YEAR) }
+    fun openList(id: String) { go(Routes.list(id)) }
     fun back() { controller.popBackStack() }
 
     /** The player moves on to another series (a play queue): replaces the player page. */
@@ -643,6 +649,7 @@ fun AppRoot(
     }
     }
     }
+    CurtainHost()
 }
 
 /** Suspends until the main thread has nothing else to do (no input, drawing or messages pending). */
