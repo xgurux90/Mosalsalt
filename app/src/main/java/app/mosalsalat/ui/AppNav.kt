@@ -7,9 +7,9 @@ import app.mosalsalat.ui.components.Curtain
 import app.mosalsalat.ui.theme.Motion
 import app.mosalsalat.ui.theme.Corners
 import androidx.compose.animation.AnimatedContentTransitionScope
-import kotlin.coroutines.resume
-import kotlinx.coroutines.suspendCancellableCoroutine
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import app.mosalsalat.ui.settings.RemoteScreen
@@ -483,9 +483,11 @@ fun AppRoot(
                 snapshotFlow { backStack?.destination?.route.orEmpty() }
                     .first { it.startsWith("series") || it.startsWith("player") }
             }
-            awaitMainThreadIdle()
+            app.mosalsalat.ui.player.WebEngine.shared.load()
+            app.mosalsalat.ui.player.awaitMainThreadIdle()
         }
-        playerHost = PhonePlayerHost(context, container.settings, saveData)
+        // (Said outright: a web view may only be made on the main thread.)
+        withContext(Dispatchers.Main.immediate) { playerHost = PhonePlayerHost(context, container.settings, saveData) }
     }
     DisposableEffect(lifecycleOwner, playerHost) {
         val host = playerHost
@@ -650,12 +652,4 @@ fun AppRoot(
     }
     }
     CurtainHost()
-}
-
-/** Suspends until the main thread has nothing else to do (no input, drawing or messages pending). */
-private suspend fun awaitMainThreadIdle() = suspendCancellableCoroutine { cont ->
-    android.os.Looper.myQueue().addIdleHandler {
-        if (cont.isActive) cont.resume(Unit)
-        false
-    }
 }

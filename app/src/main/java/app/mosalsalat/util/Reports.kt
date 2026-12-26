@@ -1,6 +1,7 @@
 package app.mosalsalat.util
 
 import androidx.core.net.toUri
+import app.mosalsalat.ui.player.WebEngine
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -87,7 +88,7 @@ object CrashLog {
     @Volatile private var started = 0L
 
     /**
-     * A freeze report short enough for a GitHub issue link (about 1,800 characters): what was
+     * A freeze report short enough for a GitHub issue link (1,800 characters; 900 in the TV's QR code): what was
      * on screen first, then only the top of the main thread and the app's own lines, which
      * are what tell the freezes apart (Android's drawing and message-loop lines are the same
      * in every report).
@@ -106,11 +107,11 @@ object CrashLog {
                 if (stillStuck) " (still stuck 2 s later)" else " (then recovered)")
             appendLine("Time: ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())}")
             appendLine("Screen: $screen; video: $video; open for ${(android.os.SystemClock.elapsedRealtime() - started) / 60_000} min")
-            appendLine("Memory: ${memoryLine(app)}; WebView: ${webViewLine(app)}")
+            appendLine("Memory: ${memoryLine(app)}; WebView: ${webViewLine(app)}, ${WebEngine.shared.state()}")
             if (drawing) appendLine("Waiting on: the graphics chip (drawing a frame)")
             if (lightOn) appendLine("Done: TV light mode turned on (no previews or moving artwork)")
             appendLine()
-            append(compact("main thread:\n" + shortStack(first)))
+            append(compact("main thread:\n" + shortStack(first, top = 5)))
             if (stillStuck && !later.contentEquals(first)) {
                 appendLine()
                 append(compact("2 s later:\n" + shortStack(later, top = 6)))

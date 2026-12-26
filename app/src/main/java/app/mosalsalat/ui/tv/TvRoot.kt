@@ -103,9 +103,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 
 /** True on Android TV / Google TV devices. */
 fun isTelevision(context: Context): Boolean {
@@ -336,9 +339,21 @@ fun TvRoot(
         lifecycleOwner.lifecycle.addObserver(o)
         onDispose { lifecycleOwner.lifecycle.removeObserver(o) }
     }
-    val host = remember(playerConfig, playerDropped) {
-        if (playerDropped) null else TvPlayerHost(context, container.settings)
+    // The web engine it runs in is loaded in the background first (reading it from storage froze
+    // slow TVs at start), and the player is made at a quiet moment.
+    var madeHost by remember { mutableStateOf<TvPlayerHost?>(null) }
+    LaunchedEffect(playerConfig, playerDropped) {
+        madeHost = null
+        if (playerDropped) return@LaunchedEffect
+        // Light mode (slow TVs) has no previews on Home, so nothing needs the player there: it is
+        // made when a series or episode opens, and Home starts without it.
+        if (container.settings.tvLight) snapshotFlow { nav.current }.first { it is TvDest.Detail || it is TvDest.Play }
+        app.mosalsalat.ui.player.WebEngine.shared.load()
+        withTimeoutOrNull(3_000) { app.mosalsalat.ui.player.awaitMainThreadIdle() }
+        // (Said outright: a web view may only be made on the main thread.)
+        withContext(Dispatchers.Main.immediate) { madeHost = TvPlayerHost(context, container.settings) }
     }
+    val host = madeHost
     DisposableEffect(lifecycleOwner, host) {
         if (host == null) return@DisposableEffect onDispose {}
         lifecycleOwner.lifecycle.addObserver(host.view)
