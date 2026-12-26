@@ -144,6 +144,9 @@ fun TvPlayerScreen(nav: TvNav, seriesId: String, videoId: String, startAt: Int? 
             YouTubeLinks.open(context, ref.episode.v, ref.season.playlistId, ref.indexInSeason, start)
             nav.back()
         }
+    } else if (LocalTvPlayerHost.current == null) {
+        // Opened right after the app started: the player is still being made.
+        app.mosalsalat.ui.components.WaitingOrUnavailable(missing = false, onBack = { nav.back() }, modifier = Modifier.background(Color.Black))
     } else {
         TvPlayer(nav, series, videoId, startAt)
     }

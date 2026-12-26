@@ -7,8 +7,6 @@ import app.mosalsalat.ui.components.Curtain
 import app.mosalsalat.ui.theme.Motion
 import app.mosalsalat.ui.theme.Corners
 import androidx.compose.animation.AnimatedContentTransitionScope
-import kotlin.coroutines.resume
-import kotlinx.coroutines.suspendCancellableCoroutine
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
@@ -483,7 +481,8 @@ fun AppRoot(
                 snapshotFlow { backStack?.destination?.route.orEmpty() }
                     .first { it.startsWith("series") || it.startsWith("player") }
             }
-            awaitMainThreadIdle()
+            app.mosalsalat.ui.player.WebEngine.shared.load()
+            app.mosalsalat.ui.player.awaitMainThreadIdle()
         }
         playerHost = PhonePlayerHost(context, container.settings, saveData)
     }
@@ -650,12 +649,4 @@ fun AppRoot(
     }
     }
     CurtainHost()
-}
-
-/** Suspends until the main thread has nothing else to do (no input, drawing or messages pending). */
-private suspend fun awaitMainThreadIdle() = suspendCancellableCoroutine { cont ->
-    android.os.Looper.myQueue().addIdleHandler {
-        if (cont.isActive) cont.resume(Unit)
-        false
-    }
 }
