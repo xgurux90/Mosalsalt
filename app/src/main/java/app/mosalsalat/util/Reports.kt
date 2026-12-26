@@ -1,6 +1,7 @@
 package app.mosalsalat.util
 
 import androidx.core.net.toUri
+import app.mosalsalat.ui.player.WebEngine
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -106,7 +107,7 @@ object CrashLog {
                 if (stillStuck) " (still stuck 2 s later)" else " (then recovered)")
             appendLine("Time: ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())}")
             appendLine("Screen: $screen; video: $video; open for ${(android.os.SystemClock.elapsedRealtime() - started) / 60_000} min")
-            appendLine("Memory: ${memoryLine(app)}; WebView: ${webViewLine(app)}, ${app.mosalsalat.ui.player.WebEngine.shared.state()}")
+            appendLine("Memory: ${memoryLine(app)}; WebView: ${webViewLine(app)}, ${WebEngine.shared.state()}")
             if (drawing) appendLine("Waiting on: the graphics chip (drawing a frame)")
             if (lightOn) appendLine("Done: TV light mode turned on (no previews or moving artwork)")
             appendLine()
