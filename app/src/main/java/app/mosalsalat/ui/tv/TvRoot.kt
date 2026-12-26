@@ -350,7 +350,8 @@ fun TvRoot(
         if (container.settings.tvLight) snapshotFlow { nav.current }.first { it is TvDest.Detail || it is TvDest.Play }
         app.mosalsalat.ui.player.WebEngine.shared.load()
         withTimeoutOrNull(3_000) { app.mosalsalat.ui.player.awaitMainThreadIdle() }
-        madeHost = TvPlayerHost(context, container.settings)
+        // (Said outright: a web view may only be made on the main thread.)
+        withContext(Dispatchers.Main.immediate) { madeHost = TvPlayerHost(context, container.settings) }
     }
     val host = madeHost
     DisposableEffect(lifecycleOwner, host) {

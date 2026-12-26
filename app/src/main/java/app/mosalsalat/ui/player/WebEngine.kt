@@ -47,7 +47,7 @@ class WebEngine(private val loader: () -> Unit) {
 
 /** Suspends until the main thread has nothing else to do (no input, drawing or messages pending). */
 internal suspend fun awaitMainThreadIdle() = suspendCancellableCoroutine { cont ->
-    android.os.Looper.myQueue().addIdleHandler {
+    android.os.Looper.getMainLooper().queue.addIdleHandler {
         if (cont.isActive) cont.resume(Unit)
         false
     }
